@@ -1,9 +1,9 @@
 # Nail: satu pintu untuk semua coding agent
 
-Status: draf, menunggu persetujuan
+Status: disetujui pemilik pada 2026-12-23
 Nama "Nail" diambil dari nama repo dan hanya nama kerja.
 
-Tanda **[usulan]** berarti keputusan perancang yang belum dikonfirmasi pemilik. Yang tanpa tanda berasal dari pemilik atau merupakan akibat langsung dari permintaannya.
+Tanda **[usulan]** berarti keputusan perancang yang ikut disetujui bersama dokumen ini, tetapi tidak dibahas satu per satu dengan pemilik. Yang tanpa tanda berasal dari pemilik, dibahas langsung dengannya, atau merupakan akibat langsung dari permintaannya.
 
 ## 1. Maksud
 
@@ -67,34 +67,38 @@ Pemilik meminta tahap yang dinamis sesuai peruntukan. Karena itu **alur** adalah
 
 | Peruntukan | Tahap |
 |---|---|
-| Fitur baru | Brainstorm → Grill me → Spec → Ticket → Develop → Test → Review |
-| Perbaiki bug | Cari penyebab → Develop → Test → Review |
+| Fitur baru | Brainstorm → Grill me → Spec → Desain UI (kalau ada tampilan) → Ticket → Develop → Test → Review → Coba → Catat |
+| Perbaiki bug | Cari penyebab → Develop → Test → Review → Coba → Catat |
 | Perubahan kecil | Develop → Test → Review |
 | Matangkan ide | Brainstorm → Grill me → Spec, tanpa kode |
 
 **Memulai pekerjaan.** Pemilik menulis apa yang ingin dikerjakan. Nail menyarankan alur yang cocok beserta alasannya, dan pemilik menerima, memilih alur lain, atau mengubah tahapnya. Alur tidak pernah dipilih diam-diam **[usulan]**.
 
-**Jenis tahap.** Setiap tahap adalah salah satu dari lima jenis. Jenis menentukan perilaku dan izinnya, sedangkan nama, skill, agent, model, dan dokumen masukannya bebas diatur **[usulan]**.
+**Jenis tahap.** Setiap tahap adalah salah satu dari enam jenis. Jenis menentukan perilaku dan izinnya, sedangkan nama, skill, agent, model, dan dokumen masukannya bebas diatur **[usulan]**.
 
 | Jenis | Perilaku | Contoh |
 |---|---|---|
 | Percakapan | Tanya jawab dengan pemilik, menghasilkan dokumen | Brainstorm, Grill me |
-| Dokumen | Agent menulis satu dokumen; bisa minta persetujuan | Spec, Cari penyebab, Desain UI |
+| Dokumen | Agent menulis satu dokumen; bisa minta persetujuan | Spec, Cari penyebab, Desain UI, Catat |
 | Pecah ticket | Menghasilkan daftar ticket dan ketergantungannya | Ticket |
 | Kerja | Mengubah kode, per ticket | Develop |
 | Cek | Lulus atau gagal, per ticket; gagal kembali ke Kerja terdekat sebelumnya | Test, Review, Cek keamanan |
+| Coba | Tanpa agent: pemilik menjalankan hasil gabungan dan menilainya | Coba |
 
 **Aturan susunan**
-- Percakapan dan Dokumen berada sebelum tahap per ticket. Pecah ticket paling banyak satu, tepat sebelum Kerja pertama. Tanpa Pecah ticket, seluruh pekerjaan menjadi satu ticket.
+- Percakapan berada sebelum tahap per ticket. Dokumen berada sebelum tahap per ticket atau setelah Coba.
+- Coba paling banyak satu, setelah semua tahap per ticket. Kalau alur yang mengubah kode tidak memiliki Coba, pemilik langsung diminta menggabung setelah tes gabungan.
+- Cek keamanan, performa, dan deploy sengaja tidak ada di alur bawaan, karena setiap tahap memakai kuota dan waktu. Pemilik menyisipkannya saat perlu.
+- Pecah ticket paling banyak satu, tepat sebelum Kerja pertama. Tanpa Pecah ticket, seluruh pekerjaan menjadi satu ticket.
 - Cek harus memiliki Kerja di depannya. Penyusun alur mencegah susunan yang tidak sah dan menjelaskan alasannya.
 - Pekerjaan yang sedang jalan memakai salinan alurnya sendiri. Menyunting alur tidak mengubah pekerjaan itu, tetapi tahap yang belum dimulai di dalamnya boleh ditambah, dilewati, atau dipindah.
 
 **Contoh: alur Fitur baru**
 
 ```
-Brainstorm → Grill me → Spec → Ticket ─┬→ Develop → Test → Review ─┐
- percakapan  percakapan  ✋     ✋      ├→ Develop → Test → Review ─┼→ ✋ Gabung
-                                       └→ Develop → Test → Review ─┘
+Brainstorm → Grill me → Spec → [Desain UI] → Ticket ─┬→ Develop → Test → Review ─┐
+ percakapan  percakapan  ✋         ✋         ✋     ├→ Develop → Test → Review ─┼→ Coba → Catat → Gabung
+                                                     └→ Develop → Test → Review ─┘   ✋      ✋       ✋
 ✋ = menunggu persetujuan pemilik
 ```
 
@@ -105,14 +109,23 @@ Satu putaran alur disebut **pekerjaan**. Satu project dapat memiliki banyak peke
 | Brainstorm | Percakapan | `01-brainstorm.md` | Pemilik menekan Lanjut |
 | Grill me | Percakapan; agent menguji ide dengan satu pertanyaan tajam setiap kali | `02-grill.md`: keputusan, risiko, yang belum terjawab | Pemilik menekan Lanjut |
 | Spec | Agent menulis, pemilik mengomentari | `03-spec.md` | Pemilik menyetujui |
-| Ticket | Agent memecah spec | `tickets/T01-*.md` dan seterusnya, dengan ketergantungan | Pemilik menyetujui daftar |
+| Desain UI | Agent menulis susunan layar, status, dan komponen dalam teks dan sketsa | `04-desain-ui.md` | Pemilik menyetujui; dilewati kalau pekerjaannya tidak memiliki tampilan |
+| Ticket | Agent memecah spec | `tickets/T01-*.md` dan seterusnya, dengan ketergantungan | Setiap poin spec memiliki ticket dan pemilik menyetujui daftar |
 | Develop | Otomatis, per ticket | Commit di branch ticket | Agent selesai dan ada perubahan |
 | Test | Otomatis, per ticket | `test/T01.md`, lulus atau gagal; tes baru di-commit ke branch ticket | Lulus |
 | Review | Otomatis, per ticket | `review/T01.md`, lulus atau perlu perbaikan | Lulus |
+| Coba | Pemilik menjalankan hasil gabungan | Catatan pemilik, menjadi ticket baru kalau ada | Pemilik menekan Puas |
+| Catat | Agent merangkum keputusan dan aturan baru | `05-catatan.md` dan usulan perubahan `RULES.md` | Pemilik menyetujui atau membuang usulan |
 
 **Arti Test.** Agent menulis tes untuk kriteria selesai yang belum tercakup, lalu Nail sendiri menjalankan perintah tes project. Lulus berarti perintah itu berhasil dan setiap kriteria dinilai terpenuhi. Agent Test tidak boleh memperbaiki kode produk; kesalahan dikembalikan ke Develop. Project tanpa perintah tes dinilai dari kriteria saja, dan laporannya diberi label "tanpa tes otomatis". Otomasi browser atau UI tidak termasuk versi pertama **[usulan]**.
 
-**Cek akhir.** Setelah semua ticket digabung ke branch pekerjaan, Nail menjalankan tes project sekali lagi pada gabungannya. Pemilik bisa menekan "Jalankan" untuk mencoba hasilnya dengan perintah jalan milik project. Kalau belum puas, pemilik menulis catatan dan Nail menjadikannya ticket baru di pekerjaan yang sama. Kalau puas, pemilik menekan Gabung **[usulan]**.
+**Kelengkapan Ticket.** Poin spec diberi nomor (S1, S2, ...) dan setiap ticket menyebut poin yang dicakupnya. Nail mencocokkannya dan menandai poin tanpa ticket sebelum pemilik menyetujui daftar.
+
+**Review independen.** Review selalu memakai sesi baru yang hanya menerima ticket, dokumen, dan perubahan kode, bukan obrolan Develop. Kalau lebih dari satu agent tersedia, Nail menyarankan agent Review yang berbeda dari agent Develop.
+
+**Coba.** Setelah semua ticket digabung ke branch pekerjaan, Nail menjalankan tes project sekali lagi pada gabungannya. Pemilik menekan "Jalankan" untuk mencoba hasilnya dengan perintah jalan milik project. Kalau belum puas, catatannya menjadi ticket baru di pekerjaan yang sama, lalu kembali ke Coba setelah ticket itu selesai.
+
+**Catat.** Agent menerima semua dokumen pekerjaan dan mengusulkan keputusan serta aturan yang berguna untuk pekerjaan berikutnya. `RULES.md` hanya berubah setelah pemilik menyetujui, dan usulan harus singkat supaya file itu tidak membengkak. Setelah itu barulah tombol Gabung ke branch utama tersedia. Catat boleh dilewati.
 
 **Aturan perpindahan**
 - Tahap berikutnya menerima isi dokumen tahap sebelumnya, bukan riwayat obrolan. Inilah yang membuat agent bisa diganti antartahap.
@@ -130,6 +143,8 @@ Satu putaran alur disebut **pekerjaan**. Satu project dapat memiliki banyak peke
     01-brainstorm.md
     02-grill.md
     03-spec.md
+    04-desain-ui.md
+    05-catatan.md
     tickets/T01-login.md
     test/T01.md
     review/T01.md
@@ -144,7 +159,7 @@ Lokasi `docs/ai/` adalah **[usulan]** dan bisa diganti per project.
 - **Setelah tahap Kerja dan Test**, Nail memeriksa file `.md` dan `.txt` baru. Yang tidak disebut di ticket dipindahkan ke `inbox/` dan ditampilkan di UI. Pengecualian: `README`, `CHANGELOG`, `LICENSE`, `AGENTS.md`, `CLAUDE.md`, dan file yang sudah ada sebelumnya. Nail tidak pernah menghapus.
 - **Dokumen lama yang sudah tercecer**: saat project ditambahkan, Nail menampilkan daftar file `.md` di luar `docs/` dan pemilik memilih mana yang dipindahkan. Tidak ada pemindahan tanpa persetujuan **[usulan]**.
 - **Aturan bersama**: isi `RULES.md` disertakan di setiap tahap untuk semua agent. Nail menawarkan menambah satu blok bertanda di `AGENTS.md` dan `CLAUDE.md` yang menunjuk ke `RULES.md`, supaya aturan juga berlaku saat agent dipakai di luar Nail.
-- Ticket memakai front matter: `id`, `title`, `status`, `depends_on`. Badan ticket berisi tujuan, kriteria selesai, dan file yang mungkin terkait.
+- Ticket memakai front matter: `id`, `title`, `status`, `depends_on`, `covers` (poin spec). Badan ticket berisi tujuan, kriteria selesai, dan file yang mungkin terkait.
 
 ## 7. Skill
 
@@ -264,7 +279,7 @@ AgentAdapter (protocol)
 
 1. **Fondasi dan UI demo.** Semua layar utama, termasuk penyusun alur, hidup dengan `FakeAdapter`. Pemilik menilai tampilannya sebelum lanjut.
 2. **Tahap depan dengan Claude.** Jenis Percakapan, Dokumen, dan Pecah ticket; saran alur; dokumen; skill.
-3. **Tahap paralel dengan Claude.** Jenis Kerja dan Cek, worktree, izin, penggabungan. Di sini versi pertama selesai.
+3. **Tahap paralel dengan Claude.** Jenis Kerja, Cek, dan Coba; Catat; worktree, izin, penggabungan. Di sini versi pertama selesai.
 4. **Codex**, lalu 5. **Hermes**, masing-masing diawali verifikasi CLI-nya.
 
 **Versi pertama berhasil kalau** pemilik membawa satu pekerjaan nyata dengan alur Fitur baru dari ide sampai digabung tanpa membuka terminal, dengan minimal dua ticket berjalan paralel dan tidak ada dokumen AI di luar `docs/ai/`. Selain itu, ia bisa menyusun satu alur sendiri dan menjalankannya.
