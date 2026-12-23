@@ -614,6 +614,8 @@ struct DocNode: Identifiable { let id: String, name: String; var children: [DocN
 | Code Block, Tree View | `CodeBlock(_:)`, `DocTree(nodes:selection:)` | perintah, daftar dokumen |
 | Empty State, Message Actions | `EmptyState(title:detail:action:)`, `MessageActions(onCopy:onRetry:)` | layar kosong, balasan agent |
 
+Setelah komponen di atas, buat juga semua komponen gratis lainnya dengan pola penamaan yang sama (`Kit` + nama): Avatar, Breadcrumb, Change Summary, Checkbox, Color Picker, Comment Thread, Context Menu, Date Picker, Dialog, Dropdown Menu, Email Draft, Filter Menu, Form Field, Hover Card, Notification Stack, Number Input, OTP Input, Pagination, Popover, Profile Menu, Rating, Reaction Bar, Resizable, Scroll Area, Separator, Skeleton, Tag Input, Time Picker, Tips Panel, Toggle Group, Tooltip, ditambah efek Number Ticker, Shimmer, Text Reveal, dan Grid Background.
+
 **Token** (gelap / terang), dari affectUI kecuali warna agent:
 
 | Token | Gelap | Terang |
@@ -636,7 +638,7 @@ struct DocNode: Identifiable { let id: String, name: String; var children: [DocN
 - [ ] **Step 2: Tulis `scripts/make-app.sh`.** `swift build -c release --product NailApp`, bungkus menjadi `build/Nail.app` dengan `Info.plist` (`com.julianreza.nail`, minimum 15.0), lalu `codesign --sign - --force`.
 - [ ] **Step 3: Tulis `mac.yml`.** Berjalan pada push ke `claude/**` dan `main`, `runs-on: macos-latest`: `swift test`, `scripts/make-app.sh`, `build/Nail.app/Contents/MacOS/NailApp --snapshot shots`, lalu unggah `shots` dan `Nail.app` (dizip dengan `ditto -c -k --keepParent`) sebagai artifact.
 - [ ] **Step 4: Tulis `Theme.swift` dan komponen** di tabel, satu file per komponen. Setiap komponen memiliki status yang ada di sumbernya: hover, ditekan, fokus keyboard, nonaktif, dan status khususnya (berjalan, berhasil, gagal).
-- [ ] **Step 5: `KitGallery`** menampilkan semua komponen dalam semua statusnya, dibuka lewat menu Debug. Daftarkan foto `kit-gelap` dan `kit-terang`.
+- [ ] **Step 5: `KitGallery`** menampilkan semua komponen dalam semua statusnya, dibuka lewat menu Jendela → Galeri Komponen. Daftarkan foto `kit-gelap` dan `kit-terang`.
 - [ ] **Step 6: `THIRD_PARTY_NOTICES.md`** memuat teks lisensi MIT affectUI lengkap dengan "Copyright (c) 2026 Florian Höller (adfects)", ikut dibungkus ke `Nail.app`, dan dapat dibuka dari jendela About.
 - [ ] **Step 7: Push dan periksa hasilnya.** Run: `gh api "repos/julianreza/nail/actions/runs?branch=claude/compassionate-mccarthy-4puwmo&per_page=1"` Expected: `conclusion: success`. Unduh artifact `shots` lewat `gh api` dan bandingkan dengan `.github/assets/showcase/*` di repo affectUI. Kalau unduhan ditolak jaringan, minta pemilik membuka artifact itu; jangan menyatakan tampilannya sudah diperiksa.
 - [ ] **Step 8: Commit** `git commit -m "Add SwiftUI component kit based on affectUI"`
@@ -730,7 +732,40 @@ Sebelum menulis tampilan, pakai skill `frontend-design:frontend-design` bersama 
 
 ---
 
-### Task 12: Penilaian pemilik
+### Task 12: Fitur tambahan
+
+**Files:**
+- Create: `Sources/NailCore/History.swift`, `Comments.swift`, `Schedule.swift`; `Sources/NailApp/Views/TimelineView.swift`, `AwaySummaryView.swift`, `AgentScoresView.swift`, `ScheduleSheet.swift`, `DocumentComments.swift`
+- Modify: `JobRunner.swift` (mencatat riwayat), `AppModel.swift`, `Snapshots.swift`
+- Test: `Tests/NailCoreTests/HistoryTests.swift`, `CommentsTests.swift`, `ScheduleTests.swift`
+
+**Interfaces — Produces:**
+
+```swift
+public struct RunRecord: Identifiable, Codable, Hashable, Sendable {
+    public enum Outcome: String, Codable, Sendable { case succeeded, checkFailed, failed, cancelled }
+    public let id: UUID; public let jobID: UUID; public let ticketID: String?
+    public let stageID: String, stageName: String; public let agent: AgentID
+    public let start: Date; public var end: Date?; public var waits: [DateInterval]; public var outcome: Outcome?; public var rating: Int?
+}
+public struct AwaySummary: Equatable, Sendable { public let finished: Int, failed: Int, waiting: Int }
+public func awaySummary(records: [RunRecord], attention: Int, since: Date) -> AwaySummary?   // nil kalau tidak ada yang berubah
+public struct AgentScore: Equatable, Sendable { public let agent: AgentID; public let stageName: String; public let average: Double; public let count: Int }
+public func agentScores(_ records: [RunRecord]) -> [AgentScore]        // hanya yang dinilai; per tahap, tertinggi dulu
+public struct DocComment: Identifiable, Codable, Hashable, Sendable { public let id: UUID; public let section: String; public var text: String; public var resolved: Bool }
+public func revisionMessage(for comments: [DocComment]) -> String?     // nil kalau tidak ada yang terbuka
+public struct ScheduledStart: Identifiable, Codable, Hashable, Sendable { public let id: UUID; public let jobID: UUID; public let ticketID: String?; public let at: Date }
+public func dueStarts(_ all: [ScheduledStart], now: Date, appOpenedAt: Date) -> (start: [ScheduledStart], ask: [ScheduledStart])
+```
+
+- [ ] **Step 1: Tulis tes yang gagal.** `awaySummary` menghitung hanya catatan yang berakhir setelah `since` dan nil kalau semuanya nol; `agentScores` merata-rata 5 dan 4 menjadi 4.5 dan mengabaikan yang tidak dinilai; nilai di luar 1 sampai 5 ditolak; `revisionMessage` memuat nama bagian dan teks komentar terbuka saja; jadwal sebelum `appOpenedAt` masuk `ask`, sesudahnya masuk `start`, yang belum waktunya tidak masuk keduanya.
+- [ ] **Step 2: Jalankan (gagal), implementasikan, jalankan lagi (lulus).** Run: `scripts/test.sh`
+- [ ] **Step 3: Bangun tampilannya**, termasuk label dan warna project di sidebar. Foto layar `linimasa`, `ringkasan-kembali`, `penilaian-agent`, `komentar`; push dan periksa.
+- [ ] **Step 4: Commit** `git commit -m "Add history, ratings, schedules and document comments"`
+
+---
+
+### Task 13: Penilaian pemilik
 
 - [ ] **Step 1: Serahkan `Nail.app` dan foto layar.** Sebutkan apa yang sudah diperiksa lewat foto dan apa yang hanya bisa dinilai di Mac: animasi rel, notifikasi, menu bar, rasa saat dipakai.
 - [ ] **Step 2: Catat tanggapan pemilik** di `docs/superpowers/specs/2026-12-23-nail-agent-workflow-app-design.md` bagian 10 dan perbaiki. Rencana 2 baru ditulis setelah pemilik puas dengan tampilannya.

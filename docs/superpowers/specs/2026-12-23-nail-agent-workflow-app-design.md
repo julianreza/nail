@@ -229,7 +229,8 @@ AgentAdapter (protocol)
 **Acuan komponen: [affectUI](https://www.affectui.com/components) gaya "clean"**, dipilih pemilik dan dibuat ulang di SwiftUI. Cirinya: abu-abu netral, garis tepi setipis rambut, teks 13 pt yang tenang, biru untuk yang sedang berjalan, kuning untuk yang menunggu pemilik, dan gerakan halus.
 - Sumbernya kode resmi di GitHub (`flohoeller/affectui`, lisensi MIT). Pemberitahuan lisensinya disertakan di app dan repo.
 - Komponen Pro (Agent Tree, Agent Inbox, Trace Waterfall, Context Map, Agent Handoff, dan lainnya) berbayar dan sumbernya tidak ada di repo itu, jadi tidak ditiru. Kebutuhan serupa memakai rancangan Nail sendiri.
-- Hanya komponen yang dipakai Nail yang dibuat ulang. Menu, tooltip, dan popover memakai bawaan macOS.
+- Pemilik meminta komponen sebanyak mungkin. Semua 51 komponen gratis dan 4 efek gerak dibuat ulang dan terlihat di halaman Galeri. Yang belum memiliki kegunaan di Nail (OTP Input, Email Draft, Reaction Bar) hanya ada di Galeri.
+- Pemilik memilih merancang sendiri bagian yang di affectUI berbayar: rel alur, penyusun alur, kartu izin, tumpukan keputusan, kartu ticket, linimasa agent, pencarian cepat, dan tampilan perubahan kode. Idenya umum; susunan, bentuk, dan kodenya dibuat dari nol.
 
 - Setiap agent memiliki warna sendiri yang konsisten di seluruh app, jadi sekali lihat ketahuan siapa mengerjakan apa. Warna selalu disertai nama.
 - Alur di bagian atas adalah ciri khas app: tahap aktif menyala, dan pekerjaan terlihat mengalir ke tahap berikutnya. Gerakan hanya dipakai saat ada perubahan nyata, dan menghormati Reduce Motion.
@@ -272,6 +273,21 @@ AgentAdapter (protocol)
 **Layar ticket:** langkah sesuai alurnya; aktivitas agent; perubahan kode; temuan review; tombol Hentikan, Ulangi tahap, Ganti agent.
 
 **Lainnya:** pengaturan agent (terpasang, login, versi), pencarian cepat ⌘K. Bahasa UI Indonesia, dengan istilah teknis tetap dalam bahasa Inggris **[usulan]**. Bahasa dokumen mengikuti bahasa pemilik di percakapan.
+
+## 10a. Fitur tambahan
+
+Pemilik mengizinkan penambahan fitur supaya komponennya terpakai. Yang dipilih hanya yang membantu tujuan di bagian 1 **[usulan]**.
+
+| Fitur | Gunanya | Komponen |
+|---|---|---|
+| Ringkasan saat kembali | Apa yang selesai, gagal, dan menunggu sejak app terakhir dilihat | Change Summary, Number Ticker |
+| Linimasa agent | Satu jalur per agent: kapan bekerja, kapan menunggu pemilik | rancangan Nail |
+| Penilaian agent | Pemilik memberi 1 sampai 5 bintang pada hasil ticket; Nail menunjukkan agent mana yang paling cocok untuk tiap tahap | Rating |
+| Jadwal mulai | Pekerjaan atau ulangan setelah kuota habis dimulai pada waktu yang dipilih pemilik, selama app terbuka | Date Picker, Time Picker |
+| Komentar di dokumen | Komentar per bagian dokumen; "Minta revisi" mengirim semuanya ke agent | Comment Thread |
+| Label dan warna project | Menyaring pekerjaan dan ticket | Tag Input, Color Picker, Filter Menu |
+
+Jadwal adalah permintaan pemilik, jadi tidak melanggar aturan "tidak ada yang jalan ulang tanpa diminta". Jadwal yang terlewat saat app tertutup ditanyakan dulu, tidak langsung dijalankan.
 
 ## 11. Pengujian
 
