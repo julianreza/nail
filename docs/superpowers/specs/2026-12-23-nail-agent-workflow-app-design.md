@@ -226,6 +226,11 @@ AgentAdapter (protocol)
 
 **Rasa:** ruang kendali yang tenang. Gelap sebagai tampilan utama, mode terang tetap didukung. Bukan terminal, bukan papan admin **[usulan]**.
 
+**Acuan komponen: [affectUI](https://www.affectui.com/components) gaya "clean"**, dipilih pemilik dan dibuat ulang di SwiftUI. Cirinya: abu-abu netral, garis tepi setipis rambut, teks 13 pt yang tenang, biru untuk yang sedang berjalan, kuning untuk yang menunggu pemilik, dan gerakan halus.
+- Sumbernya kode resmi di GitHub (`flohoeller/affectui`, lisensi MIT). Pemberitahuan lisensinya disertakan di app dan repo.
+- Komponen Pro (Agent Tree, Agent Inbox, Trace Waterfall, Context Map, Agent Handoff, dan lainnya) berbayar dan sumbernya tidak ada di repo itu, jadi tidak ditiru. Kebutuhan serupa memakai rancangan Nail sendiri.
+- Hanya komponen yang dipakai Nail yang dibuat ulang. Menu, tooltip, dan popover memakai bawaan macOS.
+
 - Setiap agent memiliki warna sendiri yang konsisten di seluruh app, jadi sekali lihat ketahuan siapa mengerjakan apa. Warna selalu disertai nama.
 - Alur di bagian atas adalah ciri khas app: tahap aktif menyala, dan pekerjaan terlihat mengalir ke tahap berikutnya. Gerakan hanya dipakai saat ada perubahan nyata, dan menghormati Reduce Motion.
 - Keluaran agent ditampilkan sebagai ringkasan yang enak dibaca ("Mengubah 3 file", "Menjalankan tes"). Log mentah ada di balik satu klik.

@@ -19,7 +19,8 @@
 
 - Target macOS 15 ke atas.
 - `NailCore` tidak mengimpor SwiftUI, AppKit, atau framework UI Apple lain. Tesnya harus lulus di Linux.
-- Tanpa dependency pihak ketiga.
+- Tanpa dependency pihak ketiga. Komponen affectUI ditulis ulang di SwiftUI, bukan diimpor.
+- Hanya kode MIT di `flohoeller/affectui` (commit `7d3bca6`) yang boleh jadi acuan. Komponen Pro tidak ditiru.
 - Bahasa UI Indonesia, istilah teknis tetap bahasa Inggris (Ticket, Review, branch).
 - Batas agent bersamaan: default 3, rentang 1 sampai 8. Batas ini berlaku untuk seluruh app.
 - Percobaan tahap Kerja paling banyak 3, lalu "Butuh Anda". Konflik gabung diperbaiki otomatis paling banyak 1 kali.
@@ -35,7 +36,7 @@
 2. Agent mengusulkan ticket yang saling bergantung melingkar, merujuk ticket yang tidak ada, atau ber-id ganda: persetujuan ditahan dan alasannya terlihat. → Task 3
 3. Pemilik membatalkan ticket yang ditunggu ticket lain: ticket penunggu menjadi "Butuh Anda", bukan antre selamanya. → Task 4
 4. Tombol Setujui ditekan dua kali, atau event datang dari proses yang sudah dibatalkan: diabaikan, tidak ada tahap yang jalan dobel. → Task 4 dan 5
-5. Alur 12 tahap dengan 20 ticket dan judul panjang: layar tetap terbaca, tidak terpotong diam-diam. → Task 6 dan 7
+5. Alur 12 tahap dengan 20 ticket dan judul panjang: layar tetap terbaca, tidak terpotong diam-diam. → Task 6 dan 8
 
 ## Struktur file
 
@@ -59,7 +60,8 @@ Sources/NailCore/
   Demo/FakeAdapter.swift, Demo/DemoData.swift
 Sources/NailApp/
   NailApp.swift, AppModel.swift, Theme.swift, Snapshots.swift
-  Views/ satu file per layar atau komponen, disebut di task-nya
+  Kit/   komponen acuan affectUI, satu file per komponen
+  Views/ satu file per layar, disebut di task-nya
 Tests/NailCoreTests/            satu file per file sumber
 ```
 
@@ -574,13 +576,80 @@ Label status: `Antre`, nama tahap yang berjalan, `Menunggu kuota`, `Butuh Anda`,
 
 ---
 
-### Task 7: Kerangka app, alur, dan layar pekerjaan
+### Task 7: Komponen SwiftUI dari affectUI
 
-Sebelum menulis tampilan, pakai skill `frontend-design:frontend-design` bersama arah di bawah.
+Baca sumber `components/<nama>-clean.tsx` sebelum menulis setiap komponen; ukuran, status, dan gerakannya ada di sana. Clone: `git clone https://github.com/flohoeller/affectui` lalu `git checkout 7d3bca6`, di luar repo ini.
 
 **Files:**
-- Create: `Sources/NailApp/NailApp.swift`, `AppModel.swift`, `Theme.swift`, `Snapshots.swift`; `Views/RootView.swift`, `SidebarView.swift`, `PipelineView.swift`, `JobView.swift`, `TicketRow.swift`, `DocumentPanel.swift`; `scripts/make-app.sh`; `.github/workflows/mac.yml`
-- Modify: `Package.swift` (target `NailApp` di dalam `#if os(macOS)`)
+- Modify: `Package.swift` (target executable `NailApp` di dalam `#if os(macOS)`)
+- Create: `Sources/NailApp/NailApp.swift`, `Theme.swift`, `Snapshots.swift`, `Kit/*.swift`, `Views/KitGallery.swift`, `scripts/make-app.sh`, `.github/workflows/mac.yml`, `THIRD_PARTY_NOTICES.md`
+
+**Interfaces — Produces:**
+
+```swift
+enum Theme { static func color(for: AgentID) -> Color; static let ease: Animation }   // plus token di bawah
+struct SnapshotCase { let name: String; let size: CGSize; let view: AnyView }
+@MainActor enum Snapshots { static let cases: [SnapshotCase]; static func write(to directory: URL) throws }
+enum RunState { case running(since: Date), success(Duration), failed(String) }
+struct Decision: Identifiable { let id: String, title: String, detail: String?, primary: String, secondary: String? }
+struct TrackerStep: Identifiable { let id: String, label: String; let state: StageStatus }
+struct DocNode: Identifiable { let id: String, name: String; var children: [DocNode]? }
+```
+
+| Komponen | Signature | Dipakai untuk |
+|---|---|---|
+| Button | `KitButtonStyle(_ role: .primary/.secondary/.ghost/.destructive, loading: Bool = false)` | semua tombol |
+| Icon Button | `IconButton(systemImage:help:action:)` | header, aksi baris |
+| Badge | `Badge(_ text: String, tone: .neutral/.running/.waiting/.success/.danger)` | status ticket |
+| Kbd | `Kbd(_ keys: String)` | ⌘K, ⌘N |
+| Card | `.kitCard()` | panel |
+| Segmented Control | `KitSegmented(selection:options:label:)` | tab layar ticket |
+| Text Field, Text Area | `KitTextField(_:text:)`, `KitTextArea(_:text:onSubmit:)` | percakapan, catatan |
+| Select, Switch | `KitSelect(selection:options:label:)`, `KitSwitch(_:isOn:)` | pilih agent dan skill |
+| Spinner, Thinking Loader | `Spinner()`, `ThinkingLoader(phase: String, done: Bool)` | agent sedang bekerja |
+| Tool Call Card dan Group | `ToolCallCard(name:summary:state:output:)`, `ToolCallGroup(label:content:)` | aktivitas agent |
+| Decision Inbox | `DecisionInbox(decisions:onDecide:)` | "Butuh Anda", permintaan izin |
+| Progress Tracker | `ProgressTracker(title:steps:)` | langkah satu ticket |
+| Smart Recommendation | `Recommendation(title:reason:alternatives:onAccept:)` | saran alur |
+| Code Block, Tree View | `CodeBlock(_:)`, `DocTree(nodes:selection:)` | perintah, daftar dokumen |
+| Empty State, Message Actions | `EmptyState(title:detail:action:)`, `MessageActions(onCopy:onRetry:)` | layar kosong, balasan agent |
+
+**Token** (gelap / terang), dari affectUI kecuali warna agent:
+
+| Token | Gelap | Terang |
+|---|---|---|
+| dasar, permukaan | `#161618` `#1C1C1E` | `#FAFAFA` `#FFFFFF` |
+| teks, teks kedua, hiasan | putih 90%, 62%, 46% | hitam 88%, 61%, 45% |
+| garis, lapisan halus | putih 8%, 4% | hitam 6%, 3% |
+| berjalan | `#4FB0FE` | `` |
+| butuh Anda (ikon) | `#E6C24D` | `#E8B000` |
+| lulus, gagal | `#5FC88A` `#FF8A7A` | `#1E8A4F` `#C4320A` |
+| Claude, Codex, Hermes | `#E0845E` `#6FC3B2` `#CFAFF5` | `#A84E28` `#1F7A69` `#7A4FB5` |
+
+- Warna "hiasan" tidak dipakai untuk teks yang perlu dibaca, karena kontrasnya di mode terang kurang dari 4.5:1.
+- Font SF Pro 13 pt, tinggi baris 20, judul medium; id dan perintah SF Mono. Radius: kontrol 7, bagian kecil 5, kartu 10. Tinggi tombol 28.
+- Tepi kartu adalah garis 0.5 pt ditambah bayangan tipis, bukan border tebal.
+- Gerakan masuk dan perubahan: `timingCurve(0.22, 1, 0.36, 1)`, 360 sampai 460 ms; hover 140 ms. Dengan Reduce Motion, perubahan langsung terjadi.
+- Teks bawaan komponen diterjemahkan: "2 butuh jawaban Anda", "Semua beres", "Memakai 3 alat · 2,4 dtk", "Tampilkan semua".
+
+- [ ] **Step 1: Kerangka target dan foto layar.** Argumen `--snapshot <folder>` menulis semua `Snapshots.cases` lalu keluar dengan kode 0. Setiap view dimuat di `NSHostingView` dalam `NSWindow` di luar layar dan diambil dengan `cacheDisplay`, karena `ImageRenderer` tidak menggambar kontrol AppKit.
+- [ ] **Step 2: Tulis `scripts/make-app.sh`.** `swift build -c release --product NailApp`, bungkus menjadi `build/Nail.app` dengan `Info.plist` (`com.julianreza.nail`, minimum 15.0), lalu `codesign --sign - --force`.
+- [ ] **Step 3: Tulis `mac.yml`.** Berjalan pada push ke `claude/**` dan `main`, `runs-on: macos-latest`: `swift test`, `scripts/make-app.sh`, `build/Nail.app/Contents/MacOS/NailApp --snapshot shots`, lalu unggah `shots` dan `Nail.app` (dizip dengan `ditto -c -k --keepParent`) sebagai artifact.
+- [ ] **Step 4: Tulis `Theme.swift` dan komponen** di tabel, satu file per komponen. Setiap komponen memiliki status yang ada di sumbernya: hover, ditekan, fokus keyboard, nonaktif, dan status khususnya (berjalan, berhasil, gagal).
+- [ ] **Step 5: `KitGallery`** menampilkan semua komponen dalam semua statusnya, dibuka lewat menu Debug. Daftarkan foto `kit-gelap` dan `kit-terang`.
+- [ ] **Step 6: `THIRD_PARTY_NOTICES.md`** memuat teks lisensi MIT affectUI lengkap dengan "Copyright (c) 2026 Florian Höller (adfects)", ikut dibungkus ke `Nail.app`, dan dapat dibuka dari jendela About.
+- [ ] **Step 7: Push dan periksa hasilnya.** Run: `gh api "repos/julianreza/nail/actions/runs?branch=claude/compassionate-mccarthy-4puwmo&per_page=1"` Expected: `conclusion: success`. Unduh artifact `shots` lewat `gh api` dan bandingkan dengan `.github/assets/showcase/*` di repo affectUI. Kalau unduhan ditolak jaringan, minta pemilik membuka artifact itu; jangan menyatakan tampilannya sudah diperiksa.
+- [ ] **Step 8: Commit** `git commit -m "Add SwiftUI component kit based on affectUI"`
+
+---
+
+### Task 8: Kerangka app, rel alur, dan layar pekerjaan
+
+Sebelum menulis tampilan, pakai skill `frontend-design:frontend-design` bersama arah di bawah. Semua kontrol berasal dari `Kit/`.
+
+**Files:**
+- Create: `Sources/NailApp/AppModel.swift`; `Views/RootView.swift`, `SidebarView.swift`, `PipelineView.swift`, `JobView.swift`, `TicketRow.swift`, `DocumentPanel.swift`
+- Modify: `NailApp.swift`, `Snapshots.swift`
 
 **Interfaces — Produces:**
 
@@ -590,38 +659,22 @@ Sebelum menulis tampilan, pakai skill `frontend-design:frontend-design` bersama 
     enum Selection: Hashable { case job(UUID), ticket(job: UUID, id: String), workflows, agents }
     static func demo(speed: Double) -> AppModel
 }
-enum Theme { static func color(for: AgentID) -> Color }     // plus token di bawah
-struct SnapshotCase { let name: String; let size: CGSize; let view: AnyView }
-@MainActor enum Snapshots { static let cases: [SnapshotCase]; static func write(to directory: URL) throws }
 ```
 
-**Arah tampilan** (gelap / terang):
-
-| Token | Gelap | Terang |
-|---|---|---|
-| dasar, permukaan, terangkat | `#101314` `#171B1D` `#1F2527` | `#F3F5F4` `#FFFFFF` `#E9EDEB` |
-| garis, teks, teks redup | `#2C3437` `#E9ECEA` `#98A3A3` | `#D3DAD7` `#161A1B` `#56615F` |
-| butuh Anda, lulus, gagal | `#FFB454` `#8CCB7A` `#F0736A` | `#9A5B00` `#2F7A2B` `#B8352C` |
-| Claude, Codex, Hermes | `#E0845E` `#6FC3B2` `#9DA8F5` | `#A84E28` `#1F7A69` `#4C58B8` |
-
-- **Ciri khas: rel alur.** Satu garis menerus di atas layar. Bagian yang sudah lewat terisi, tahap aktif menyala, dan setiap ticket adalah titik berwarna agent yang bergeser di sepanjang rel saat pindah tahap (`matchedGeometryEffect`, 450 ms). Ini satu-satunya animasi besar di app.
-- Nama tahap memakai SF Pro lebar (`fontWidth(.expanded)`); id ticket dan perintah memakai SF Mono. Selain itu font sistem.
-- Warna kuning hanya untuk "Butuh Anda". Tidak ada gradasi dekoratif atau kartu di dalam kartu.
+- **Ciri khas: rel alur**, rancangan Nail sendiri. Satu garis menerus di atas layar. Bagian yang sudah lewat terisi, tahap aktif menyala, dan setiap ticket adalah titik berwarna agent yang bergeser di sepanjang rel saat pindah tahap (`matchedGeometryEffect`, 450 ms). Ini satu-satunya animasi besar di app.
+- Kuning hanya untuk "Butuh Anda". Tidak ada gradasi dekoratif atau kartu di dalam kartu.
 - Jendela minimum 1000×640. Di bawah lebar 1200, panel Dokumen menjadi inspector yang bisa dibuka-tutup.
 - Rel dengan banyak tahap bisa digeser mendatar dan otomatis menampilkan tahap aktif.
 
-- [ ] **Step 1: Tambah target dan kerangka.** `NailApp` membuka `AppModel.demo(speed: 1)`. Argumen `--snapshot <folder>` menulis semua foto layar lalu keluar dengan kode 0. Setiap view dimuat di `NSHostingView` dalam `NSWindow` di luar layar dan diambil dengan `cacheDisplay`, karena `ImageRenderer` tidak menggambar kontrol AppKit.
-- [ ] **Step 2: Tulis `scripts/make-app.sh`.** `swift build -c release --product NailApp`, bungkus menjadi `build/Nail.app` dengan `Info.plist` (`com.julianreza.nail`, minimum 15.0), lalu `codesign --sign - --force`.
-- [ ] **Step 3: Tulis `mac.yml`.** Berjalan pada push ke `claude/**` dan `main`, `runs-on: macos-latest`: `swift test`, `scripts/make-app.sh`, `build/Nail.app/Contents/MacOS/NailApp --snapshot shots`, lalu unggah `shots` dan `Nail.app` (dizip dengan `ditto -c -k --keepParent`) sebagai artifact.
-- [ ] **Step 4: Bangun layar pekerjaan** sesuai sketsa spec bagian 10: sidebar (project, pekerjaan, "Butuh Anda (n)"), rel, daftar ticket, panel Dokumen dengan isi markdown. Baris ticket menampilkan judul, nama dan warna agent, label status, dan aktivitas terakhir. Tombol keputusan (Setujui, Lanjut, Puas, Gabung) selalu di satu tempat, kanan bawah rel.
-- [ ] **Step 5: Daftarkan foto layar.** `job-gelap`, `job-terang` (1440×900), `job-sempit` (1000×640), `job-padat` (12 tahap, 20 ticket, judul 90 huruf).
-- [ ] **Step 6: Push dan periksa hasilnya.** Run: `gh api "repos/julianreza/nail/actions/runs?branch=claude/compassionate-mccarthy-4puwmo&per_page=1"` Expected: `conclusion: success`. Unduh artifact `shots` lewat `gh api` dan lihat setiap gambarnya. Kalau unduhan ditolak jaringan, minta pemilik membuka artifact itu; jangan menyatakan tampilannya sudah diperiksa.
-- [ ] **Step 7: Perbaiki yang terlihat salah** (teks terpotong, kontras kurang dari 4.5:1, tumpang tindih), push, periksa lagi.
-- [ ] **Step 8: Commit** `git commit -m "Add app shell with pipeline rail and job screen"`
+- [ ] **Step 1: Bangun layar pekerjaan** sesuai sketsa spec bagian 10, dibuka dengan `AppModel.demo(speed: 1)`: sidebar (project, pekerjaan, "Butuh Anda (n)"), rel, daftar ticket, panel Dokumen dengan `DocTree` dan isi markdown. Baris ticket menampilkan judul, nama dan warna agent, `Badge` status, dan aktivitas terakhir. Tombol keputusan (Setujui, Lanjut, Puas, Gabung) selalu di satu tempat, kanan bawah rel.
+- [ ] **Step 2: Daftarkan foto layar.** `job-gelap`, `job-terang` (1440×900), `job-sempit` (1000×640), `job-padat` (12 tahap, 20 ticket, judul 90 huruf).
+- [ ] **Step 3: Push dan periksa foto layar** dengan cara Task 7 Step 7.
+- [ ] **Step 4: Perbaiki yang terlihat salah** (teks terpotong, kontras kurang dari 4.5:1, tumpang tindih), push, periksa lagi.
+- [ ] **Step 5: Commit** `git commit -m "Add app shell with pipeline rail and job screen"`
 
 ---
 
-### Task 8: Percakapan, ticket, Coba, dan permintaan izin
+### Task 9: Percakapan, ticket, Coba, dan permintaan izin
 
 **Files:**
 - Create: `Sources/NailApp/Views/ConversationView.swift`, `TicketDetailView.swift`, `TryOutView.swift`, `PermissionBanner.swift`, `TicketPlanView.swift`
@@ -629,17 +682,17 @@ struct SnapshotCase { let name: String; let size: CGSize; let view: AnyView }
 
 **Interfaces — Consumes:** `JobRunner` (`chats`, `thinking`, `permissions`, `say`, `acceptConversation`, `answer`, `changeAgent`, `send`), `checkTicketPlan`.
 
-- [ ] **Step 1: `ConversationView`.** Kiri percakapan, kanan draf dokumen yang ikut berubah. Header menampilkan agent dan skill aktif. Return mengirim, Shift-Return baris baru. Tombol Lanjut mati sebelum ada draf.
+- [ ] **Step 1: `ConversationView`.** Kiri percakapan, kanan draf dokumen yang ikut berubah. Header menampilkan agent dan skill aktif; `ThinkingLoader` tampil selama agent bekerja. Return mengirim, Shift-Return baris baru. Tombol Lanjut mati sebelum ada draf.
 - [ ] **Step 2: `TicketPlanView`.** Daftar ticket usulan dengan ketergantungan dan poin spec yang dicakup. Isu dari `checkTicketPlan` tampil di atas; Setujui mati kalau ada yang `blocksApproval`.
-- [ ] **Step 3: `TicketDetailView`.** Langkah sesuai alur, aktivitas, temuan, file yang berubah. Tombol Hentikan, Ulangi tahap, Ganti agent. Penyebab "Butuh Anda" ditulis sebagai kalimat beserta tombol yang menyelesaikannya.
-- [ ] **Step 4: `PermissionBanner`.** Perintah dalam SF Mono dan tiga tombol: "Izinkan sekali", "Izinkan untuk project ini", "Tolak". Tidak ada tombol default untuk Return.
+- [ ] **Step 3: `TicketDetailView`.** Langkah sesuai alur (`ProgressTracker`), aktivitas (`ToolCallGroup`), temuan, file yang berubah. Tombol Hentikan, Ulangi tahap, Ganti agent. Penyebab "Butuh Anda" ditulis sebagai kalimat beserta tombol yang menyelesaikannya.
+- [ ] **Step 4: `PermissionBanner`.** Memakai gaya `DecisionInbox`: perintah dalam SF Mono dan tiga tombol: "Izinkan sekali", "Izinkan untuk project ini", "Tolak". Tidak ada tombol default untuk Return.
 - [ ] **Step 5: `TryOutView`.** Hasil tes gabungan (peringatan kalau gagal), tombol Jalankan (di demo menampilkan "Mode demo: tidak ada app yang dijalankan"), kolom catatan, tombol "Jadikan ticket" dan "Puas".
-- [ ] **Step 6: Foto layar** `percakapan`, `rencana-ticket-bermasalah`, `ticket-butuh-anda`, `izin`, `coba-tes-gagal`; push dan periksa seperti Task 7 Step 6 dan 7.
+- [ ] **Step 6: Foto layar** `percakapan`, `rencana-ticket-bermasalah`, `ticket-butuh-anda`, `izin`, `coba-tes-gagal`; push dan periksa seperti Task 8 Step 3 dan 4.
 - [ ] **Step 7: Commit** `git commit -m "Add conversation, ticket, try-out and permission screens"`
 
 ---
 
-### Task 9: Pekerjaan baru dan penyusun alur
+### Task 10: Pekerjaan baru dan penyusun alur
 
 **Files:**
 - Create: `Sources/NailApp/Views/NewJobSheet.swift`, `WorkflowEditorView.swift`, `StageInspector.swift`, `SkillPicker.swift`; `Sources/NailCore/SkillInfo.swift`
@@ -649,7 +702,7 @@ struct SnapshotCase { let name: String; let size: CGSize; let view: AnyView }
 **Interfaces — Produces:** `public struct SkillInfo: Identifiable, Hashable, Sendable { public let id, name, summary: String; public let kinds: [StageKind]; public static let builtIns: [SkillInfo] }`, ditambah `keamanan`, `performa`, dan `riset` untuk tahap sisipan.
 
 - [ ] **Step 1: Tes** `everyBuiltInStageHasASkill`: setiap `stage.skill` yang tidak kosong di `Workflow.builtIns` ada di `SkillInfo.builtIns`, dan `kinds` skill itu memuat jenis tahapnya. Jalankan, implementasikan, lulus.
-- [ ] **Step 2: `NewJobSheet` (⌘N).** Pilih project, tulis pekerjaan. Setelah berhenti mengetik 400 ms, saran alur dan alasannya muncul. Tahap bisa dimatikan atau disisipkan untuk pekerjaan ini saja. Tahap `isOptional` ditandai "opsional".
+- [ ] **Step 2: `NewJobSheet` (⌘N).** Pilih project, tulis pekerjaan. Setelah berhenti mengetik 400 ms, saran alur dan alasannya muncul sebagai `Recommendation`, dengan alur lain sebagai alternatif. Tahap bisa dimatikan atau disisipkan untuk pekerjaan ini saja. Tahap `isOptional` ditandai "opsional".
 - [ ] **Step 3: `WorkflowEditorView`.** Rel yang sama dengan layar pekerjaan, dengan geser untuk memindah, `(+)` di antara tahap, dan `StageInspector` di bawahnya: jenis, nama, skill, agent, model, masukan, persetujuan. Isu `WorkflowDraft` ditampilkan pada tahap terkait; Simpan mati selama ada isu. Gandakan dan Hapus tersedia, dan pindah tahap juga bisa lewat ⌥← dan ⌥→.
 - [ ] **Step 4: `SkillPicker`.** Daftar skill sesuai jenis tahap dengan penjelasan satu kalimat, bisa dicari.
 - [ ] **Step 5: Foto layar** `pekerjaan-baru`, `penyusun-alur`, `penyusun-alur-tidak-sah`; push dan periksa.
@@ -657,7 +710,7 @@ struct SnapshotCase { let name: String; let size: CGSize; let view: AnyView }
 
 ---
 
-### Task 10: Menu bar, notifikasi, pencarian cepat, pengaturan agent
+### Task 11: Menu bar, notifikasi, pencarian cepat, pengaturan agent
 
 **Files:**
 - Create: `Sources/NailApp/Views/MenuBarView.swift`, `CommandPalette.swift`, `AgentSettingsView.swift`; `Sources/NailApp/Notifier.swift`; `Sources/NailCore/PaletteSearch.swift`; `README.md`
@@ -677,7 +730,7 @@ struct SnapshotCase { let name: String; let size: CGSize; let view: AnyView }
 
 ---
 
-### Task 11: Penilaian pemilik
+### Task 12: Penilaian pemilik
 
 - [ ] **Step 1: Serahkan `Nail.app` dan foto layar.** Sebutkan apa yang sudah diperiksa lewat foto dan apa yang hanya bisa dinilai di Mac: animasi rel, notifikasi, menu bar, rasa saat dipakai.
 - [ ] **Step 2: Catat tanggapan pemilik** di `docs/superpowers/specs/2026-12-23-nail-agent-workflow-app-design.md` bagian 10 dan perbaiki. Rencana 2 baru ditulis setelah pemilik puas dengan tampilannya.
