@@ -2,8 +2,12 @@ import AppKit
 import NailCore
 import SwiftUI
 
-/// Warna dan gerakan dari desain di docs/design. Satu material; kedalaman datang dari bayangan.
+/// Warna, ukuran, gerakan, dan bayangan dari desain di docs/design dan token spec bagian 10.
+/// Satu material untuk semua permukaan; kedalaman hanya datang dari bayangan, dengan
+/// cahaya dari kiri atas.
 enum Theme {
+    // MARK: Warna
+
     static let base = dynamic(0xEBE9E5, 0x2A2A2D)
     static let light = dynamic(0xFFFFFF, 0x414147)
     static let shade = dynamic(0xCDC8C1, 0x141416)
@@ -16,15 +20,63 @@ enum Theme {
     static let success = dynamic(0x2F6B4F, 0x8FCBAE)
     static let reading = dynamic(0xF8F7F5, 0x1F1F22)
     static let highlight = dynamic(0xF6E3DA, 0x4A332B)
+    static let skeleton = dynamic(0xDEDAD5, 0x3A3A3F)
+    static let skeletonGlint = dynamic(0xF4F2EF, 0x4C4C53)
+    static let skeletonText = dynamic(0xC9BDB3, 0x6E6A66)
+    static let gutter = dynamic(0x77726D, 0x8A857F)
+    static let grid = dynamic(0xD3CEC8, 0x333338)
+    static let scrim = Color.black.opacity(0.32)
+    static let dimmed = Color(hex: 0x2B2A2D).opacity(0.5)
 
-    static let ease = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.4)
+    /// Coral untuk yang aktif atau butuh pemilik; dipakai bersama `coralText`.
+    static var danger: Color { coralText }
+
+    // MARK: Ukuran
+
+    static let cardRadius: CGFloat = 26
+    static let sectionRadius: CGFloat = 28
+    static let rowRadius: CGFloat = 18
+    static let controlHeight: CGFloat = 44
+    static let smallControlHeight: CGFloat = 36
+    static let fieldHeight: CGFloat = 48
+
+    // MARK: Gerakan
+
+    /// Gerakan utama app: 420 ms dengan kurva yang cepat di awal.
+    static let ease = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.42)
     static let hover = Animation.easeOut(duration: 0.14)
+
+    /// Dengan Reduce Motion semua gerakan langsung terjadi, jadi animasinya `nil`.
+    static func ease(_ reduceMotion: Bool) -> Animation? { reduceMotion ? nil : ease }
+    static func hover(_ reduceMotion: Bool) -> Animation? { reduceMotion ? nil : hover }
+    /// Gerakan masuk yang lebih lambat, untuk satu-satunya animasi besar (rel alur).
+    static func travel(_ reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.45)
+    }
+
+    // MARK: Agent
+
+    /// Agent dibedakan dengan simbol dan nama, bukan warna (spec bagian 10), jadi
+    /// semua agent memakai satu warna; titik ticket tetap satu jalur kode.
+    static func color(for agent: AgentID) -> Color { text }
 
     private static func dynamic(_ light: UInt32, _ dark: UInt32) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
             NSColor(hex: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light)
         })
     }
+}
+
+/// Pembalikan bayangan saat menangkap foto layar.
+///
+/// `cacheDisplay` di jendela luar layar menggambar bayangan luar dengan sumbu y
+/// terbalik (bayangan dalam tidak ikut terbalik), jadi tanpa ini foto layar
+/// menunjukkan cahaya dari kiri bawah. Snapshots menyalakannya supaya foto sama
+/// dengan yang terlihat di Mac; app yang berjalan tidak pernah menyalakannya.
+@MainActor
+enum Capture {
+    static var isOffscreen = false
+    static func flip(_ y: CGFloat) -> CGFloat { isOffscreen ? -y : y }
 }
 
 extension NSColor {
@@ -51,6 +103,7 @@ extension AgentID {
         }
     }
 
+    /// Simbol pembeda agent, karena warna tidak dipakai untuk membedakannya.
     var symbol: String {
         switch self {
         case .claude: "asterisk"
@@ -60,9 +113,22 @@ extension AgentID {
     }
 }
 
-enum Depth { case raised, sunken, flat }
+// MARK: - Permukaan
 
-/// Permukaan timbul atau cekung. `amount` 1 untuk kartu; makin kecil untuk kontrol.
+enum Depth: Equatable {
+    case raised
+    case sunken
+    case flat
+
+    /// Makin kecil untuk kontrol yang lebih kecil; 1 untuk kartu.
+    case small(CGFloat)
+}
+
+/// Permukaan timbul atau cekung. Semua bayangan di app lewat sini, jadi arah cahaya
+/// dan pembalikan untuk foto layar hanya diatur di satu tempat.
+///
+/// Jangan memakai `Shape` telanjang sebagai isi (mis. `Capsule().frame(...).surface(...)`):
+/// bentuk telanjang digambar dengan warna teks dan menutupi permukaannya. Pakai `Well`.
 struct Surface<S: Shape>: View {
     let shape: S
     var depth: Depth = .raised
@@ -73,15 +139,38 @@ struct Surface<S: Shape>: View {
         switch depth {
         case .raised:
             shape.fill(fill)
-                .shadow(color: Theme.light, radius: 6 * amount, x: -5 * amount, y: -5 * amount)
-                .shadow(color: Theme.shade, radius: 7 * amount, x: 6 * amount, y: 6 * amount)
+                .shadow(color: Theme.light, radius: 6 * amount, x: -5 * amount, y: Capture.flip(-5 * amount))
+                .shadow(color: Theme.shade, radius: 7 * amount, x: 6 * amount, y: Capture.flip(6 * amount))
+        case .small(let scale):
+            shape.fill(fill)
+                .shadow(color: Theme.light, radius: 2.5 * scale, x: -2 * scale, y: Capture.flip(-2 * scale))
+                .shadow(color: Theme.shade, radius: 3 * scale, x: 3 * scale, y: Capture.flip(3 * scale))
         case .sunken:
             shape.fill(fill
-                .shadow(.inner(color: Theme.shade, radius: 4.5 * amount, x: 4 * amount, y: 4 * amount))
-                .shadow(.inner(color: Theme.light, radius: 4.5 * amount, x: -4 * amount, y: -4 * amount)))
+                .shadow(.inner(color: Theme.shade, radius: 3.5 * amount, x: 3 * amount, y: 3 * amount))
+                .shadow(.inner(color: Theme.light, radius: 3.5 * amount, x: -3 * amount, y: -3 * amount)))
         case .flat:
             shape.fill(fill)
         }
+    }
+}
+
+/// Permukaan tanpa isi: jalur sakelar, garis pemisah, kotak centang.
+///
+/// Bentuk telanjang sebagai isi akan digambar dengan warna teks, jadi permukaan yang
+/// tidak punya isi dibuat lewat `Color.clear` berukuran tetap.
+struct Well<S: Shape>: View {
+    var shape: S
+    var width: CGFloat
+    var height: CGFloat?
+    var depth: Depth = .sunken
+    var amount: CGFloat = 1
+    var fill: Color = Theme.base
+
+    var body: some View {
+        Color.clear
+            .frame(width: width, height: height ?? width)
+            .surface(shape, depth, amount: amount, fill: fill)
     }
 }
 
@@ -90,8 +179,16 @@ extension View {
         background { Surface(shape: shape, depth: depth, amount: amount, fill: fill) }
     }
 
-    func kitCard(padding: CGFloat = 20) -> some View {
+    /// Panel kartu tempat isi diletakkan; dipakai panel, dokumen, dan dialog.
+    func kitCard(padding: CGFloat = 20, radius: CGFloat = Theme.cardRadius) -> some View {
         self.padding(padding).frame(maxWidth: .infinity, alignment: .leading)
-            .surface(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .surface(RoundedRectangle(cornerRadius: radius, style: .continuous))
+    }
+
+    /// Garis fokus keyboard: coral 2 pt, 3 pt di luar bentuknya (spec bagian 10).
+    func kitFocusRing(_ on: Bool, _ shape: some InsettableShape) -> some View {
+        overlay {
+            shape.strokeBorder(Theme.coral, lineWidth: 2).padding(-3).opacity(on ? 1 : 0)
+        }
     }
 }

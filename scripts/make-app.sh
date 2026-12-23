@@ -2,6 +2,10 @@
 # Membangun build/Nail.app. Hanya berjalan di macOS.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# CommandLineTools tidak cukup untuk makro SwiftUI dan swift-testing; pakai Xcode saat ada.
+if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode.app/Contents/Developer ]]; then
+  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+fi
 swift build -c release --product NailApp
 app=build/Nail.app
 rm -rf "$app"

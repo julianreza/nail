@@ -1,24 +1,33 @@
 import AppKit
 import SwiftUI
 
+/// Satu layar yang difoto. Tinggi 0 berarti ukur sendiri dari isinya, supaya foto
+/// tidak memotong komponen yang ditambahkan kemudian.
+@MainActor
 struct SnapshotCase {
     let name: String
     let size: CGSize
     let view: AnyView
 
-    init(_ name: String, _ width: CGFloat, _ height: CGFloat, @ViewBuilder view: () -> some View) {
+    init(_ name: String, _ width: CGFloat, _ height: CGFloat = 0, view: AnyView) {
         self.name = name
         size = CGSize(width: width, height: height)
-        self.view = AnyView(view())
+        self.view = view
     }
 }
 
 /// Menulis setiap layar menjadi PNG, terang dan gelap, untuk diperiksa tanpa Mac.
+@MainActor
 enum Snapshots {
-    static var cases: [SnapshotCase] {
-        KitPage.allCases.map { page in
-            SnapshotCase("kit-\(page.rawValue)", 1440, page.height) { KitPageView(page: page) }
-        }
+    static let cases: [SnapshotCase] = KitPage.allCases.map { page in
+        SnapshotCase("kit-\(page.rawValue)", 1440, view: AnyView(
+            KitPageView(page: page, showsHeader: true)
+                .padding(.horizontal, 48)
+                .padding(.vertical, 44)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .background(Theme.base)
+                .foregroundStyle(Theme.text)
+        ))
     }
 
     static func write(to directory: URL) throws {
@@ -34,21 +43,32 @@ enum Snapshots {
         }
     }
 
-    // `ImageRenderer` tidak menggambar kontrol AppKit, jadi view dimuat di jendela di luar layar.
+    // `ImageRenderer` tidak menggambar kontrol AppKit dan tidak menggambar isi ScrollView,
+    // jadi view dimuat di jendela di luar layar.
     private static func render(_ item: SnapshotCase, appearance: NSAppearance.Name) throws -> Data {
-        let frame = CGRect(origin: .zero, size: item.size)
-        let host = NSHostingView(rootView: item.view.frame(width: item.size.width, height: item.size.height))
+        Capture.isOffscreen = true
+        defer { Capture.isOffscreen = false }
+
+        let look = NSAppearance(named: appearance)!
+        var size = item.size
+        let host = NSHostingView(rootView: item.view.frame(width: size.width))
+        host.appearance = look
+        host.layoutSubtreeIfNeeded()
+        if size.height == 0 {
+            size.height = max(600, host.fittingSize.height.rounded(.up))
+        }
+        let frame = CGRect(origin: .zero, size: size)
         host.frame = frame
         let window = NSWindow(contentRect: frame.offsetBy(dx: -20000, dy: 0), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.appearance = NSAppearance(named: appearance)
+        window.appearance = look
         window.contentView = host
         window.orderFrontRegardless()
         host.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.8))
         defer { window.close() }
         guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { throw CocoaError(.fileWriteUnknown) }
-        host.cacheDisplay(in: host.bounds, to: bitmap)
+        look.performAsCurrentDrawingAppearance { host.cacheDisplay(in: host.bounds, to: bitmap) }
         guard let png = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
         return png
     }
