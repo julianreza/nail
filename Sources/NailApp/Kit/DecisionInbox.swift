@@ -68,22 +68,38 @@ struct DecisionInbox: View {
     }
 
     private func row(_ decision: Decision) -> some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(decision.title).font(.nail(14, .semibold))
-                if let detail = decision.detail {
-                    Text(detail).font(.nail(13)).foregroundStyle(Theme.secondary)
-                }
+        // Di panel sempit tata letak mendatar tidak muat, jadi tombolnya pindah ke bawah.
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 12) {
+                text(decision)
+                Spacer(minLength: 12)
+                buttons(decision)
             }
-            Spacer(minLength: 12)
-            HStack(spacing: 12) {
-                KitButton(decision.primary, role: .primary) { onDecide(decision, .primary) }
-                if let secondary = decision.secondary {
-                    KitButton(secondary) { onDecide(decision, .secondary) }
-                }
+            VStack(alignment: .leading, spacing: 12) {
+                text(decision)
+                buttons(decision)
             }
         }
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func text(_ decision: Decision) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(decision.title).font(.nail(14, .semibold))
+            if let detail = decision.detail {
+                Text(detail).font(.nail(13)).foregroundStyle(Theme.secondary)
+            }
+        }
+    }
+
+    private func buttons(_ decision: Decision) -> some View {
+        HStack(spacing: 12) {
+            KitButton(decision.primary, role: .primary, compact: true) { onDecide(decision, .primary) }
+            if let secondary = decision.secondary {
+                KitButton(secondary, compact: true) { onDecide(decision, .secondary) }
+            }
+        }
+        .fixedSize()
     }
 }

@@ -18,7 +18,7 @@ struct EmptyState: View {
     var body: some View {
         VStack(spacing: 12) {
             ZStack {
-                Circle().frame(width: 60, height: 60).surface(Circle(), .raised, amount: 0.8)
+                Well(shape: Circle(), width: 60, depth: .raised, amount: 0.8)
                 Image(systemName: symbol)
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(Theme.secondary)

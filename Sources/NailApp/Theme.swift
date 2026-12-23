@@ -186,9 +186,15 @@ extension View {
     }
 
     /// Garis fokus keyboard: coral 2 pt, 3 pt di luar bentuknya (spec bagian 10).
-    func kitFocusRing(_ on: Bool, _ shape: some InsettableShape) -> some View {
+    ///
+    /// Jendela luar layar memberi fokus ke kontrol pertama, jadi foto layar tidak
+    /// menampilkan cincin fokus otomatis; galeri menampilkan status itu dengan `force`.
+    func kitFocusRing(_ on: Bool, _ shape: some InsettableShape, force: Bool = false) -> some View {
         overlay {
-            shape.strokeBorder(Theme.coral, lineWidth: 2).padding(-3).opacity(on ? 1 : 0)
+            shape
+                .strokeBorder(Theme.coral, lineWidth: 2)
+                .padding(-3)
+                .opacity(force || (on && !Capture.isOffscreen) ? 1 : 0)
         }
     }
 }

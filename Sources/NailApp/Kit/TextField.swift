@@ -23,14 +23,16 @@ struct KitTextField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Text(label).font(.nail(13)).foregroundStyle(Theme.secondary)
-                Spacer(minLength: 8)
-                if let limit {
-                    Text("\(text.count)/\(limit)").font(.nail(12)).foregroundStyle(Theme.secondary)
-                }
-                if !text.isEmpty {
-                    IconButton(systemImage: "xmark.circle.fill", help: "Kosongkan", size: 24) { text = "" }
+            if !label.isEmpty {
+                HStack(spacing: 8) {
+                    Text(label).font(.nail(13)).foregroundStyle(Theme.secondary)
+                    Spacer(minLength: 8)
+                    if let limit {
+                        Text("\(text.count)/\(limit)").font(.nail(12)).foregroundStyle(Theme.secondary)
+                    }
+                    if !text.isEmpty {
+                        IconButton(systemImage: "xmark.circle.fill", help: "Kosongkan", size: 24) { text = "" }
+                    }
                 }
             }
             TextField(placeholder, text: $text)

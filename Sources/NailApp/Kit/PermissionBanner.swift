@@ -34,7 +34,7 @@ struct PermissionBanner: View {
                 .padding(.horizontal, 4)
                 .surface(RoundedRectangle(cornerRadius: 16, style: .continuous), .flat, fill: Theme.reading)
                 .padding(.top, 14)
-            HStack(spacing: 12) {
+            KitFlow(spacing: 12, rowSpacing: 12) {
                 KitButton("Izinkan sekali", role: .primary) { onDecide(.once) }
                 KitButton("Izinkan untuk project ini") { onDecide(.always) }
                 KitButton("Tolak", role: .ghost) { onDecide(.deny) }

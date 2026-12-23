@@ -30,11 +30,11 @@ enum Snapshots {
         ))
     }
 
-    static func write(to directory: URL) throws {
+    static func write(to directory: URL, only: String? = nil) throws {
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        for item in cases {
+        for item in cases where only == nil || item.name.hasPrefix(only!) {
             for (suffix, name) in [("terang", NSAppearance.Name.aqua), ("gelap", .darkAqua)] {
                 let url = directory.appendingPathComponent("\(item.name)-\(suffix).png")
                 try render(item, appearance: name).write(to: url)

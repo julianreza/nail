@@ -159,7 +159,7 @@ struct DasarPage: View {
                         KitSample(caption: "Biasa") { KitButton("Simpan") {} }
                         KitSample(caption: "Tenang") { KitButton("Simpan", role: .ghost) {} }
                         KitSample(caption: "Hapus") { KitButton("Hapus", role: .destructive, symbol: "trash") {} }
-                        KitSample(caption: "Fokus") { KitButton("Simpan") {}.kitFocusRing(true, Capsule()) }
+                        KitSample(caption: "Fokus") { KitButton("Simpan") {}.kitFocusRing(true, Capsule(), force: true) }
                         KitSample(caption: "Memuat") { KitButton("Menyimpan", loading: true) {} }
                         KitSample(caption: "Nonaktif") { KitButton("Simpan") {}.disabled(true) }
                     }
@@ -174,7 +174,7 @@ struct DasarPage: View {
                         }
                         KitSample(caption: "Fokus") {
                             IconButton(systemImage: "ellipsis", help: "Menu", look: .raised) {}
-                                .kitFocusRing(true, Circle())
+                                .kitFocusRing(true, Circle(), force: true)
                         }
                     }
                 }
