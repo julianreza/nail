@@ -631,14 +631,14 @@ Setelah komponen di atas, buat juga semua komponen gratis lainnya dengan pola pe
 
 - Teks bawaan komponen diterjemahkan: "2 butuh jawaban Anda", "Semua beres", "Memakai 3 alat · 2,4 dtk", "Tampilkan semua".
 
-- [ ] **Step 1: Kerangka target dan foto layar.** Argumen `--snapshot <folder>` menulis semua `Snapshots.cases` lalu keluar dengan kode 0. Setiap view dimuat di `NSHostingView` dalam `NSWindow` di luar layar dan diambil dengan `cacheDisplay`, karena `ImageRenderer` tidak menggambar kontrol AppKit.
-- [ ] **Step 2: Tulis `scripts/make-app.sh`.** `swift build -c release --product NailApp`, bungkus menjadi `build/Nail.app` dengan `Info.plist` (`com.julianreza.nail`, minimum 26.0), lalu `codesign --sign - --force`.
-- [ ] **Step 3: Tulis `mac.yml`.** Berjalan pada push ke `claude/**` dan `main`, `runs-on: macos-26`: `swift test`, `scripts/make-app.sh`, `build/Nail.app/Contents/MacOS/NailApp --snapshot shots`, lalu unggah `shots` dan `Nail.app` (dizip dengan `ditto -c -k --keepParent`) sebagai artifact.
-- [ ] **Step 4: Tulis `Theme.swift` dan komponen** di tabel, satu file per komponen. Setiap komponen memiliki status yang ada di sumbernya: hover, ditekan, fokus keyboard, nonaktif, dan status khususnya (berjalan, berhasil, gagal).
-- [ ] **Step 5: `KitGallery`** menampilkan semua komponen dalam semua statusnya, dibuka lewat menu Jendela → Galeri Komponen. Daftarkan foto `kit-gelap` dan `kit-terang`.
-- [ ] **Step 6: `THIRD_PARTY_NOTICES.md`** memuat teks lisensi MIT affectUI lengkap dengan "Copyright (c) 2026 Florian Höller (adfects)", ikut dibungkus ke `Nail.app`, dan dapat dibuka dari jendela About.
-- [ ] **Step 7: Push dan periksa hasilnya.** Run: `gh api "repos/julianreza/nail/actions/runs?branch=claude/compassionate-mccarthy-4puwmo&per_page=1"` Expected: `conclusion: success`. Unduh artifact `shots` lewat `gh api` dan bandingkan dengan `.github/assets/showcase/*` di repo affectUI. Kalau unduhan ditolak jaringan, minta pemilik membuka artifact itu; jangan menyatakan tampilannya sudah diperiksa.
-- [ ] **Step 8: Commit** `git commit -m "Add SwiftUI component kit based on affectUI"`
+- [x] **Step 1: Kerangka target dan foto layar.** Argumen `--snapshot <folder>` menulis semua `Snapshots.cases` lalu keluar dengan kode 0. Setiap view dimuat di `NSHostingView` dalam `NSWindow` di luar layar dan diambil dengan `cacheDisplay`, karena `ImageRenderer` tidak menggambar kontrol AppKit.
+- [x] **Step 2: Tulis `scripts/make-app.sh`.** `swift build -c release --product NailApp`, bungkus menjadi `build/Nail.app` dengan `Info.plist` (`com.julianreza.nail`, minimum 26.0), lalu `codesign --sign - --force`.
+- [x] **Step 3: Tulis `mac.yml`.** Berjalan pada push ke `claude/**` dan `main`, `runs-on: macos-26`: `swift test`, `scripts/make-app.sh`, `build/Nail.app/Contents/MacOS/NailApp --snapshot shots`, lalu unggah `shots` dan `Nail.app` (dizip dengan `ditto -c -k --keepParent`) sebagai artifact.
+- [x] **Step 4: Tulis `Theme.swift` dan komponen** di tabel, satu file per komponen. Setiap komponen memiliki status yang ada di sumbernya: hover, ditekan, fokus keyboard, nonaktif, dan status khususnya (berjalan, berhasil, gagal).
+- [x] **Step 5: `KitGallery`** menampilkan semua komponen dalam semua statusnya, dibuka lewat menu Jendela → Galeri Komponen. Foto didaftarkan per halaman desain (`kit-dasar`, `kit-menu`, `kit-data`, `kit-agent`, masing-masing terang dan gelap) supaya bisa dibandingkan langsung dengan `docs/design/`.
+- [x] **Step 6: `THIRD_PARTY_NOTICES.md`** memuat teks lisensi MIT affectUI lengkap dengan "Copyright (c) 2026 Florian Höller (adfects)", ikut dibungkus ke `Nail.app`, dan dapat dibuka dari jendela About.
+- [x] **Step 7: Push dan periksa hasilnya.** Run: `gh api "repos/julianreza/nail/actions/runs?branch=claude/compassionate-mccarthy-4puwmo&per_page=1"` Expected: `conclusion: success`. Unduh artifact `shots` lewat `gh api` dan bandingkan dengan `.github/assets/showcase/*` di repo affectUI. Kalau unduhan ditolak jaringan, minta pemilik membuka artifact itu; jangan menyatakan tampilannya sudah diperiksa.
+- [x] **Step 8: Commit** `git commit -m "Add SwiftUI component kit based on affectUI"`
 
 ---
 

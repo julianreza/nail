@@ -30,6 +30,9 @@ struct NailApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1440, height: 900)
+        .commands {
+            CommandGroup(replacing: .appInfo) { AboutCommand() }
+        }
 
         Window("Galeri Komponen", id: "galeri") {
             KitGallery().frame(minWidth: 1000, minHeight: 700)
@@ -39,6 +42,15 @@ struct NailApp: App {
         Window("Tentang Nail", id: "tentang") {
             NoticesView().frame(minWidth: 520, minHeight: 420)
         }
+    }
+}
+
+/// Menu app → "Tentang Nail", membuka jendela pemberitahuan lisensi.
+struct AboutCommand: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Tentang Nail") { openWindow(id: "tentang") }
     }
 }
 
