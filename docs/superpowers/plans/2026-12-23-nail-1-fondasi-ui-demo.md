@@ -637,7 +637,7 @@ Setelah komponen di atas, buat juga semua komponen gratis lainnya dengan pola pe
 - [x] **Step 4: Tulis `Theme.swift` dan komponen** di tabel, satu file per komponen. Setiap komponen memiliki status yang ada di sumbernya: hover, ditekan, fokus keyboard, nonaktif, dan status khususnya (berjalan, berhasil, gagal).
 - [x] **Step 5: `KitGallery`** menampilkan semua komponen dalam semua statusnya, dibuka lewat menu Jendela → Galeri Komponen. Foto didaftarkan per halaman desain (`kit-dasar`, `kit-menu`, `kit-data`, `kit-agent`, masing-masing terang dan gelap) supaya bisa dibandingkan langsung dengan `docs/design/`.
 - [x] **Step 6: `THIRD_PARTY_NOTICES.md`** memuat teks lisensi MIT affectUI lengkap dengan "Copyright (c) 2026 Florian Höller (adfects)", ikut dibungkus ke `Nail.app`, dan dapat dibuka dari jendela About.
-- [x] **Step 7: Push dan periksa hasilnya.** Run: `gh api "repos/julianreza/nail/actions/runs?branch=claude/compassionate-mccarthy-4puwmo&per_page=1"` Expected: `conclusion: success`. Unduh artifact `shots` lewat `gh api` dan bandingkan dengan `.github/assets/showcase/*` di repo affectUI. Kalau unduhan ditolak jaringan, minta pemilik membuka artifact itu; jangan menyatakan tampilannya sudah diperiksa.
+- [ ] **Step 7: Push dan periksa hasilnya.** (sudah di-push; dua run terakhir masih `queued` di runner macOS, jadi langkah ini belum bisa dinyatakan lulus — lihat catatan di akhir rencana) Run: `gh api "repos/julianreza/nail/actions/runs?branch=claude/compassionate-mccarthy-4puwmo&per_page=1"` Expected: `conclusion: success`. Unduh artifact `shots` lewat `gh api` dan bandingkan dengan `.github/assets/showcase/*` di repo affectUI. Kalau unduhan ditolak jaringan, minta pemilik membuka artifact itu; jangan menyatakan tampilannya sudah diperiksa.
 - [x] **Step 8: Commit** `git commit -m "Add SwiftUI component kit based on affectUI"`
 
 ---
@@ -766,3 +766,11 @@ public func dueStarts(_ all: [ScheduledStart], now: Date, appOpenedAt: Date) -> 
 
 - [ ] **Step 1: Serahkan `Nail.app` dan foto layar.** Sebutkan apa yang sudah diperiksa lewat foto dan apa yang hanya bisa dinilai di Mac: animasi rel, notifikasi, menu bar, rasa saat dipakai.
 - [ ] **Step 2: Catat tanggapan pemilik** di `docs/superpowers/specs/2026-12-23-nail-agent-workflow-app-design.md` bagian 10 dan perbaiki. Rencana 2 baru ditulis setelah pemilik puas dengan tampilannya.
+
+## Catatan pelaksanaan Task 7 (24 Desember 2026)
+
+- Yang selesai: komponen di `Sources/NailApp/Kit/` (56 file), galeri empat halaman di `Sources/NailApp/Views/`, `Snapshots` (argumen `--snapshot <folder> [halaman]`), `scripts/make-app.sh`, `.github/workflows/mac.yml`, `THIRD_PARTY_NOTICES.md`, jendela Tentang.
+- Yang diperiksa: `scripts/test.sh` lulus (19 tes NailCore), `scripts/make-app.sh` menghasilkan `build/Nail.app`, `build/Nail.app/Contents/MacOS/NailApp --snapshot` menulis 8 foto (empat halaman, terang dan gelap). Foto itu ditelusuri satu per satu; kontras teks 4.5:1 ke atas (teks 11,8:1; teks kedua 5,2:1 terang / 6,0:1 gelap; teks coral 5,2:1; teks di atas coral 4,9:1).
+- Yang belum diperiksa: gerakan (hover, tekan, kilau), cincin fokus keyboard yang sungguhan, dan rasa saat dipakai. Itu hanya bisa dinilai di Mac.
+- Sisa: langkah 7 (CI) menunggu runner; foto layar juga bisa dilihat lewat GHA artifact `shots` setelah run selesai.
+- Perintah yang sama dijalankan lokal dan lulus; commit `1c0b299` gagal di CI pada langkah `actions/checkout` karena SHA yang baru di-push belum terlihat runner.
