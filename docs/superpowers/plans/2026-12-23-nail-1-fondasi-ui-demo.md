@@ -621,7 +621,7 @@ struct DocNode: Identifiable { let id: String, name: String; var children: [DocN
 | dasar, permukaan | `#161618` `#1C1C1E` | `#FAFAFA` `#FFFFFF` |
 | teks, teks kedua, hiasan | putih 90%, 62%, 46% | hitam 88%, 61%, 45% |
 | garis, lapisan halus | putih 8%, 4% | hitam 6%, 3% |
-| berjalan | `#4FB0FE` | `` |
+| berjalan | `#4FB0FE` | `#0060E2` 76,5% |
 | butuh Anda (ikon) | `#E6C24D` | `#E8B000` |
 | lulus, gagal | `#5FC88A` `#FF8A7A` | `#1E8A4F` `#C4320A` |
 | Claude, Codex, Hermes | `#E0845E` `#6FC3B2` `#CFAFF5` | `#A84E28` `#1F7A69` `#7A4FB5` |
