@@ -25,6 +25,7 @@ UI yang keren adalah alasan utama membuat app sendiri. Kualitas tampilan adalah 
 3. Setiap tahap bisa memakai agent berbeda.
 4. Semua dokumen AI berada di satu tempat dengan nama yang konsisten.
 5. Beberapa ticket dikerjakan paralel tanpa saling menimpa.
+6. Tahapnya dinamis: susunan alur mengikuti peruntukan pekerjaannya, dan pemilik bisa menyusunnya sendiri.
 
 **Bukan tujuan versi pertama**
 - Memindahkan pekerjaan setengah jadi dari satu agent ke agent lain. Pergantian terjadi antartahap.
@@ -40,7 +41,7 @@ UI yang keren adalah alasan utama membuat app sendiri. Kualitas tampilan adalah 
 
 ## 3. Batasan
 
-- **App native Mac dengan Swift/SwiftUI**, dipilih pemilik. Target macOS 15 ke atas **[usulan]**.
+- **App native Mac dengan Swift/SwiftUI**, dipilih pemilik. Target macOS 15 ke atas **[usulan]**. Versi macOS, chip, dan Xcode di Mac pemilik belum diketahui dan harus dipastikan sebelum langkah 1 dimulai.
 - **Versi pertama memakai Claude dengan langganan (Pro/Max)**, bukan API key. Codex lalu Hermes menyusul.
 - Nail menjalankan binary `claude` resmi yang tidak diubah dan sudah login. Nail tidak membaca, menyimpan, atau meneruskan kredensial. Login dilakukan lewat alur resmi masing-masing CLI.
 - Aturan Anthropic melarang developer pihak ketiga menawarkan login Claude.ai di app mereka. Karena itu desain ini hanya untuk pemakaian pribadi. Kalau kelak dibagikan, bagian ini harus ditinjau ulang.
@@ -60,6 +61,36 @@ Perancang menyarankan Electron. Pemilik memilih Swift.
 
 ## 5. Alur kerja
 
+Pemilik meminta tahap yang dinamis sesuai peruntukan. Karena itu **alur** adalah daftar tahap yang bisa disusun, dan project bisa memakai beberapa alur.
+
+**Alur bawaan** (semuanya bisa disunting, digandakan, atau dihapus) **[usulan]**
+
+| Peruntukan | Tahap |
+|---|---|
+| Fitur baru | Brainstorm → Grill me → Spec → Ticket → Develop → Test → Review |
+| Perbaiki bug | Cari penyebab → Develop → Test → Review |
+| Perubahan kecil | Develop → Test → Review |
+| Matangkan ide | Brainstorm → Grill me → Spec, tanpa kode |
+
+**Memulai pekerjaan.** Pemilik menulis apa yang ingin dikerjakan. Nail menyarankan alur yang cocok beserta alasannya, dan pemilik menerima, memilih alur lain, atau mengubah tahapnya. Alur tidak pernah dipilih diam-diam **[usulan]**.
+
+**Jenis tahap.** Setiap tahap adalah salah satu dari lima jenis. Jenis menentukan perilaku dan izinnya, sedangkan nama, skill, agent, model, dan dokumen masukannya bebas diatur **[usulan]**.
+
+| Jenis | Perilaku | Contoh |
+|---|---|---|
+| Percakapan | Tanya jawab dengan pemilik, menghasilkan dokumen | Brainstorm, Grill me |
+| Dokumen | Agent menulis satu dokumen; bisa minta persetujuan | Spec, Cari penyebab, Desain UI |
+| Pecah ticket | Menghasilkan daftar ticket dan ketergantungannya | Ticket |
+| Kerja | Mengubah kode, per ticket | Develop |
+| Cek | Lulus atau gagal, per ticket; gagal kembali ke Kerja terdekat sebelumnya | Test, Review, Cek keamanan |
+
+**Aturan susunan**
+- Percakapan dan Dokumen berada sebelum tahap per ticket. Pecah ticket paling banyak satu, tepat sebelum Kerja pertama. Tanpa Pecah ticket, seluruh pekerjaan menjadi satu ticket.
+- Cek harus memiliki Kerja di depannya. Penyusun alur mencegah susunan yang tidak sah dan menjelaskan alasannya.
+- Pekerjaan yang sedang jalan memakai salinan alurnya sendiri. Menyunting alur tidak mengubah pekerjaan itu, tetapi tahap yang belum dimulai di dalamnya boleh ditambah, dilewati, atau dipindah.
+
+**Contoh: alur Fitur baru**
+
 ```
 Brainstorm → Grill me → Spec → Ticket ─┬→ Develop → Test → Review ─┐
  percakapan  percakapan  ✋     ✋      ├→ Develop → Test → Review ─┼→ ✋ Gabung
@@ -67,7 +98,7 @@ Brainstorm → Grill me → Spec → Ticket ─┬→ Develop → Test → Revie
 ✋ = menunggu persetujuan pemilik
 ```
 
-Satu putaran alur disebut **fitur**. Satu project dapat memiliki banyak fitur.
+Satu putaran alur disebut **pekerjaan**. Satu project dapat memiliki banyak pekerjaan.
 
 | Tahap | Bentuk | Hasil | Selesai ketika |
 |---|---|---|---|
@@ -76,60 +107,61 @@ Satu putaran alur disebut **fitur**. Satu project dapat memiliki banyak fitur.
 | Spec | Agent menulis, pemilik mengomentari | `03-spec.md` | Pemilik menyetujui |
 | Ticket | Agent memecah spec | `tickets/T01-*.md` dan seterusnya, dengan ketergantungan | Pemilik menyetujui daftar |
 | Develop | Otomatis, per ticket | Commit di branch ticket | Agent selesai dan ada perubahan |
-| Test | Otomatis, per ticket | `tests/T01.md`, lulus atau gagal; tes baru di-commit ke branch ticket | Lulus |
-| Review | Otomatis, per ticket | `reviews/T01.md`, lulus atau perlu perbaikan | Lulus |
+| Test | Otomatis, per ticket | `test/T01.md`, lulus atau gagal; tes baru di-commit ke branch ticket | Lulus |
+| Review | Otomatis, per ticket | `review/T01.md`, lulus atau perlu perbaikan | Lulus |
 
 **Arti Test.** Agent menulis tes untuk kriteria selesai yang belum tercakup, lalu Nail sendiri menjalankan perintah tes project. Lulus berarti perintah itu berhasil dan setiap kriteria dinilai terpenuhi. Agent Test tidak boleh memperbaiki kode produk; kesalahan dikembalikan ke Develop. Project tanpa perintah tes dinilai dari kriteria saja, dan laporannya diberi label "tanpa tes otomatis". Otomasi browser atau UI tidak termasuk versi pertama **[usulan]**.
 
-**Cek akhir.** Setelah semua ticket digabung ke branch fitur, Nail menjalankan tes project sekali lagi pada gabungannya. Pemilik bisa menekan "Jalankan" untuk mencoba hasilnya dengan perintah jalan milik project. Kalau belum puas, pemilik menulis catatan dan Nail menjadikannya ticket baru di fitur yang sama. Kalau puas, pemilik menekan Gabung **[usulan]**.
+**Cek akhir.** Setelah semua ticket digabung ke branch pekerjaan, Nail menjalankan tes project sekali lagi pada gabungannya. Pemilik bisa menekan "Jalankan" untuk mencoba hasilnya dengan perintah jalan milik project. Kalau belum puas, pemilik menulis catatan dan Nail menjadikannya ticket baru di pekerjaan yang sama. Kalau puas, pemilik menekan Gabung **[usulan]**.
 
 **Aturan perpindahan**
 - Tahap berikutnya menerima isi dokumen tahap sebelumnya, bukan riwayat obrolan. Inilah yang membuat agent bisa diganti antartahap.
 - Tahap yang sudah selesai bisa dibuka lagi. Kalau dokumennya berubah, tahap sesudahnya ditandai "perlu ditinjau"; tidak ada yang dihapus atau dijalankan ulang otomatis.
-- Test atau Review yang gagal mengembalikan ticket ke Develop bersama temuannya. Setelah 3 percobaan Develop, ticket menjadi "Butuh Anda" **[usulan]**.
-- Pemilik bisa melewati tahap mana pun kecuali Ticket dan Develop **[usulan]**.
-- Untuk pekerjaan kecil ada "Ticket cepat": langsung menulis satu ticket tanpa empat tahap pertama **[usulan]**.
+- Tahap Cek yang gagal mengembalikan ticket ke tahap Kerja bersama temuannya. Setelah 3 percobaan Kerja, ticket menjadi "Butuh Anda" **[usulan]**.
 
-**Mengatur alur.** Setiap tahap memiliki agent, model, dan skill yang bisa diganti, secara default untuk semua project dan bisa ditimpa per project. Di versi pertama susunan tujuh tahap ini tetap: tahap bisa dimatikan, tetapi belum bisa ditambah. Definisi tahap disimpan sebagai data supaya penambahan tahap kelak tidak membongkar mesin alur **[usulan]**.
+**Mengatur alur.** Alur disimpan sebagai data, berlaku untuk semua project, dan bisa ditimpa per project. Layar penyusun alur termasuk versi pertama: tambah, hapus, geser tahap, lalu atur jenis, skill, agent, dan model tiap tahap.
 
 ## 6. Dokumen
 
 ```
 <project>/docs/ai/
   RULES.md                      aturan project untuk semua agent
-  <nama-fitur>/
+  <nama-pekerjaan>/
     01-brainstorm.md
     02-grill.md
     03-spec.md
     tickets/T01-login.md
-    tests/T01.md
-    reviews/T01.md
+    test/T01.md
+    review/T01.md
   inbox/                        dokumen nyasar yang dipindahkan Nail
 ```
 
+Contoh di atas untuk alur Fitur baru. Polanya: tahap Percakapan dan Dokumen menjadi `NN-<tahap>.md` sesuai urutannya, dan tahap Cek menjadi `<tahap>/T01.md`. Nomor tidak berubah setelah dokumennya dibuat.
+
 Lokasi `docs/ai/` adalah **[usulan]** dan bisa diganti per project.
 
-- **Nail yang menulis dokumen, bukan agent.** Pada semua tahap kecuali Develop dan Test, agent hanya boleh membaca. Agent mengembalikan isi dokumen, lalu Nail menyimpannya. Dengan begitu dokumen tidak mungkin nyasar pada tahap itu. Laporan Test juga ditulis oleh Nail dari hasil agent.
-- **Setelah Develop dan Test**, Nail memeriksa file `.md` dan `.txt` baru. Yang tidak disebut di ticket dipindahkan ke `inbox/` dan ditampilkan di UI. Pengecualian: `README`, `CHANGELOG`, `LICENSE`, `AGENTS.md`, `CLAUDE.md`, dan file yang sudah ada sebelumnya. Nail tidak pernah menghapus.
+- **Nail yang menulis dokumen, bukan agent.** Pada semua tahap kecuali Kerja dan Test, agent hanya boleh membaca. Agent mengembalikan isi dokumen, lalu Nail menyimpannya. Dengan begitu dokumen tidak mungkin nyasar pada tahap itu. Laporan Test juga ditulis oleh Nail dari hasil agent.
+- **Setelah tahap Kerja dan Test**, Nail memeriksa file `.md` dan `.txt` baru. Yang tidak disebut di ticket dipindahkan ke `inbox/` dan ditampilkan di UI. Pengecualian: `README`, `CHANGELOG`, `LICENSE`, `AGENTS.md`, `CLAUDE.md`, dan file yang sudah ada sebelumnya. Nail tidak pernah menghapus.
 - **Dokumen lama yang sudah tercecer**: saat project ditambahkan, Nail menampilkan daftar file `.md` di luar `docs/` dan pemilik memilih mana yang dipindahkan. Tidak ada pemindahan tanpa persetujuan **[usulan]**.
 - **Aturan bersama**: isi `RULES.md` disertakan di setiap tahap untuk semua agent. Nail menawarkan menambah satu blok bertanda di `AGENTS.md` dan `CLAUDE.md` yang menunjuk ke `RULES.md`, supaya aturan juga berlaku saat agent dipakai di luar Nail.
 - Ticket memakai front matter: `id`, `title`, `status`, `depends_on`. Badan ticket berisi tujuan, kriteria selesai, dan file yang mungkin terkait.
 
 ## 7. Skill
 
-- Nail membawa satu skill bawaan untuk setiap tahap, berupa folder dengan `SKILL.md` format terbuka. Skill bawaan ditulis khusus untuk Nail.
+- Nail membawa satu skill bawaan untuk setiap tahap di alur bawaan, berupa folder dengan `SKILL.md` format terbuka. Skill bawaan ditulis khusus untuk Nail.
 - Nail menyertakan isi skill ke instruksi tahap. Skill tidak perlu dipasang di masing-masing agent, jadi perilakunya sama ketika agent diganti. File pendukung diberikan lewat path yang boleh dibaca agent.
+- Saat pemilik menambah tahap, Nail menawarkan daftar skill yang tersedia dengan penjelasan singkat, supaya ia tidak perlu mengingat namanya. Tahap tidak bisa disimpan tanpa skill atau instruksi.
 - UI selalu menunjukkan skill yang aktif di tahap itu. Pemilik bisa menyunting salinannya, atau mengganti dengan skill dari folder mana pun, termasuk yang sudah terpasang di `~/.claude/skills`.
 - Plugin, hook, server MCP, dan aturan izin yang dipasang pemilik di Claude Code **tidak** ikut berlaku di dalam Nail. Kalau ikut, aturan izin lama bisa melewati persetujuan Nail dan skill lain bisa bersaing dengan skill tahap. Pemakaian Claude Code di luar Nail tidak berubah **[usulan]**.
 
 ## 8. Paralel, git, dan izin
 
 **Git**
-- Tiap fitur memiliki branch `nail/<fitur>` dan tiap ticket memiliki branch `nail/<fitur>-T01`. Semuanya dikerjakan di worktree di `~/Library/Application Support/Nail/worktrees/`, sehingga pekerjaan pemilik di folder project tidak terganggu.
+- Tiap pekerjaan yang mengubah kode memiliki branch `nail/<pekerjaan>` dan tiap ticket memiliki branch `nail/<pekerjaan>-T01`. Semuanya dikerjakan di worktree di `~/Library/Application Support/Nail/worktrees/`, sehingga pekerjaan pemilik di folder project tidak terganggu.
 - Di folder project, Nail hanya menulis ke `docs/ai/` tanpa diminta. Hal lain (memindahkan dokumen lama, blok di `AGENTS.md`/`CLAUDE.md`, `git init`, penggabungan akhir) hanya terjadi setelah pemilik menekan tombolnya.
-- Dokumen langsung ditulis ke `docs/ai/` di folder project, jadi seketika terlihat di Finder, editor, dan agent lain. Dokumen tidak pernah masuk ke branch fitur, supaya penggabungan tidak bentrok. Pemilik meng-commit dokumen dengan satu tombol yang hanya menyertakan `docs/ai/` **[usulan]**.
-- Ticket yang lulus Review digabung otomatis ke branch fitur, supaya ticket yang bergantung padanya bisa mulai. Penggabungan ke branch utama selalu menunggu pemilik **[usulan]**.
-- Kalau ada konflik, agent Develop diminta menyelesaikannya satu kali di branch ticket, lalu Test dan Review diulang. Kalau masih gagal: "Butuh Anda".
+- Dokumen langsung ditulis ke `docs/ai/` di folder project, jadi seketika terlihat di Finder, editor, dan agent lain. Dokumen tidak pernah masuk ke branch pekerjaan, supaya penggabungan tidak bentrok. Pemilik meng-commit dokumen dengan satu tombol yang hanya menyertakan `docs/ai/` **[usulan]**.
+- Ticket yang lulus semua tahap Cek digabung otomatis ke branch pekerjaan, supaya ticket yang bergantung padanya bisa mulai. Penggabungan ke branch utama selalu menunggu pemilik **[usulan]**.
+- Kalau ada konflik, agent tahap Kerja diminta menyelesaikannya satu kali di branch ticket, lalu semua tahap Cek diulang. Kalau masih gagal: "Butuh Anda".
 - Penggabungan akhir hanya berjalan kalau folder project berada di branch tujuan dan tidak ada perubahan yang belum di-commit di luar `docs/ai/`. Kalau tidak, Nail menjelaskan apa yang menghalangi dan tidak mengubah apa pun.
 - Nail tidak melakukan push. Project tanpa git ditawari `git init` saat ditambahkan.
 
@@ -144,12 +176,13 @@ Lokasi `docs/ai/` adalah **[usulan]** dan bisa diganti per project.
 - Agent yang terkena batas kuota membuat ticket berstatus "Menunggu kuota". Pemilik bisa menjalankannya lagi nanti, atau mengganti agent dan mengulang **tahap itu dari awal**, dari titik git di awal tahap.
 
 **Izin**
-- Brainstorm, Grill me, Spec, Ticket, Review: hanya membaca. Pencarian web boleh di empat tahap pertama.
-- Develop dan Test: boleh mengubah file di worktree ticket dan menjalankan perintah yang ada di daftar izin project. Daftar awal ditebak dari project (misalnya `npm test`) dan dikonfirmasi pemilik.
+- Izin mengikuti jenis tahap. Percakapan, Dokumen, dan Pecah ticket: hanya membaca, ditambah pencarian web. Cek: hanya membaca, kecuali diberi izin "boleh menulis tes dan menjalankan perintah" seperti pada Test.
+- Cari penyebab perlu mereproduksi bug, jadi boleh menjalankan perintah dari daftar izin di worktree sementara yang dibuang setelah tahap selesai.
+- Kerja, dan Cek dengan izin tadi: boleh mengubah file di worktree ticket dan menjalankan perintah yang ada di daftar izin project. Daftar awal ditebak dari project (misalnya `npm test`) dan dikonfirmasi pemilik.
 - Perintah lain memunculkan permintaan izin di UI: Izinkan sekali, Izinkan untuk project ini, atau Tolak. Ticket menunggu; ticket lain tetap berjalan.
 - Nail tidak pernah memakai mode yang melewati semua izin.
 
-**Status ticket:** Antre, Develop, Test, Review, Menunggu kuota, Butuh Anda, Digabung, Dibatalkan.
+**Status ticket:** Antre, Berjalan (dengan nama tahapnya), Menunggu kuota, Butuh Anda, Digabung, Dibatalkan.
 
 **Kalau app ditutup atau mati**, proses agent dihentikan. Saat dibuka lagi, tahap yang terputus ditandai dan bisa dilanjutkan (sesi yang sama) atau diulang. Tidak ada yang jalan ulang tanpa diminta.
 
@@ -183,13 +216,13 @@ AgentAdapter (protocol)
 - Keluaran agent ditampilkan sebagai ringkasan yang enak dibaca ("Mengubah 3 file", "Menjalankan tes"). Log mentah ada di balik satu klik.
 - "Butuh Anda" adalah hal paling menonjol di layar, disertai notifikasi macOS dan jumlah di menu bar.
 
-**Layar fitur**
+**Layar pekerjaan**
 ```
 ┌ Project ─┬ Brainstorm ✓ → Grill ✓ → Spec ✓ → Ticket ✓ → Dev ● ─┐
 │ nail     ├──────────────────────────────┬──────────────────────┤
 │ toko     │ T1 Login    Claude    dev ●  │ Dokumen              │
 │          │ T2 Bayar    Claude    test ● │  spec.md             │
-│ Butuh    │ T3 Laporan  Claude    antre  │  tickets/ reviews/   │
+│ Butuh    │ T3 Laporan  Claude    antre  │  tickets/ review/    │
 │ Anda (1) │                              │  inbox (0)           │
 └──────────┴──────────────────────────────┴──────────────────────┘
 ```
@@ -205,25 +238,36 @@ AgentAdapter (protocol)
 └──────────┴──────────────────────────────────────┴───────────────┘
 ```
 
-**Layar ticket:** langkah Develop, Test, Review; aktivitas agent; perubahan kode; temuan review; tombol Hentikan, Ulangi tahap, Ganti agent.
+**Layar penyusun alur**
+```
+┌ Alur: Fitur baru ▾ ───────────────────────── [Gandakan] ───────┐
+│ Brainstorm → Grill me → Spec ✋ → (+) → Ticket ✋ → Develop → … │
+├────────────────────────────────────────────────────────────────┤
+│ Spec      Jenis: Dokumen      Agent: Claude ▾    Model: Opus ▾ │
+│           Skill: Tulis spec ▾    Butuh persetujuan: ya         │
+│           Membaca: Brainstorm, Grill me                        │
+└────────────────────────────────────────────────────────────────┘
+```
 
-**Lainnya:** pengaturan agent (terpasang, login, versi), pengaturan alur per tahap, pencarian cepat ⌘K. Bahasa UI Indonesia, dengan istilah teknis tetap dalam bahasa Inggris **[usulan]**. Bahasa dokumen mengikuti bahasa pemilik di percakapan.
+**Layar ticket:** langkah sesuai alurnya; aktivitas agent; perubahan kode; temuan review; tombol Hentikan, Ulangi tahap, Ganti agent.
+
+**Lainnya:** pengaturan agent (terpasang, login, versi), pencarian cepat ⌘K. Bahasa UI Indonesia, dengan istilah teknis tetap dalam bahasa Inggris **[usulan]**. Bahasa dokumen mengikuti bahasa pemilik di percakapan.
 
 ## 11. Pengujian
 
-- `NailCore` diuji dengan `FakeAdapter` dan repo git sementara: perpindahan tahap, percobaan ulang, ketergantungan, batas paralel, konflik, kuota habis, dokumen nyasar, pemulihan setelah app mati.
+- `NailCore` diuji dengan `FakeAdapter` dan repo git sementara: susunan alur sah dan tidak sah, perpindahan tahap, percobaan ulang, ketergantungan, batas paralel, konflik, kuota habis, dokumen nyasar, pemulihan setelah app mati.
 - `ClaudeAdapter` diuji dengan rekaman keluaran `stream-json`, ditambah satu uji nyata kecil yang dijalankan manual.
 - UI memiliki mode demo dengan `FakeAdapter`, sehingga semua layar dan status bisa dilihat tanpa memakai kuota.
 - Build UI dilakukan di Mac pemilik atau runner macOS GitHub Actions.
 
 ## 12. Urutan pengerjaan
 
-1. **Fondasi dan UI demo.** Semua layar utama hidup dengan `FakeAdapter`. Pemilik menilai tampilannya sebelum lanjut.
-2. **Tahap depan dengan Claude.** Brainstorm sampai Ticket, dokumen, skill.
-3. **Tahap paralel dengan Claude.** Develop, Test, Review, worktree, izin, penggabungan. Di sini versi pertama selesai.
+1. **Fondasi dan UI demo.** Semua layar utama, termasuk penyusun alur, hidup dengan `FakeAdapter`. Pemilik menilai tampilannya sebelum lanjut.
+2. **Tahap depan dengan Claude.** Jenis Percakapan, Dokumen, dan Pecah ticket; saran alur; dokumen; skill.
+3. **Tahap paralel dengan Claude.** Jenis Kerja dan Cek, worktree, izin, penggabungan. Di sini versi pertama selesai.
 4. **Codex**, lalu 5. **Hermes**, masing-masing diawali verifikasi CLI-nya.
 
-**Versi pertama berhasil kalau** pemilik membawa satu fitur nyata dari ide sampai digabung tanpa membuka terminal, dengan minimal dua ticket berjalan paralel dan tidak ada dokumen AI di luar `docs/ai/`.
+**Versi pertama berhasil kalau** pemilik membawa satu pekerjaan nyata dengan alur Fitur baru dari ide sampai digabung tanpa membuka terminal, dengan minimal dua ticket berjalan paralel dan tidak ada dokumen AI di luar `docs/ai/`. Selain itu, ia bisa menyusun satu alur sendiri dan menjalankannya.
 
 ## 13. Diserahkan ke pembuat
 
