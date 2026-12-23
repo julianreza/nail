@@ -1,0 +1,317 @@
+import Foundation
+import Observation
+
+public struct ChatMessage: Identifiable, Sendable {
+    public let id: UUID
+    public let fromOwner: Bool
+    public var text: String
+
+    public init(id: UUID = UUID(), fromOwner: Bool, text: String) {
+        self.id = id
+        self.fromOwner = fromOwner
+        self.text = text
+    }
+}
+
+public struct PendingPermission: Identifiable, Sendable {
+    public let id: UUID
+    public let ticketID: String
+    public let command: String
+
+    public init(id: UUID, ticketID: String, command: String) {
+        self.id = id
+        self.ticketID = ticketID
+        self.command = command
+    }
+}
+
+/// Pekerjaan yang bukan agent: git dan tes. Demo memakai `FakeOperations`; git asli di rencana 3.
+public protocol JobOperations: Sendable {
+    /// `false` berarti konflik.
+    func mergeTicket(_ ticketID: String, job: Job) async -> Bool
+    func runCombinedTests(job: Job) async -> CombinedTests
+    func mergeToMain(job: Job) async
+}
+
+public struct FakeOperations: JobOperations {
+    public init() {}
+    public func mergeTicket(_ ticketID: String, job: Job) async -> Bool { true }
+    public func runCombinedTests(job: Job) async -> CombinedTests {
+        CombinedTests(passed: true, summary: "Semua tes lulus")
+    }
+    public func mergeToMain(job: Job) async {}
+}
+
+@MainActor @Observable
+public final class JobRunner: Identifiable {
+    public let id: UUID
+    public private(set) var job: Job
+    public private(set) var chats: [String: [ChatMessage]] = [:]
+    public private(set) var activity: [String: [String]] = [:]
+    public private(set) var permissions: [PendingPermission] = []
+    /// Id tahap yang sedang dikerjakan agent.
+    public private(set) var thinking: Set<String> = []
+
+    private let adapters: [AgentID: any AgentAdapter]
+    private let slots: AgentSlots
+    private let operations: any JobOperations
+    private var runs: [UUID: Task<Void, Never>] = [:]
+    private var targets: [UUID: RunTarget] = [:]
+    private var sessions: [String: String] = [:]
+    private var drafts: [String: String] = [:]
+
+    private enum RunTarget: Equatable {
+        case stage(stageID: String)
+        case ticket(ticketID: String, stageID: String)
+        case side
+
+        var stageKey: String? {
+            switch self {
+            case .stage(let id): id
+            case .ticket(_, let stageID): stageID
+            case .side: nil
+            }
+        }
+    }
+
+    public init(job: Job, adapters: [AgentID: any AgentAdapter], slots: AgentSlots,
+                operations: any JobOperations) {
+        self.id = job.id
+        self.job = job
+        self.adapters = adapters
+        self.slots = slots
+        self.operations = operations
+    }
+
+    public func send(_ event: JobEvent) {
+        switch event {
+        case .skipped(let stageID), .stageRerun(let stageID):
+            cancelRuns { target in
+                if case .stage(let id) = target { id == stageID } else { false }
+            }
+        case .ticketCancelled(let ticketID):
+            cancelRuns { target in
+                if case .ticket(let id, _) = target { id == ticketID } else { false }
+            }
+            permissions.removeAll { $0.ticketID == ticketID }
+        default:
+            break
+        }
+        apply(event)
+    }
+
+    public func say(_ text: String, stageID: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        chats[stageID, default: []].append(ChatMessage(fromOwner: true, text: trimmed))
+        guard let stage = job.stage(stageID), stage.kind == .conversation,
+              job.stageStatus[stageID] == .waitingOwner else { return }
+        startRun(stageID: stageID, ticketID: nil, message: trimmed)
+    }
+
+    /// Tombol Lanjut memakai draf terakhir dari agent.
+    public func acceptConversation(stageID: String) {
+        guard let draft = drafts[stageID], !draft.isEmpty else { return }
+        send(.conversationAccepted(stageID: stageID, draft: draft))
+    }
+
+    public func answer(_ permission: PendingPermission, _ decision: PermissionDecision) {
+        permissions.removeAll { $0.id == permission.id }
+        apply(.permissionAnswered(ticketID: permission.ticketID))
+        guard let stage = job.tickets.first(where: { $0.id == permission.ticketID })?
+            .currentStageID.flatMap(job.stage), let adapter = adapters[stage.agent] else { return }
+        Task { await adapter.answer(permission: permission.id, decision) }
+    }
+
+    public func changeAgent(_ agent: AgentID, stageID: String) {
+        apply(.agentChanged(stageID: stageID, agent))
+    }
+
+    /// Untuk tes dan demo: menunggu sampai tidak ada yang berjalan.
+    public func waitUntilIdle() async {
+        while !runs.isEmpty {
+            await Task.yield()
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+    }
+
+    func seedChats(_ value: [String: [ChatMessage]], drafts: [String: String] = [:]) {
+        chats = value
+        self.drafts.merge(drafts) { _, new in new }
+    }
+
+    // MARK: - Menjalankan effect
+
+    private func apply(_ event: JobEvent) {
+        dispatch(job.apply(event))
+    }
+
+    private func dispatch(_ effects: [JobEffect]) {
+        for effect in effects {
+            switch effect {
+            case .runStage(let stageID):
+                startRun(stageID: stageID, ticketID: nil, message: nil)
+            case .runTicketStage(let ticketID, let stageID):
+                startRun(stageID: stageID, ticketID: ticketID, message: nil)
+            case .mergeTicket(let ticketID):
+                startSide { runner in
+                    let merged = await runner.operations.mergeTicket(ticketID, job: runner.job)
+                    runner.apply(merged ? .ticketMerged(ticketID: ticketID)
+                                        : .ticketConflicted(ticketID: ticketID))
+                }
+            case .runCombinedTests:
+                startSide { runner in
+                    let result = await runner.operations.runCombinedTests(job: runner.job)
+                    runner.apply(.combinedTestsFinished(result))
+                }
+            case .mergeToMain:
+                startSide { runner in await runner.operations.mergeToMain(job: runner.job) }
+            }
+        }
+    }
+
+    private func startRun(stageID: String, ticketID: String?, message: String?) {
+        guard let stage = job.stage(stageID) else { return }
+        guard let adapter = adapters[stage.agent] else {
+            if let ticketID {
+                apply(.ticketFailed(ticketID: ticketID, .notInstalled))
+            } else {
+                apply(.stageFailed(stageID: stageID, .notInstalled))
+            }
+            return
+        }
+        if let ticketID {
+            apply(.ticketStarted(ticketID: ticketID, stageID: stageID))
+            guard job.tickets.first(where: { $0.id == ticketID })?.status == .running(stageID: stageID)
+            else { return }
+        }
+        let ticket = ticketID.flatMap { id in job.tickets.first { $0.id == id } }
+        let talks = stage.kind == .conversation
+        let request = AgentRequest(
+            jobID: job.id, stage: stage, ticket: ticket, request: job.request,
+            documents: job.documents,
+            sessionID: talks ? sessions[stageID] : nil,
+            message: talks ? message : nil)
+        let target: RunTarget = ticketID.map { .ticket(ticketID: $0, stageID: stageID) } ?? .stage(stageID: stageID)
+        spawn(request, adapter: adapter, target: target)
+    }
+
+    private func spawn(_ request: AgentRequest, adapter: any AgentAdapter, target: RunTarget) {
+        let runID = request.runID
+        targets[runID] = target
+        refreshThinking()
+        runs[runID] = Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await slots.acquire()
+            } catch {
+                finish(runID)
+                return
+            }
+            var settled = false
+            for await event in adapter.run(request) {
+                if Task.isCancelled || runs[runID] == nil { break }
+                settled = handle(event, request: request, target: target)
+                if settled { break }
+            }
+            if !Task.isCancelled, !settled, runs[runID] != nil {
+                failed(request, .interrupted)
+            }
+            await slots.release()
+            finish(runID)
+        }
+    }
+
+    private func startSide(_ body: @escaping @MainActor (JobRunner) async -> Void) {
+        let runID = UUID()
+        targets[runID] = .side
+        runs[runID] = Task { [weak self] in
+            guard let self else { return }
+            await body(self)
+            finish(runID)
+        }
+    }
+
+    /// Mengembalikan `true` kalau run sudah selesai, sehingga pembacaan stream berhenti.
+    private func handle(_ event: AgentEvent, request: AgentRequest, target: RunTarget) -> Bool {
+        switch event {
+        case .session(let id):
+            sessions[request.stage.id] = id
+            return false
+        case .text(let text):
+            if request.stage.kind == .conversation, request.ticket == nil {
+                chats[request.stage.id, default: []].append(ChatMessage(fromOwner: false, text: text))
+            } else {
+                addActivity(text, target: target, stageID: request.stage.id)
+            }
+            return false
+        case .activity(let line):
+            addActivity(line, target: target, stageID: request.stage.id)
+            return false
+        case .permission(let id, let command):
+            guard let ticket = request.ticket else { return false }
+            permissions.append(PendingPermission(id: id, ticketID: ticket.id, command: command))
+            apply(.permissionNeeded(ticketID: ticket.id, command: command))
+            return false
+        case .finished(let result):
+            finish(result, request: request, target: target)
+            return true
+        case .failed(let failure):
+            failed(request, failure)
+            return true
+        }
+    }
+
+    private func finish(_ result: AgentResult, request: AgentRequest, target: RunTarget) {
+        switch result {
+        case .conversation(let reply, let draft):
+            chats[request.stage.id, default: []].append(ChatMessage(fromOwner: false, text: reply))
+            drafts[request.stage.id] = draft
+        case .document(let text):
+            apply(.documentReady(stageID: request.stage.id, text: text))
+        case .tickets(let tickets, let points):
+            apply(.ticketsProposed(tickets, specPoints: points))
+        case .work(let files):
+            if !files.isEmpty {
+                addActivity(files.count == 1 ? "Mengubah 1 file" : "Mengubah \(files.count) file",
+                            target: target, stageID: request.stage.id)
+            }
+            guard let ticket = request.ticket else { return }
+            apply(.workFinished(ticketID: ticket.id, stageID: request.stage.id))
+        case .verdict(let passed, let report, let findings):
+            if !report.isEmpty { addActivity(report, target: target, stageID: request.stage.id) }
+            guard let ticket = request.ticket else { return }
+            apply(.checkFinished(ticketID: ticket.id, stageID: request.stage.id,
+                                 passed: passed, findings: findings))
+        }
+    }
+
+    private func failed(_ request: AgentRequest, _ failure: AgentFailure) {
+        if let ticket = request.ticket {
+            apply(.ticketFailed(ticketID: ticket.id, failure))
+        } else {
+            apply(.stageFailed(stageID: request.stage.id, failure))
+        }
+    }
+
+    private func addActivity(_ line: String, target: RunTarget, stageID: String) {
+        let key = if case .ticket(let id, _) = target { id } else { stageID }
+        activity[key, default: []].append(line)
+    }
+
+    private func cancelRuns(where matches: (RunTarget) -> Bool) {
+        for (runID, target) in targets where matches(target) {
+            runs[runID]?.cancel()
+        }
+    }
+
+    private func finish(_ runID: UUID) {
+        runs[runID] = nil
+        targets[runID] = nil
+        refreshThinking()
+    }
+
+    private func refreshThinking() {
+        thinking = Set(targets.values.compactMap(\.stageKey))
+    }
+}

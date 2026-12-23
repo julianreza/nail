@@ -48,6 +48,8 @@ public struct Job: Identifiable, Codable, Sendable {
         self.specPoints = []
     }
 
+    public func stage(_ id: String) -> Stage? { workflow.stage(id) }
+
     public mutating func apply(_ event: JobEvent) -> [JobEffect] {
         switch event {
         case .start:
