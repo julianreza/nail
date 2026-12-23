@@ -259,6 +259,18 @@ struct DasarPage: View {
                     KitRating(value: $rating, label: "Nilai hasil ticket")
                 }
 
+                KitSection(title: "Dial") {
+                    HStack(spacing: 20) {
+                        KitDial(progress: 0.6) {
+                            Image(systemName: "chevron.left.forwardslash.chevron.right")
+                                .font(.system(size: 22, weight: .semibold))
+                        }
+                        KitDial {
+                            Image(systemName: "asterisk").font(.system(size: 22, weight: .semibold))
+                        }
+                    }
+                }
+
                 KitSection(title: "Spinner") {
                     HStack(spacing: 20) {
                         Spinner(size: 16)
@@ -301,6 +313,10 @@ struct DasarPage: View {
                                  help: "Kosong berarti model bawaan agent.", isInvalid: true) {
                         Text("Ketik nama model lagi").font(.nail(13)).foregroundStyle(Theme.coralText)
                     }
+                }
+
+                KitSection(title: "Warna") {
+                    ColorSwatches()
                 }
             }
         }
