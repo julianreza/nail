@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Halaman galeri. Satu halaman per halaman desain di docs/design.
 enum KitPage: String, CaseIterable, Identifiable {
-    case dasar, menu, data, agent, efek
+    case dasar, menu, data, agent
 
     var id: String { rawValue }
 
@@ -12,7 +12,6 @@ enum KitPage: String, CaseIterable, Identifiable {
         case .menu: "Menu dan navigasi"
         case .data: "Jadwal, data, dan kabar"
         case .agent: "Bekerja dengan agent"
-        case .efek: "Empat efek gerak"
         }
     }
 
@@ -21,8 +20,7 @@ enum KitPage: String, CaseIterable, Identifiable {
         case .dasar: "Tombol, tanda, dan isian"
         case .menu: "Menu, lapisan yang muncul, dan cara berpindah"
         case .data: "Memilih waktu, warna, label, dan melihat kemajuan"
-        case .agent: "Semua yang muncul saat agent bekerja"
-        case .efek: "Number Ticker, Shimmer, Text Reveal, dan Grid Background"
+        case .agent: "Semua yang muncul saat agent bekerja, ditambah empat efek gerak"
         }
     }
 }
@@ -63,6 +61,8 @@ struct KitGallery: View {
 }
 
 /// Isi satu halaman galeri, tanpa gulir supaya foto layar memuat semuanya.
+///
+/// Susunannya tiga kolom, sama seperti halaman kit di docs/design.
 struct KitPageView: View {
     let page: KitPage
     var showsHeader = false
@@ -81,10 +81,32 @@ struct KitPageView: View {
             case .menu: MenuPage()
             case .data: DataPage()
             case .agent: AgentPage()
-            case .efek: EfekPage()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Tiga kolom kelompok komponen.
+struct KitColumns<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 28) {
+            content
+        }
+    }
+}
+
+/// Satu kolom di dalam `KitColumns`.
+struct KitColumn<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 36) {
+            content
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }
 
@@ -117,116 +139,170 @@ struct KitSample<Content: View>: View {
 
 // MARK: - Halaman dasar
 
-private struct DasarPage: View {
+struct DasarPage: View {
     @State private var name = "Perbaikan tombol login"
     @State private var note = "Tulis yang terasa kurang"
     @State private var notify = true
     @State private var autoContinue = false
+    @State private var columns: Set<String> = ["status", "project"]
+    @State private var segment = "semua"
+    @State private var limit = 3
+    @State private var rating = 4
+    @State private var checked = true
 
     var body: some View {
-        KitSection(title: "Button") {
-            KitFlow {
-                KitSample(caption: "Utama") { KitButton("Simpan", role: .primary) {} }
-                KitSample(caption: "Biasa") { KitButton("Simpan") {} }
-                KitSample(caption: "Tenang") { KitButton("Simpan", role: .ghost) {} }
-                KitSample(caption: "Hapus") { KitButton("Hapus", role: .destructive, symbol: "trash") {} }
-                KitSample(caption: "Fokus") {
-                    KitButton("Simpan") {}.kitFocusRing(true, Capsule())
+        KitColumns {
+            KitColumn {
+                KitSection(title: "Button") {
+                    KitFlow {
+                        KitSample(caption: "Utama") { KitButton("Simpan", role: .primary) {} }
+                        KitSample(caption: "Biasa") { KitButton("Simpan") {} }
+                        KitSample(caption: "Tenang") { KitButton("Simpan", role: .ghost) {} }
+                        KitSample(caption: "Hapus") { KitButton("Hapus", role: .destructive, symbol: "trash") {} }
+                        KitSample(caption: "Fokus") { KitButton("Simpan") {}.kitFocusRing(true, Capsule()) }
+                        KitSample(caption: "Memuat") { KitButton("Menyimpan", loading: true) {} }
+                        KitSample(caption: "Nonaktif") { KitButton("Simpan") {}.disabled(true) }
+                    }
                 }
-                KitSample(caption: "Memuat") { KitButton("Menyimpan", loading: true) {} }
-                KitSample(caption: "Nonaktif") { KitButton("Simpan") {}.disabled(true) }
-            }
-        }
 
-        KitSection(title: "Icon Button") {
-            KitFlow {
-                KitSample(caption: "Datar") { IconButton(systemImage: "pencil", help: "Ubah") {} }
-                KitSample(caption: "Timbul") { IconButton(systemImage: "doc.on.doc", help: "Salin", look: .raised) {} }
-                KitSample(caption: "Tetap tertekan") {
-                    IconButton(systemImage: "hand.thumbsup", help: "Sukai", look: .raised, isOn: true) {}
+                KitSection(title: "Icon Button") {
+                    KitFlow {
+                        KitSample(caption: "Datar") { IconButton(systemImage: "pencil", help: "Ubah") {} }
+                        KitSample(caption: "Timbul") { IconButton(systemImage: "doc.on.doc", help: "Salin", look: .raised) {} }
+                        KitSample(caption: "Tetap tertekan") {
+                            IconButton(systemImage: "hand.thumbsup", help: "Sukai", look: .raised, isOn: true) {}
+                        }
+                        KitSample(caption: "Fokus") {
+                            IconButton(systemImage: "ellipsis", help: "Menu", look: .raised) {}
+                                .kitFocusRing(true, Circle())
+                        }
+                    }
                 }
-                KitSample(caption: "Fokus") {
-                    IconButton(systemImage: "ellipsis", help: "Menu", look: .raised) {}
-                        .kitFocusRing(true, Circle())
+
+                KitSection(title: "Badge") {
+                    KitFlow {
+                        Badge("Antre")
+                        Badge("Develop", tone: .running)
+                        Badge("Butuh Anda", tone: .waiting)
+                        Badge("Selesai", tone: .success)
+                        Badge("Gagal", tone: .danger)
+                        CountBadge(count: 3)
+                        TicketTag(id: "T01")
+                        TicketTag(id: "T03", needsOwner: true)
+                    }
                 }
-            }
-        }
 
-        KitSection(title: "Badge") {
-            KitFlow {
-                Badge("Antre")
-                Badge("Develop", tone: .running)
-                Badge("Butuh Anda", tone: .waiting)
-                Badge("Selesai", tone: .success)
-                Badge("Gagal", tone: .danger)
-                CountBadge(count: 3)
-                TicketTag(id: "T01")
-                TicketTag(id: "T03", needsOwner: true)
-            }
-        }
+                KitSection(title: "Avatar") {
+                    KitFlow(spacing: 18, rowSpacing: 18) {
+                        KitAvatar(initials: "AN", status: Theme.success)
+                        KitAvatar(initials: "na", shape: .rounded)
+                        KitAvatar(initials: "", symbol: "asterisk", status: Theme.coral)
+                        KitAvatarStack(initials: ["AN", "na"], extra: 3)
+                    }
+                }
 
-        KitSection(title: "Kbd") {
-            KitFlow {
-                Kbd("⌘K")
-                Kbd("Esc")
-                Kbd("⇧")
-                Kbd("↵")
-                Kbd("⌥←")
-            }
-        }
+                KitSection(title: "Kbd") {
+                    KitFlow {
+                        Kbd("⌘K")
+                        Kbd("Esc")
+                        Kbd("⇧")
+                        Kbd("↵")
+                        Kbd("⌥←")
+                    }
+                }
 
-        KitSection(title: "Separator") {
-            VStack(alignment: .leading, spacing: 64) {
-                KitSeparator().frame(width: 320)
-                KitSeparator("Kemarin").frame(width: 320)
-            }
-        }
+                KitSection(title: "Separator") {
+                    VStack(alignment: .leading, spacing: 26) {
+                        KitSeparator()
+                        KitSeparator("Kemarin")
+                    }
+                }
 
-        KitSection(title: "Switch") {
-            VStack(alignment: .leading) {
-                KitSwitch("Beri tahu lewat notifikasi", detail: "Saat agent butuh Anda", isOn: $notify)
-                KitSwitch("Lanjut otomatis", detail: "Tanpa menunggu persetujuan", isOn: $autoContinue)
-            }
-        }
-
-        KitSection(title: "Text Field") {
-            KitTextField("Nama alur", text: $name, limit: 24).frame(width: 360)
-        }
-
-        KitSection(title: "Text Area") {
-            KitTextArea("Catatan", text: $note, placeholder: "Tulis yang terasa kurang", limit: 200).frame(width: 460)
-        }
-
-        KitSection(title: "Form Field") {
-            VStack(alignment: .leading, spacing: 8) {
-                KitFormField("Folder project", detail: "Wajib", help: "Folder tempat agent bekerja.") {
-                    KitTextField("", text: .constant("/Users/pemilik/toko")).frame(width: 360)
+                KitSection(title: "Switch") {
+                    VStack(alignment: .leading) {
+                        KitSwitch("Beri tahu lewat notifikasi", detail: "Saat agent butuh Anda", isOn: $notify)
+                        KitSwitch("Lanjut otomatis", detail: "Tanpa menunggu persetujuan", isOn: $autoContinue)
+                    }
                 }
             }
-        }
 
-        KitSection(title: "Skeleton") {
-            HStack(spacing: 14) {
-                KitSkeleton(width: 44, height: 44, radius: 22)
-                VStack(alignment: .leading, spacing: 10) {
-                    KitSkeleton(width: 220)
-                    KitSkeleton(width: 300)
+            KitColumn {
+                KitSection(title: "Checkbox") {
+                    VStack(alignment: .leading) {
+                        KitCheckbox(title: "Setujui rencana ticket", detail: "12 ticket, 3 tahap", isOn: $checked)
+                        KitCheckbox(title: "Perbaiki dokumen", detail: "2 bagian", isOn: .constant(false))
+                        KitCheckbox(title: "Sebagian terpilih", detail: nil, isOn: .constant(false), mixed: true)
+                    }
+                }
+
+                KitSection(title: "Toggle Group") {
+                    KitToggleGroup(options: [
+                        KitOption("status", "Status"),
+                        KitOption("project", "Project"),
+                        KitOption("agent", "Agent"),
+                    ], selection: $columns, label: "Kolom")
+                }
+
+                KitSection(title: "Segmented Control") {
+                    KitSegmented(selection: $segment, options: [
+                        KitOption("semua", "Semua"),
+                        KitOption("berjalan", "Berjalan"),
+                        KitOption("selesai", "Selesai"),
+                    ], label: "Status")
+                }
+
+                KitSection(title: "Number Input") {
+                    KitNumberInput(label: "Paling banyak bersamaan", value: $limit, range: 1...8, suffix: "agent")
+                }
+
+                KitSection(title: "Rating") {
+                    KitRating(value: $rating, label: "Nilai hasil ticket")
+                }
+
+                KitSection(title: "Spinner") {
+                    HStack(spacing: 20) {
+                        Spinner(size: 16)
+                        Spinner(size: 22)
+                        Spinner(size: 28)
+                        Text("Menghubungkan ke Codex").font(.nail(13)).foregroundStyle(Theme.secondary)
+                    }
+                }
+
+                KitSection(title: "Skeleton") {
+                    HStack(spacing: 14) {
+                        KitSkeleton(width: 44, height: 44, radius: 22)
+                        VStack(alignment: .leading, spacing: 10) {
+                            KitSkeleton(width: 180)
+                            KitSkeleton()
+                        }
+                    }
                 }
             }
-        }
 
-        KitSection(title: "Spinner") {
-            HStack(spacing: 20) {
-                Spinner(size: 16)
-                Spinner(size: 22)
-                Spinner(size: 28)
-                Text("Menghubungkan ke Codex").font(.nail(13)).foregroundStyle(Theme.secondary)
+            KitColumn {
+                KitSection(title: "Text Field") {
+                    KitTextField("Nama alur", text: $name, limit: 24)
+                }
+
+                KitSection(title: "Text Field, salah") {
+                    KitTextField("Nama alur", text: .constant(""), placeholder: "Nama alur",
+                                 message: "Nama alur tidak boleh kosong", isInvalid: true)
+                }
+
+                KitSection(title: "Text Area") {
+                    KitTextArea("Catatan", text: $note, placeholder: "Tulis yang terasa kurang", limit: 200)
+                }
+
+                KitSection(title: "Form Field") {
+                    KitFormField("Folder project", detail: "Wajib", help: "Folder tempat agent bekerja.") {
+                        KitTextField("", text: .constant("/Users/pemilik/toko"))
+                    }
+                    KitFormField("Model", detail: "Nama tidak dikenal",
+                                 help: "Kosong berarti model bawaan agent.", isInvalid: true) {
+                        Text("Ketik nama model lagi").font(.nail(13)).foregroundStyle(Theme.coralText)
+                    }
+                }
             }
         }
     }
 }
-
-private struct MenuPage: View { var body: some View { Text("Menyusul").foregroundStyle(Theme.secondary) } }
-private struct DataPage: View { var body: some View { Text("Menyusul").foregroundStyle(Theme.secondary) } }
-private struct AgentPage: View { var body: some View { Text("Menyusul").foregroundStyle(Theme.secondary) } }
-private struct EfekPage: View { var body: some View { Text("Menyusul").foregroundStyle(Theme.secondary) } }
