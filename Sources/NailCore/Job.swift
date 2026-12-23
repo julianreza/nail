@@ -1,0 +1,391 @@
+import Foundation
+
+public enum StageStatus: Codable, Hashable, Sendable {
+    case notStarted, running, waitingOwner, done, needsReview, skipped, waitingQuota, failed(String)
+}
+
+/// `completed`: alur tanpa tahap kode, jadi tidak ada yang digabung.
+public enum JobPhase: String, Codable, Sendable {
+    case active, readyToMerge, merged, completed
+}
+
+public struct CombinedTests: Codable, Hashable, Sendable {
+    public var passed: Bool
+    public var summary: String
+
+    public init(passed: Bool, summary: String) {
+        self.passed = passed
+        self.summary = summary
+    }
+}
+
+public struct Job: Identifiable, Codable, Sendable {
+    public let id: UUID
+    public var project: String
+    public var title: String
+    public var request: String
+    /// Salinan alur milik pekerjaan ini; menyunting alur tidak mengubahnya.
+    public private(set) var workflow: Workflow
+    public private(set) var phase: JobPhase
+    /// Status tahap yang bukan per ticket. Tahap per ticket dibaca dari ticket.
+    public private(set) var stageStatus: [String: StageStatus]
+    /// Id tahap ke isi markdown.
+    public private(set) var documents: [String: String]
+    public private(set) var tickets: [Ticket]
+    public private(set) var specPoints: [String]
+    public private(set) var combinedTests: CombinedTests?
+
+    public init(project: String, title: String, request: String, workflow: Workflow) {
+        self.id = UUID()
+        self.project = project
+        self.title = title
+        self.request = request
+        self.workflow = workflow
+        self.phase = .active
+        self.stageStatus = [:]
+        self.documents = [:]
+        self.tickets = []
+        self.specPoints = []
+    }
+
+    public mutating func apply(_ event: JobEvent) -> [JobEffect] {
+        switch event {
+        case .start:
+            guard stageStatus.isEmpty, tickets.isEmpty, let first = workflow.stages.first else { return [] }
+            return first.kind.isPerTicket ? startTickets() : open(first)
+
+        case .documentReady(let id, let text):
+            guard let stage = workflow.stage(id), stage.kind == .document, stageStatus[id] == .running else { return [] }
+            documents[id] = text
+            guard stage.needsApproval else { return complete(id) }
+            stageStatus[id] = .waitingOwner
+            return []
+
+        case .conversationAccepted(let id, let draft):
+            guard let stage = workflow.stage(id), stage.kind == .conversation, stageStatus[id] == .waitingOwner
+            else { return [] }
+            documents[id] = draft
+            return complete(id)
+
+        case .ticketsProposed(let proposed, let points):
+            guard let split = workflow.stages.first(where: { $0.kind == .ticketSplit }),
+                  stageStatus[split.id] == .running else { return [] }
+            tickets = proposed
+            specPoints = points
+            stageStatus[split.id] = .waitingOwner
+            return []
+
+        case .approved(let id):
+            guard let stage = workflow.stage(id), stageStatus[id] == .waitingOwner,
+                  [.document, .ticketSplit, .tryOut].contains(stage.kind) else { return [] }
+            if stage.kind == .ticketSplit,
+               checkTicketPlan(tickets, specPoints: specPoints).contains(where: \.blocksApproval) {
+                return []
+            }
+            return complete(id)
+
+        case .skipped(let id):
+            guard let stage = workflow.stage(id),
+                  [.conversation, .document, .tryOut].contains(stage.kind), canSkip(id) else { return [] }
+            stageStatus[id] = .skipped
+            return proceed(after: id)
+
+        case .documentEdited(let id, let text):
+            guard documents[id] != nil else { return [] }
+            documents[id] = text
+            guard let index = workflow.stages.firstIndex(where: { $0.id == id }) else { return [] }
+            for stage in workflow.stages[(index + 1)...] where isFinished(stage.id) {
+                stageStatus[stage.id] = .needsReview
+            }
+            return []
+
+        case .reviewConfirmed(let id):
+            guard stageStatus[id] == .needsReview else { return [] }
+            stageStatus[id] = .done
+            return []
+
+        case .stageRerun(let id):
+            guard let stage = workflow.stage(id), !stage.kind.isPerTicket else { return [] }
+            switch stageStatus[id] ?? .notStarted {
+            case .done, .needsReview, .waitingQuota, .failed: return reopen(stage)
+            default: return []
+            }
+
+        case .stageFailed(let id, let failure):
+            guard let stage = workflow.stage(id), !stage.kind.isPerTicket,
+                  stageStatus[id] == .running || stageStatus[id] == .waitingOwner else { return [] }
+            stageStatus[id] = failure == .quotaExceeded
+                ? .waitingQuota : .failed(failure.message(agent: stage.agent))
+            return []
+
+        case .agentChanged(let id, let agent):
+            guard let index = workflow.stages.firstIndex(where: { $0.id == id }) else { return [] }
+            switch stageStatus[id] ?? .notStarted {
+            case .notStarted, .failed, .waitingQuota: workflow.stages[index].agent = agent
+            default: break
+            }
+            return []
+
+        case .ticketStarted(let ticketID, let stageID):
+            guard let i = ticketIndex(ticketID), tickets[i].status == .queued,
+                  tickets[i].currentStageID == stageID else { return [] }
+            tickets[i].status = .running(stageID: stageID)
+            return []
+
+        case .workFinished(let ticketID, let stageID):
+            guard let i = ticketIndex(ticketID), tickets[i].status == .running(stageID: stageID),
+                  workflow.stage(stageID)?.kind == .work else { return [] }
+            guard let next = nextPerTicketStage(after: stageID) else { return queueForMerge(i) }
+            return schedule(i, at: next)
+
+        case .checkFinished(let ticketID, let stageID, let passed, let findings):
+            guard let i = ticketIndex(ticketID), tickets[i].status == .running(stageID: stageID),
+                  workflow.stage(stageID)?.kind == .check else { return [] }
+            tickets[i].findings = findings
+            if passed {
+                guard let next = nextPerTicketStage(after: stageID) else { return queueForMerge(i) }
+                return schedule(i, at: next)
+            }
+            guard let work = previousWorkStage(before: stageID) else { return [] }
+            let count = (tickets[i].attempts[work.id] ?? 0) + 1
+            tickets[i].attempts[work.id] = count
+            guard count < 3 else {
+                tickets[i].status = .needsOwner(.tooManyAttempts)
+                return []
+            }
+            return schedule(i, at: work)
+
+        case .ticketFailed(let ticketID, let failure):
+            guard let i = ticketIndex(ticketID), !tickets[i].status.isFinished else { return [] }
+            let agent = tickets[i].currentStageID.flatMap(workflow.stage)?.agent ?? .claude
+            tickets[i].status = failure == .quotaExceeded
+                ? .waitingQuota(stageID: tickets[i].currentStageID ?? "")
+                : .needsOwner(failure == .interrupted ? .interrupted : .agentError(failure.message(agent: agent)))
+            return []
+
+        case .permissionNeeded(let ticketID, let command):
+            guard let i = ticketIndex(ticketID), case .running = tickets[i].status else { return [] }
+            tickets[i].status = .needsOwner(.permission(command))
+            return []
+
+        case .permissionAnswered(let ticketID):
+            guard let i = ticketIndex(ticketID), case .needsOwner(.permission) = tickets[i].status else { return [] }
+            tickets[i].status = .running(stageID: tickets[i].currentStageID ?? "")
+            return []
+
+        case .ticketMerged(let ticketID):
+            guard let i = ticketIndex(ticketID), !tickets[i].status.isFinished else { return [] }
+            tickets[i].status = .merged
+            tickets[i].currentStageID = nil
+            var effects = scheduleReadyTickets()
+            if allTicketsFinished { effects.append(.runCombinedTests) }
+            return effects
+
+        case .ticketConflicted(let ticketID):
+            guard let i = ticketIndex(ticketID), !tickets[i].status.isFinished else { return [] }
+            guard !tickets[i].hasRetriedConflict, let work = workflow.stages.first(where: { $0.kind == .work }) else {
+                tickets[i].status = .needsOwner(.mergeConflict)
+                return []
+            }
+            tickets[i].hasRetriedConflict = true
+            return schedule(i, at: work)
+
+        case .ticketRetried(let ticketID):
+            guard let i = ticketIndex(ticketID), !tickets[i].status.isFinished else { return [] }
+            let target = tickets[i].currentStageID ?? workflow.stages.first { $0.kind == .work }?.id
+            guard let target, let stage = workflow.stage(target) else { return [] }
+            tickets[i].attempts = [:]
+            tickets[i].hasRetriedConflict = false
+            return schedule(i, at: stage)
+
+        case .ticketCancelled(let ticketID):
+            guard let i = ticketIndex(ticketID), !tickets[i].status.isFinished else { return [] }
+            tickets[i].status = .cancelled
+            for j in tickets.indices where !tickets[j].status.isFinished && tickets[j].dependsOn.contains(ticketID) {
+                tickets[j].status = .needsOwner(.dependencyCancelled(ticketID))
+            }
+            return allTicketsFinished ? [.runCombinedTests] : []
+
+        case .combinedTestsFinished(let result):
+            guard phase == .active else { return [] }
+            combinedTests = result
+            guard let tryOut = workflow.stages.first(where: { $0.kind == .tryOut }),
+                  !isFinished(tryOut.id), allTicketsFinished else { return finish() }
+            stageStatus[tryOut.id] = .waitingOwner
+            return []
+
+        case .tryOutFeedback(let note):
+            guard let tryOut = workflow.stages.first(where: { $0.kind == .tryOut }),
+                  stageStatus[tryOut.id] == .waitingOwner else { return [] }
+            stageStatus[tryOut.id] = .notStarted
+            tickets.append(Ticket(id: nextTicketID(), title: "Perbaikan dari Coba", body: note))
+            return scheduleReadyTickets()
+
+        case .mergeConfirmed:
+            guard phase == .readyToMerge else { return [] }
+            phase = .merged
+            return [.mergeToMain]
+        }
+    }
+
+    public mutating func editWorkflow(_ new: Workflow) throws(WorkflowEditError) {
+        let issues = new.validate()
+        guard issues.isEmpty else { throw .invalid(issues) }
+        for stage in workflow.stages where didStart(stage) {
+            guard new.stage(stage.id)?.kind == stage.kind else { throw .changesStartedStage(stage.id) }
+        }
+        workflow = new
+        let ids = Set(new.stages.map(\.id))
+        stageStatus = stageStatus.filter { ids.contains($0.key) }
+    }
+}
+
+// MARK: - Perpindahan tahap
+
+extension Job {
+    private var allTicketsFinished: Bool {
+        !tickets.isEmpty && tickets.allSatisfy(\.status.isFinished) && tickets.contains { $0.status == .merged }
+    }
+
+    private func isFinished(_ stageID: String) -> Bool {
+        [.done, .skipped, .needsReview].contains(stageStatus[stageID] ?? .notStarted)
+    }
+
+    private func ticketIndex(_ id: String) -> Int? {
+        tickets.firstIndex { $0.id == id }
+    }
+
+    /// Tahap boleh dilewati saat aktif, atau saat belum mulai asal tahap sebelumnya sudah selesai.
+    private func canSkip(_ id: String) -> Bool {
+        switch stageStatus[id] ?? .notStarted {
+        case .running, .waitingOwner, .failed, .waitingQuota:
+            return true
+        case .notStarted:
+            guard let index = workflow.stages.firstIndex(where: { $0.id == id }) else { return false }
+            return workflow.stages[..<index].allSatisfy { $0.kind.isPerTicket || isFinished($0.id) }
+        default:
+            return false
+        }
+    }
+
+    private func didStart(_ stage: Stage) -> Bool {
+        if let status = stageStatus[stage.id], status != .notStarted { return true }
+        guard stage.kind.isPerTicket else { return false }
+        return tickets.contains {
+            $0.currentStageID == stage.id || $0.attempts[stage.id] != nil || $0.status == .merged
+        }
+    }
+
+    private mutating func open(_ stage: Stage) -> [JobEffect] {
+        switch stage.kind {
+        case .tryOut:
+            stageStatus[stage.id] = .waitingOwner
+            return []
+        case .conversation:
+            stageStatus[stage.id] = .waitingOwner
+            return [.runStage(stageID: stage.id)]
+        default:
+            stageStatus[stage.id] = .running
+            return [.runStage(stageID: stage.id)]
+        }
+    }
+
+    private mutating func reopen(_ stage: Stage) -> [JobEffect] {
+        stageStatus[stage.id] = stage.kind == .conversation ? .waitingOwner : .running
+        return [.runStage(stageID: stage.id)]
+    }
+
+    private mutating func complete(_ id: String) -> [JobEffect] {
+        stageStatus[id] = .done
+        return proceed(after: id)
+    }
+
+    /// Membuka tahap berikutnya, atau mulai mengerjakan ticket kalau sudah masuk tahap per ticket.
+    private mutating func proceed(after id: String) -> [JobEffect] {
+        guard let index = workflow.stages.firstIndex(where: { $0.id == id }) else { return [] }
+        for stage in workflow.stages[(index + 1)...] {
+            if stage.kind.isPerTicket { return startTickets() }
+            if stage.kind == .tryOut { return [] }   // Coba menunggu hasil tes gabungan.
+            if isFinished(stage.id) { continue }
+            return open(stage)
+        }
+        return finish()
+    }
+
+    private mutating func finish() -> [JobEffect] {
+        phase = workflow.stages.contains { $0.kind.isPerTicket } ? .readyToMerge : .completed
+        return []
+    }
+
+    private mutating func startTickets() -> [JobEffect] {
+        if tickets.isEmpty {
+            tickets = [Ticket(id: "T01", title: title, body: workflow.stages.compactMap { documents[$0.id] }.last ?? request)]
+        }
+        return scheduleReadyTickets()
+    }
+
+    /// Ticket mulai saat semua ketergantungannya sudah digabung dan tahap Kerjanya belum dijadwalkan.
+    private mutating func scheduleReadyTickets() -> [JobEffect] {
+        guard let work = workflow.stages.first(where: { $0.kind == .work }) else { return [] }
+        var effects: [JobEffect] = []
+        for i in tickets.indices where tickets[i].status == .queued && tickets[i].currentStageID == nil {
+            let ready = tickets[i].dependsOn.allSatisfy { id in
+                tickets.first { $0.id == id }?.status == .merged
+            }
+            if ready {
+                tickets[i].currentStageID = work.id
+                effects.append(.runTicketStage(ticketID: tickets[i].id, stageID: work.id))
+            }
+        }
+        return effects
+    }
+
+    private mutating func schedule(_ i: Int, at stage: Stage) -> [JobEffect] {
+        tickets[i].status = .queued
+        tickets[i].currentStageID = stage.id
+        return [.runTicketStage(ticketID: tickets[i].id, stageID: stage.id)]
+    }
+
+    private mutating func queueForMerge(_ i: Int) -> [JobEffect] {
+        tickets[i].status = .queued
+        tickets[i].currentStageID = nil
+        return [.mergeTicket(ticketID: tickets[i].id)]
+    }
+
+    private func nextPerTicketStage(after id: String) -> Stage? {
+        guard let index = workflow.stages.firstIndex(where: { $0.id == id }) else { return nil }
+        return workflow.stages[(index + 1)...].first { $0.kind.isPerTicket }
+    }
+
+    private func previousWorkStage(before id: String) -> Stage? {
+        guard let index = workflow.stages.firstIndex(where: { $0.id == id }) else { return nil }
+        return workflow.stages[..<index].last { $0.kind == .work }
+    }
+
+    private func nextTicketID() -> String {
+        let highest = tickets.compactMap { Int($0.id.dropFirst()) }.max() ?? 0
+        return String(format: "T%02d", highest + 1)
+    }
+}
+
+public extension AgentID {
+    var displayName: String {
+        switch self {
+        case .claude: "Claude"
+        case .codex: "Codex"
+        case .hermes: "Hermes"
+        }
+    }
+}
+
+extension AgentFailure {
+    func message(agent: AgentID) -> String {
+        switch self {
+        case .notInstalled: "\(agent.displayName) belum terpasang"
+        case .notLoggedIn: "\(agent.displayName) belum login"
+        case .quotaExceeded: "Kuota \(agent.displayName) habis"
+        case .interrupted: "Agent berhenti sebelum selesai"
+        case .other(let detail): detail
+        }
+    }
+}
