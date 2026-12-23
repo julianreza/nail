@@ -15,9 +15,19 @@
 3. Tahap paralel dengan Claude: worktree, izin, profil project, penggabungan, Coba, Catat.
 4. Codex. 5. Hermes.
 
+## Urutan pengerjaan
+
+Urutan ini disetujui pemilik dan menggantikan urutan nomor task:
+
+1. Task 1 sampai 3: selesai.
+2. Task 7: komponen dan build Mac. **Berhenti 1:** pemilik menilai gayanya di Mac.
+3. Task 4 sampai 6: mesin. `ProgressTracker` memakai enum statusnya sendiri karena `StageStatus` baru ada di Task 4.
+4. Task 8 sampai 11: layar. **Berhenti 2:** pemilik mencoba alur lengkap.
+5. Task 12, lalu Task 13.
+
 ## Global Constraints
 
-- Target macOS 15 ke atas.
+- Target macOS 26 ke atas.
 - `NailCore` tidak mengimpor SwiftUI, AppKit, atau framework UI Apple lain. Tesnya harus lulus di Linux.
 - Tanpa dependency pihak ketiga. Komponen affectUI ditulis ulang di SwiftUI, bukan diimpor.
 - Hanya kode MIT di `flohoeller/affectui` (commit `7d3bca6`) yang boleh jadi acuan. Komponen Pro tidak ditiru.
@@ -25,8 +35,9 @@
 - Batas agent bersamaan: default 3, rentang 1 sampai 8. Batas ini berlaku untuk seluruh app.
 - Percobaan tahap Kerja paling banyak 3, lalu "Butuh Anda". Konflik gabung diperbaiki otomatis paling banyak 1 kali.
 - Tidak ada yang jalan ulang tanpa diminta pemilik.
-- Warna agent selalu disertai nama agent. Semua animasi mati kalau Reduce Motion aktif.
-- Gelap adalah tampilan utama; terang tetap didukung.
+- Agent dibedakan dengan simbol dan nama, bukan warna. Semua animasi mati kalau Reduce Motion aktif.
+- Mode terang dan gelap mengikuti macOS.
+- Tampilan mengikuti `docs/design/` dan token di bagian 10 spec. Kalau tabel atau teks tampilan di sebuah task berbeda, spec dan desain yang berlaku.
 - Repo ini publik: data contoh, foto layar, dan log tidak boleh berisi data pribadi pemilik.
 - Rencana ini tidak menjalankan CLI agent, tidak menulis ke project, dan tidak memanggil git.
 
@@ -102,7 +113,7 @@ public enum WorkflowIssue: Hashable, Sendable {
 
 - [ ] **Step 1: Buat package dan skrip tes**
 
-`Package.swift`: tools-version 6.0, `.macOS(.v15)`, library `NailCore`, test target `NailCoreTests`. Target executable `NailApp` ditambahkan di dalam `#if os(macOS)` pada Task 7. `scripts/test.sh` menjalankan `swift test "$@"`, dan kalau `swift` tidak ada: `docker run --rm -v "$PWD:/w" -w /w swift:6.4 swift test "$@"`.
+`Package.swift`: tools-version 6.2, `.macOS(.v26)`, library `NailCore`, test target `NailCoreTests`. Target executable `NailApp` ditambahkan di dalam `#if os(macOS)` pada Task 7. `scripts/test.sh` menjalankan `swift test "$@"`, dan kalau `swift` tidak ada: `docker run --rm -v "$PWD:/w" -w /w swift:6.4 swift test "$@"`.
 
 - [ ] **Step 2: Tulis tes yang gagal**
 
@@ -616,27 +627,13 @@ struct DocNode: Identifiable { let id: String, name: String; var children: [DocN
 
 Setelah komponen di atas, buat juga semua komponen gratis lainnya dengan pola penamaan yang sama (`Kit` + nama): Avatar, Breadcrumb, Change Summary, Checkbox, Color Picker, Comment Thread, Context Menu, Date Picker, Dialog, Dropdown Menu, Email Draft, Filter Menu, Form Field, Hover Card, Notification Stack, Number Input, OTP Input, Pagination, Popover, Profile Menu, Rating, Reaction Bar, Resizable, Scroll Area, Separator, Skeleton, Tag Input, Time Picker, Tips Panel, Toggle Group, Tooltip, ditambah efek Number Ticker, Shimmer, Text Reveal, dan Grid Background.
 
-**Token** (gelap / terang), dari affectUI kecuali warna agent:
+**Token:** lihat tabel di bagian 10 spec. Font SF Pro 14 pt untuk isi dan SF Mono untuk id dan perintah. Gerakan: `timingCurve(0.22, 1, 0.36, 1)`, 360 sampai 460 ms; hover 140 ms; langsung terjadi dengan Reduce Motion.
 
-| Token | Gelap | Terang |
-|---|---|---|
-| dasar, permukaan | `#161618` `#1C1C1E` | `#FAFAFA` `#FFFFFF` |
-| teks, teks kedua, hiasan | putih 90%, 62%, 46% | hitam 88%, 61%, 45% |
-| garis, lapisan halus | putih 8%, 4% | hitam 6%, 3% |
-| berjalan | `#4FB0FE` | `#0060E2` 76,5% |
-| butuh Anda (ikon) | `#E6C24D` | `#E8B000` |
-| lulus, gagal | `#5FC88A` `#FF8A7A` | `#1E8A4F` `#C4320A` |
-| Claude, Codex, Hermes | `#E0845E` `#6FC3B2` `#CFAFF5` | `#A84E28` `#1F7A69` `#7A4FB5` |
-
-- Warna "hiasan" tidak dipakai untuk teks yang perlu dibaca, karena kontrasnya di mode terang kurang dari 4.5:1.
-- Font SF Pro 13 pt, tinggi baris 20, judul medium; id dan perintah SF Mono. Radius: kontrol 7, bagian kecil 5, kartu 10. Tinggi tombol 28.
-- Tepi kartu adalah garis 0.5 pt ditambah bayangan tipis, bukan border tebal.
-- Gerakan masuk dan perubahan: `timingCurve(0.22, 1, 0.36, 1)`, 360 sampai 460 ms; hover 140 ms. Dengan Reduce Motion, perubahan langsung terjadi.
 - Teks bawaan komponen diterjemahkan: "2 butuh jawaban Anda", "Semua beres", "Memakai 3 alat · 2,4 dtk", "Tampilkan semua".
 
 - [ ] **Step 1: Kerangka target dan foto layar.** Argumen `--snapshot <folder>` menulis semua `Snapshots.cases` lalu keluar dengan kode 0. Setiap view dimuat di `NSHostingView` dalam `NSWindow` di luar layar dan diambil dengan `cacheDisplay`, karena `ImageRenderer` tidak menggambar kontrol AppKit.
-- [ ] **Step 2: Tulis `scripts/make-app.sh`.** `swift build -c release --product NailApp`, bungkus menjadi `build/Nail.app` dengan `Info.plist` (`com.julianreza.nail`, minimum 15.0), lalu `codesign --sign - --force`.
-- [ ] **Step 3: Tulis `mac.yml`.** Berjalan pada push ke `claude/**` dan `main`, `runs-on: macos-latest`: `swift test`, `scripts/make-app.sh`, `build/Nail.app/Contents/MacOS/NailApp --snapshot shots`, lalu unggah `shots` dan `Nail.app` (dizip dengan `ditto -c -k --keepParent`) sebagai artifact.
+- [ ] **Step 2: Tulis `scripts/make-app.sh`.** `swift build -c release --product NailApp`, bungkus menjadi `build/Nail.app` dengan `Info.plist` (`com.julianreza.nail`, minimum 26.0), lalu `codesign --sign - --force`.
+- [ ] **Step 3: Tulis `mac.yml`.** Berjalan pada push ke `claude/**` dan `main`, `runs-on: macos-26`: `swift test`, `scripts/make-app.sh`, `build/Nail.app/Contents/MacOS/NailApp --snapshot shots`, lalu unggah `shots` dan `Nail.app` (dizip dengan `ditto -c -k --keepParent`) sebagai artifact.
 - [ ] **Step 4: Tulis `Theme.swift` dan komponen** di tabel, satu file per komponen. Setiap komponen memiliki status yang ada di sumbernya: hover, ditekan, fokus keyboard, nonaktif, dan status khususnya (berjalan, berhasil, gagal).
 - [ ] **Step 5: `KitGallery`** menampilkan semua komponen dalam semua statusnya, dibuka lewat menu Jendela → Galeri Komponen. Daftarkan foto `kit-gelap` dan `kit-terang`.
 - [ ] **Step 6: `THIRD_PARTY_NOTICES.md`** memuat teks lisensi MIT affectUI lengkap dengan "Copyright (c) 2026 Florian Höller (adfects)", ikut dibungkus ke `Nail.app`, dan dapat dibuka dari jendela About.

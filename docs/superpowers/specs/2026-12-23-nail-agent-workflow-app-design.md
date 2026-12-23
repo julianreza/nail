@@ -41,7 +41,7 @@ UI yang keren adalah alasan utama membuat app sendiri. Kualitas tampilan adalah 
 
 ## 3. Batasan
 
-- **App native Mac dengan Swift/SwiftUI**, dipilih pemilik. Target macOS 15 ke atas **[usulan]**. Versi macOS, chip, dan Xcode di Mac pemilik belum diketahui dan harus dipastikan sebelum langkah 1 dimulai.
+- **App native Mac dengan Swift/SwiftUI**, dipilih pemilik. Target macOS 26 ke atas; Mac pemilik sudah memakai versi itu.
 - **Versi pertama memakai Claude dengan langganan (Pro/Max)**, bukan API key. Codex lalu Hermes menyusul.
 - Nail menjalankan binary `claude` resmi yang tidak diubah dan sudah login. Nail tidak membaca, menyimpan, atau meneruskan kredensial. Login dilakukan lewat alur resmi masing-masing CLI.
 - Aturan Anthropic melarang developer pihak ketiga menawarkan login Claude.ai di app mereka. Karena itu desain ini hanya untuk pemakaian pribadi. Kalau kelak dibagikan, bagian ini harus ditinjau ulang.
@@ -224,15 +224,34 @@ AgentAdapter (protocol)
 
 ## 10. Tampilan
 
-**Rasa:** ruang kendali yang tenang. Gelap sebagai tampilan utama, mode terang tetap didukung. Bukan terminal, bukan papan admin **[usulan]**.
+**Desain disetujui pemilik pada 23 Desember 2026.** Salinannya ada di `docs/design/`. Kalau teks di bagian ini berbeda dengan desain itu, desain yang berlaku.
 
-**Acuan komponen: [affectUI](https://www.affectui.com/components) gaya "clean"**, dipilih pemilik dan dibuat ulang di SwiftUI. Cirinya: abu-abu netral, garis tepi setipis rambut, teks 13 pt yang tenang, biru untuk yang sedang berjalan, kuning untuk yang menunggu pemilik, dan gerakan halus.
+**Gaya: timbul-cekung (neumorphism).** Semua permukaan memakai satu material, dan kedalaman hanya datang dari bayangan dengan cahaya dari kiri atas.
+- **Timbul** berarti bisa ditekan atau berdiri sendiri: tombol, kartu. **Cekung** berarti wadah, isian, atau pilihan yang aktif. Tombol yang ditekan berubah dari timbul menjadi cekung.
+- **Coral** hanya untuk yang aktif, yang butuh pemilik, dan satu tindakan utama.
+- Mode terang dan gelap mengikuti macOS.
+- Jendela tidak memakai Liquid Glass; sidebar dan toolbar memakai material yang sama dengan isi.
+- Status selalu punya teks atau ikon, tidak hanya bayangan. Kontras teks minimal 4.5:1. Fokus keyboard memakai garis coral 2 pt.
+- Agent dibedakan dengan simbol dan nama, bukan warna.
+- Kode dan isi dokumen berada di permukaan datar supaya mudah dibaca.
+
+| Token | Terang | Gelap |
+|---|---|---|
+| dasar | `#EBE9E5` | `#2A2A2D` |
+| cahaya, bayangan | `#FFFFFF` `#CDC8C1` | `#414147` `#141416` |
+| kenop timbul | `#F1EFEC` | `#303034` |
+| teks, teks kedua | `#2B2A2D` `#635F5B` | `#ECEAE6` `#ABA8A3` |
+| coral, teks coral | `#EE7350` `#A93C19` | `#EE7350` `#F79A7E` |
+| lulus | `#2F6B4F` | `#8FCBAE` |
+| permukaan baca | `#F8F7F5` | `#1F1F22` |
+
+Teks di atas coral selalu `#2B2A2D`. Radius: kartu 28, panel 26, tombol dan isian berbentuk pil.
+
+**Komponen: susunan dan perilaku dari [affectUI](https://www.affectui.com/components)**, ditulis ulang di SwiftUI dalam gaya di atas.
 - Sumbernya kode resmi di GitHub (`flohoeller/affectui`, lisensi MIT). Pemberitahuan lisensinya disertakan di app dan repo.
-- Komponen Pro (Agent Tree, Agent Inbox, Trace Waterfall, Context Map, Agent Handoff, dan lainnya) berbayar dan sumbernya tidak ada di repo itu, jadi tidak ditiru. Kebutuhan serupa memakai rancangan Nail sendiri.
-- Pemilik meminta komponen sebanyak mungkin. Semua 51 komponen gratis dan 4 efek gerak dibuat ulang dan terlihat di halaman Galeri. Yang belum memiliki kegunaan di Nail (OTP Input, Email Draft, Reaction Bar) hanya ada di Galeri.
-- Pemilik memilih merancang sendiri bagian yang di affectUI berbayar: rel alur, penyusun alur, kartu izin, tumpukan keputusan, kartu ticket, linimasa agent, pencarian cepat, dan tampilan perubahan kode. Idenya umum; susunan, bentuk, dan kodenya dibuat dari nol.
+- Semua 51 komponen gratis dan 4 efek gerak dibuat ulang dan terlihat di halaman Galeri.
+- Komponen Pro berbayar dan tidak ditiru. Rel alur, penyusun alur, kartu izin, kartu ticket, linimasa agent, pencarian cepat, dan tampilan perubahan kode adalah rancangan Nail sendiri.
 
-- Setiap agent memiliki warna sendiri yang konsisten di seluruh app, jadi sekali lihat ketahuan siapa mengerjakan apa. Warna selalu disertai nama.
 - Alur di bagian atas adalah ciri khas app: tahap aktif menyala, dan pekerjaan terlihat mengalir ke tahap berikutnya. Gerakan hanya dipakai saat ada perubahan nyata, dan menghormati Reduce Motion.
 - Keluaran agent ditampilkan sebagai ringkasan yang enak dibaca ("Mengubah 3 file", "Menjalankan tes"). Log mentah ada di balik satu klik.
 - "Butuh Anda" adalah hal paling menonjol di layar, disertai notifikasi macOS dan jumlah di menu bar.
@@ -276,7 +295,7 @@ AgentAdapter (protocol)
 
 ## 10a. Fitur tambahan
 
-Pemilik mengizinkan penambahan fitur supaya komponennya terpakai. Yang dipilih hanya yang membantu tujuan di bagian 1 **[usulan]**.
+Pemilik mengizinkan penambahan fitur supaya komponennya terpakai. Semuanya dipilih pemilik untuk versi pertama. Layar Ruang agent, Dokumen, Kotak Butuh Anda, Jadwal, dan Project ada di desain yang disetujui.
 
 | Fitur | Gunanya | Komponen |
 |---|---|---|
@@ -285,6 +304,9 @@ Pemilik mengizinkan penambahan fitur supaya komponennya terpakai. Yang dipilih h
 | Penilaian agent | Pemilik memberi 1 sampai 5 bintang pada hasil ticket; Nail menunjukkan agent mana yang paling cocok untuk tiap tahap | Rating |
 | Jadwal mulai | Pekerjaan atau ulangan setelah kuota habis dimulai pada waktu yang dipilih pemilik, selama app terbuka | Date Picker, Time Picker |
 | Komentar di dokumen | Komentar per bagian dokumen; "Minta revisi" mengirim semuanya ke agent | Comment Thread |
+| Ruang agent | Melihat alat yang dipakai agent, mengulang yang gagal, dan mengarahkannya | Tool Call Card, Thinking Loader, Message Actions |
+| Kotak Butuh Anda | Semua keputusan dari semua project di satu tempat | Decision Inbox, Filter Menu, Notification Stack |
+| Halaman project | Riwayat, perbandingan mingguan, saran agent, draf kabar rilis | Pagination, Change Summary, Smart Recommendation, Email Draft |
 | Label dan warna project | Menyaring pekerjaan dan ticket | Tag Input, Color Picker, Filter Menu |
 
 Jadwal adalah permintaan pemilik, jadi tidak melanggar aturan "tidak ada yang jalan ulang tanpa diminta". Jadwal yang terlewat saat app tertutup ditanyakan dulu, tidak langsung dijalankan.
@@ -307,4 +329,4 @@ Jadwal adalah permintaan pemilik, jadi tidak melanggar aturan "tidak ada yang ja
 
 ## 13. Diserahkan ke pembuat
 
-Format penyimpanan status, pustaka markdown dan tampilan diff, cara membuat alat izin untuk `--permission-prompt-tool`, isi rinci skill bawaan, palet warna dan tipografi persisnya, serta struktur proyek Xcode.
+Format penyimpanan status, pustaka markdown dan tampilan diff, cara membuat alat izin untuk `--permission-prompt-tool`, isi rinci skill bawaan, serta struktur proyek Xcode.

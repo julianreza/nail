@@ -1,12 +1,20 @@
-// swift-tools-version: 6.0
+// swift-tools-version: 6.2
 import PackageDescription
 
-let package = Package(
-    name: "Nail",
-    platforms: [.macOS(.v15)],
-    products: [.library(name: "NailCore", targets: ["NailCore"])],
-    targets: [
-        .target(name: "NailCore"),
-        .testTarget(name: "NailCoreTests", dependencies: ["NailCore"]),
-    ]
-)
+var products: [Product] = [.library(name: "NailCore", targets: ["NailCore"])]
+var targets: [Target] = [
+    .target(name: "NailCore"),
+    .testTarget(name: "NailCoreTests", dependencies: ["NailCore"]),
+]
+
+// App Mac hanya bisa dibangun di macOS; tes NailCore tetap berjalan di Linux.
+#if os(macOS)
+products.append(.executable(name: "NailApp", targets: ["NailApp"]))
+targets.append(.executableTarget(
+    name: "NailApp",
+    dependencies: ["NailCore"],
+    swiftSettings: [.defaultIsolation(MainActor.self)]
+))
+#endif
+
+let package = Package(name: "Nail", platforms: [.macOS(.v26)], products: products, targets: targets)

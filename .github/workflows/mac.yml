@@ -1,0 +1,28 @@
+name: Mac
+on:
+  push:
+    branches: [main, 'claude/**']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tes
+        run: swift test
+      - name: Bangun Nail.app
+        run: scripts/make-app.sh
+      - name: Foto layar
+        run: build/Nail.app/Contents/MacOS/NailApp --snapshot shots
+      - name: Zip
+        run: ditto -c -k --keepParent build/Nail.app Nail.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nail
+          path: Nail.zip
