@@ -45,6 +45,7 @@ enum Snapshots {
         SnapshotCase("job", 1440, 900, view: AnyView(screen(frozenFeature))),
         SnapshotCase("job-sempit", 1000, 640, view: AnyView(screen(frozenFeature))),
         SnapshotCase("job-padat", 1440, 900, view: AnyView(screen(crowded))),
+        SnapshotCase("rel-status", 1200, 400, view: AnyView(railStatuses)),
         SnapshotCase("percakapan", 1440, 900, view: AnyView(screen(demo(selecting: "Laporan bulanan")))),
         SnapshotCase("rencana-ticket-bermasalah", 1440, 900,
                      view: AnyView(screen(brokenPlan))),
@@ -67,6 +68,26 @@ enum Snapshots {
         SnapshotCase("butuh-anda-padat", 1000, 640,
                      view: AnyView(screen(attentionCrowded))),
     ]
+
+    /// The rail with every stage status, and the rail of a finished job.
+    private static var railStatuses: some View {
+        let stages = Workflow.builtIns[0].stages
+        let mixed: [StageStatus] = [.done, .skipped, .needsReview, .done, .done, .running,
+                                    .waitingQuota, .failed("Agent berhenti"), .notStarted, .notStarted]
+        func rail(_ statuses: [StageStatus]) -> PipelineView {
+            PipelineView(items: zip(stages, statuses).map {
+                PipelineItem(id: $0.id, name: $0.name, agent: $0.agent, status: $1)
+            }, stages: stages)
+        }
+        return VStack(spacing: 40) {
+            rail(mixed)
+            rail(stages.map { _ in .done })
+        }
+        .padding(32)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Theme.base)
+        .foregroundStyle(Theme.text)
+    }
 
     /// A demo model with one job selected, without waiting for its background runs.
     private static func demo(selecting title: String) -> AppModel {

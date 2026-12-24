@@ -250,9 +250,16 @@ Teks di atas coral selalu `#2B2A2D`. Radius: kartu 28, panel 26, tombol dan isia
 **Komponen: susunan dan perilaku dari [affectUI](https://www.affectui.com/components)**, ditulis ulang di SwiftUI dalam gaya di atas.
 - Sumbernya kode resmi di GitHub (`flohoeller/affectui`, lisensi MIT). Pemberitahuan lisensinya disertakan di app dan repo.
 - Semua 51 komponen gratis dan 4 efek gerak dibuat ulang dan terlihat di halaman Galeri.
-- Komponen Pro berbayar dan tidak ditiru. Rel alur, penyusun alur, kartu izin, kartu ticket, linimasa agent, pencarian cepat, dan tampilan perubahan kode adalah rancangan Nail sendiri.
+- Komponen Pro boleh ditiru sebagai referensi susunan dan perilaku (keputusan pemilik, 24 Desember 2026). Komponennya sendiri tidak diambil: kode sumber Pro tidak dipakai, dan versi Nail ditulis sendiri di SwiftUI dengan gaya di atas.
+- Rel alur, penyusun alur, kartu izin, kartu ticket, linimasa agent, pencarian cepat, dan tampilan perubahan kode adalah rancangan Nail sendiri.
 
 - Alur di bagian atas adalah ciri khas app: tahap aktif menyala, dan pekerjaan terlihat mengalir ke tahap berikutnya. Gerakan hanya dipakai saat ada perubahan nyata, dan menghormati Reduce Motion.
+- **Rel alur berpola estafet** (disetujui pemilik 24 Desember 2026, menggantikan rel cekung di `docs/design/`). Polanya mengacu pada Handoff Relay dari affectUI.
+  - Setiap tahap adalah ubin datar berisi ikon tahapnya, dengan nama tahap dan nama agent di bawahnya. Tahap Coba bertuliskan "Anda" karena tidak memakai agent. Ubinnya datar karena tidak bisa ditekan.
+  - Ubin tersambung garis yang terisi setelah tahapnya lewat. Ubin tahap aktif berwarna coral, dan ubin yang belum mulai bergaris putus-putus.
+  - Tanda kecil di sudut ubin menunjukkan selesai, dilewati, perlu ditinjau, menunggu kuota, atau gagal.
+  - Ticket tampil di bawah tahapnya dan bergeser saat pindah tahap.
+  - Pilihan lain yang dipertimbangkan: garis tipis, bilah segmen, kelompok fase, dan Progress Tracker mendatar. Estafet dipilih karena ikon tahap tetap terlihat setelah selesai dan nama agentnya terbaca.
 - Keluaran agent ditampilkan sebagai ringkasan yang enak dibaca ("Mengubah 3 file", "Menjalankan tes"). Log mentah ada di balik satu klik.
 - "Butuh Anda" adalah hal paling menonjol di layar, disertai notifikasi macOS dan jumlah di menu bar.
 

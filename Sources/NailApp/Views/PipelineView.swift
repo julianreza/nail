@@ -1,19 +1,24 @@
 import NailCore
 import SwiftUI
 
-/// Rel alur: satu garis cekung menerus, tahap aktif menyala dengan dial timbul berbusur
-/// coral, dan setiap ticket menjadi titik di tahapnya.
+/// Rel alur berpola estafet: setiap tahap adalah ubin berikon yang tersambung garis,
+/// dengan nama tahap, nama agent, dan ticket di bawahnya. Garisnya terisi setelah
+/// tahapnya lewat, dan hanya tahap aktif yang coral.
+///
+/// Ubinnya datar, bukan timbul, karena rel hanya menunjukkan status dan tidak bisa
+/// ditekan (spec bagian 10).
 ///
 /// Titik ticket yang pindah tahap bergeser dengan animasi 450 ms; dengan Reduce Motion
 /// titiknya langsung pindah. Rel yang lebih lebar dari jendela bisa digeser, dan tahap
 /// aktif selalu ditampilkan lebih dulu.
 struct PipelineView: View {
     let items: [PipelineItem]
-    /// Tahap alurnya, untuk memilih simbol tiap tahap.
+    /// Tahap alurnya, untuk memilih simbol tiap tahap dan mengenali tahap tanpa agent.
     let stages: [Stage]
 
-    /// Tinggi tetap: dial 96, nama tahap, dan deretan titik ticket.
-    static let height: CGFloat = 158
+    /// Tinggi tetap: ubin, nama tahap, nama agent, dan deretan titik ticket beserta
+    /// ruang untuk bayangan pilnya.
+    static let height: CGFloat = 134
     /// Jalur yang dipakai titik ticket untuk bergeser.
     @Namespace private var rail
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -22,7 +27,11 @@ struct PipelineView: View {
     /// Kolom paling sempit: 10 tahap masih muat di jendela 1440, lebih dari itu relnya
     /// digeser mendatar.
     private static let columnMin: CGFloat = 106
-    private static let columnGap: CGFloat = 6
+    private static let dotGap: CGFloat = 6
+    private static let tileSize: CGFloat = 44
+    private static let tileShape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+    /// Jarak garis penghubung dari tepi ubin; cukup untuk tanda di sudut ubin.
+    private static let lineGap: CGFloat = 10
     /// Lebar satu titik ticket beserta jaraknya, untuk menghitung berapa yang muat.
     private static let dotPitch: CGFloat = 44
 
@@ -40,7 +49,6 @@ struct PipelineView: View {
                     }
                     .padding(.horizontal, Self.barInset)
                     .frame(width: width)
-                    .background(alignment: .top) { bar }
                     .animation(Theme.travel(reduceMotion), value: items)
                 }
                 .scrollIndicators(.hidden)
@@ -57,58 +65,111 @@ struct PipelineView: View {
         .accessibilityLabel("Rel alur")
     }
 
-    /// Garis cekung tempat dial dan titik ticket duduk.
-    private var bar: some View {
-        Color.clear
-            .frame(height: 60)
-            .surface(Capsule(), .sunken, amount: 1.1)
-            .padding(.top, 20)
-    }
-
     // MARK: - Satu tahap
 
     private func column(_ item: PipelineItem, width: CGFloat) -> some View {
         let isActive = item.id == activeID
-        return VStack(spacing: Self.columnGap) {
-            dial(item, active: isActive)
-                .frame(height: 100)
-            Text(item.name)
-                .font(.nail(13, weight(item, active: isActive)))
-                .foregroundStyle(item.status == .notStarted ? Theme.secondary : Theme.text)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .help(item.name)
+        return VStack(spacing: 8) {
+            tile(item, active: isActive)
+                .background {
+                    if item.id != items.last?.id {
+                        line(filled: isPassed(item), length: width - Self.tileSize - Self.lineGap * 2)
+                            .offset(x: width / 2)
+                    }
+                }
+            VStack(spacing: 2) {
+                Text(item.name)
+                    .font(.nail(13, weight(item, active: isActive)))
+                    .foregroundStyle(nameColor(item, active: isActive))
+                    .minimumScaleFactor(0.8)
+                    .help(item.name)
+                Text(worker(item))
+                    .font(.nail(12))
+                    .foregroundStyle(Theme.secondary)
+            }
+            .lineLimit(1)
+            .padding(.horizontal, 4)
             dots(item, width: width)
         }
+        .padding(.top, 4)
+        // Area geser memotong isinya, jadi bayangan pil ticket diberi ruang di sini.
+        .padding(.bottom, 8)
         .frame(width: width)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(item.name), \(item.agent.name), \(item.status.label)")
+        .accessibilityLabel("\(item.name), \(worker(item)), \(item.status.label)")
         .accessibilityValue(dotsLabel(item))
     }
 
-    @ViewBuilder
-    private func dial(_ item: PipelineItem, active: Bool) -> some View {
-        if active {
-            KitDial(progress: Self.activeArc, size: 96) {
-                Image(systemName: symbol(item))
-                    .font(.system(size: 26, weight: .medium))
+    private func tile(_ item: PipelineItem, active: Bool) -> some View {
+        let waiting = item.status == .notStarted && !active
+        return Image(systemName: symbol(item))
+            .font(.system(size: 17, weight: .medium))
+            .foregroundStyle(active ? Theme.onCoral : (waiting ? Theme.secondary : Theme.text))
+            .frame(width: Self.tileSize, height: Self.tileSize)
+            .background(active ? Theme.coral : (waiting ? Theme.base : Theme.knob), in: Self.tileShape)
+            .overlay {
+                if !active {
+                    Self.tileShape.strokeBorder(
+                        Theme.gutter.opacity(waiting ? 0.7 : 0.45),
+                        style: StrokeStyle(lineWidth: 1, dash: waiting ? [4, 3] : []))
+                }
             }
-            .accessibilityHidden(true)
-        } else {
-            switch item.status {
-            case .done, .skipped, .needsReview:
-                raised(item.status == .needsReview ? "pencil" : mark(item.status),
-                       item.status == .needsReview ? Theme.coralText : Theme.text)
-            case .running, .waitingOwner:
-                raised(symbol(item), Theme.text)
-            case .waitingQuota:
-                quietMark(item, "hourglass")
-            case .failed:
-                quietMark(item, "exclamationmark")
-            case .notStarted:
-                quietMark(item, symbol(item))
+            .overlay(alignment: .bottomTrailing) {
+                if let mark = mark(item.status) {
+                    corner(mark, needsLook: !isPassed(item) || item.status == .needsReview)
+                        .offset(x: 6, y: 6)
+                }
             }
+    }
+
+    /// Garis ke tahap berikutnya; terisi dari kiri saat tahapnya lewat.
+    private func line(filled: Bool, length: CGFloat) -> some View {
+        Capsule()
+            .fill(Theme.skeleton)
+            .overlay {
+                Capsule().fill(Theme.secondary)
+                    .scaleEffect(x: filled ? 1 : 0, anchor: .leading)
+            }
+            .frame(width: max(0, length), height: 2)
+    }
+
+    /// Tanda status di sudut ubin, dengan tepi sewarna latar supaya terpisah dari ubinnya.
+    private func corner(_ symbol: String, needsLook: Bool) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 8, weight: .bold))
+            .foregroundStyle(Theme.base)
+            .frame(width: 18, height: 18)
+            .background(needsLook ? Theme.coralText : Theme.secondary, in: Circle())
+            .padding(2)
+            .background(Theme.base, in: Circle())
+    }
+
+    private func mark(_ status: StageStatus) -> String? {
+        switch status {
+        case .done: "checkmark"
+        case .skipped: "forward.end.fill"
+        case .needsReview: "pencil"
+        case .waitingQuota: "hourglass"
+        case .failed: "exclamationmark"
+        case .notStarted, .running, .waitingOwner: nil
         }
+    }
+
+    private func isPassed(_ item: PipelineItem) -> Bool {
+        switch item.status {
+        case .done, .skipped, .needsReview: true
+        default: false
+        }
+    }
+
+    /// Yang mengerjakan tahapnya. Coba dikerjakan pemilik, bukan agent.
+    private func worker(_ item: PipelineItem) -> String {
+        stages.first { $0.id == item.id }?.kind == .tryOut ? "Anda" : item.agent.name
+    }
+
+    private func nameColor(_ item: PipelineItem, active: Bool) -> Color {
+        if active { return Theme.coralText }
+        return item.status == .notStarted ? Theme.secondary : Theme.text
     }
 
     /// Tahap yang sedang berjalan: yang paling kiri yang ticketnya ada di situ.
@@ -124,39 +185,16 @@ struct PipelineView: View {
         return working?.id
     }
 
-    private func raised(_ mark: String, _ color: Color) -> some View {
-        Well(shape: Circle(), width: 40, depth: .raised, amount: 0.9)
-            .overlay {
-                Image(systemName: mark)
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(color)
-            }
-    }
-
-    private func mark(_ status: StageStatus) -> String {
-        status == .skipped ? "forward" : "checkmark"
-    }
-
-    /// Cincin cekung kecil untuk tahap yang belum mulai atau sedang bermasalah.
-    private func quietMark(_ item: PipelineItem, _ mark: String) -> some View {
-        Well(shape: Circle(), width: 40, amount: 0.9)
-            .overlay {
-                Image(systemName: mark)
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(item.status == .notStarted ? Theme.secondary : Theme.coralText)
-            }
-    }
-
     /// Titik ticket di bawah tahapnya. Yang tidak muat di kolomnya dilipat menjadi satu
     /// pil jumlah, supaya tulisan chip tidak terpotong dan tidak menabrak kolom sebelah.
     private func dots(_ item: PipelineItem, width: CGFloat) -> some View {
-        let fits = max(1, Int((width + Self.columnGap) / Self.dotPitch))
+        let fits = max(1, Int((width + Self.dotGap) / Self.dotPitch))
         let total = item.dots.count + item.overflow
         // Kalau ada yang tidak muat, satu tempat disisakan untuk pil jumlahnya.
         let shown = total <= fits ? item.dots.count : max(0, fits - 1)
         let visible = item.dots.prefix(shown)
         let hidden = total - shown
-        return HStack(spacing: Self.columnGap) {
+        return HStack(spacing: Self.dotGap) {
             ForEach(visible) { dot in
                 TicketTag(id: dot.id, needsOwner: dot.needsOwner, place: .rail)
                     .matchedGeometryEffect(id: dot.id, in: rail)
@@ -174,9 +212,6 @@ struct PipelineView: View {
         }
         .frame(minHeight: 26)
     }
-
-    /// Busur coral menandai tahap yang sedang aktif; angkanya dari desain.
-    private static let activeArc = 0.32
 
     private func weight(_ item: PipelineItem, active: Bool) -> Font.Weight {
         if active { return .bold }

@@ -30,7 +30,7 @@ Urutan ini disetujui pemilik dan menggantikan urutan nomor task:
 - Target macOS 26 ke atas.
 - `NailCore` tidak mengimpor SwiftUI, AppKit, atau framework UI Apple lain. Tesnya harus lulus di Linux.
 - Tanpa dependency pihak ketiga. Komponen affectUI ditulis ulang di SwiftUI, bukan diimpor.
-- Hanya kode MIT di `flohoeller/affectui` (commit `7d3bca6`) yang boleh jadi acuan. Komponen Pro tidak ditiru.
+- Hanya kode MIT di `flohoeller/affectui` (commit `7d3bca6`) yang boleh jadi acuan kode. Komponen Pro boleh ditiru sebagai referensi susunan dan perilaku, tanpa mengambil kode sumbernya.
 - Bahasa UI Indonesia, istilah teknis tetap bahasa Inggris (Ticket, Review, branch).
 - Batas agent bersamaan: default 3, rentang 1 sampai 8. Batas ini berlaku untuk seluruh app.
 - Percobaan tahap Kerja paling banyak 3, lalu "Butuh Anda". Konflik gabung diperbaiki otomatis paling banyak 1 kali.
