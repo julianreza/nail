@@ -5,6 +5,8 @@ import SwiftUI
 /// di bawahnya. Semua isinya berasal dari status pekerjaan, bukan dari tampilan.
 struct DocumentPanel: View {
     let job: Job
+    /// Dokumen yang harus dipilih lebih dulu, mis. tahap yang menunggu persetujuan.
+    var preferred: String?
 
     /// Lebar panel; di jendela sempit panel ini menjadi inspector yang bisa ditutup.
     static let width: CGFloat = 268
@@ -41,7 +43,10 @@ struct DocumentPanel: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Dokumen pekerjaan \(job.title)")
         .onAppear {
-            if selection == nil { selection = leaves.first?.id }
+            if selection == nil { selection = preferredDocument ?? leaves.first?.id }
+        }
+        .onChange(of: preferred) { _, _ in
+            if let preferredDocument { selection = preferredDocument }
         }
         // Pilihan milik satu pekerjaan: saat pindah pekerjaan atau daftar dokumennya
         // berubah, pilih ulang supaya tidak menampilkan "Belum ada dokumen" keliru.
@@ -53,7 +58,12 @@ struct DocumentPanel: View {
     }
 
     private func resetSelection() {
-        selection = leaves.first?.id ?? nodes.first?.id
+        selection = preferredDocument ?? leaves.first?.id ?? nodes.first?.id
+    }
+
+    private var preferredDocument: String? {
+        guard let preferred, leaves.contains(where: { $0.id == preferred }) else { return nil }
+        return preferred
     }
 
     /// Id dokumen tahap, untuk memantau daftar yang berubah.

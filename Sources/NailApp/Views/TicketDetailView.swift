@@ -181,9 +181,10 @@ struct TicketDetailView: View {
 
     private var canRetry: Bool {
         guard permission == nil else { return false }
-        return switch live.status {
-        case .needsOwner, .waitingQuota: true
-        default: false
+        switch live.status {
+        case .needsOwner, .waitingQuota: return true
+        case .cancelled: return job.combinedTests == nil
+        default: return false
         }
     }
 
@@ -210,14 +211,22 @@ struct TicketDetailView: View {
         case .running(let stageID):
             return "\(agent.name) sedang mengerjakan \(stageName(stageID))."
         case .queued:
-            if live.currentStageID == nil {
+            if live.currentStageID != nil {
+                return "Ticket antre menunggu giliran agent."
+            }
+            if !live.reachedStages.isEmpty {
                 return "Semua tahap ticket selesai; ticket menunggu penggabungan."
+            }
+            if !live.dependsOn.isEmpty {
+                return "Menunggu \(live.dependsOn.joined(separator: ", ")) selesai lebih dulu."
             }
             return "Ticket antre menunggu giliran agent."
         case .merged:
             return "Ticket sudah digabung ke branch pekerjaan."
         case .cancelled:
-            return "Ticket dibatalkan."
+            return job.combinedTests == nil
+                ? "Ticket dibatalkan. Selama tes gabungan belum berjalan, ticket ini masih bisa diulang."
+                : "Ticket dibatalkan."
         }
     }
 

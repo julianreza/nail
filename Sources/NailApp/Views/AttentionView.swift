@@ -9,23 +9,26 @@ struct AttentionView: View {
     private var items: [Attention] { model.attention }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            header
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 28) {
-                    inbox
-                    summaryCard.frame(width: 300)
-                }
-                VStack(alignment: .leading, spacing: 22) {
-                    inbox
-                    summaryCard
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                header
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 28) {
+                        inbox
+                        summaryCard.frame(width: 300)
+                    }
+                    VStack(alignment: .leading, spacing: 22) {
+                        inbox
+                        summaryCard
+                    }
                 }
             }
+            .padding(.top, 24)
+            .padding(.leading, 20)
+            .padding(.trailing, 32)
+            .padding(.bottom, 32)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .padding(.top, 24)
-        .padding(.leading, 20)
-        .padding(.trailing, 32)
-        .padding(.bottom, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 

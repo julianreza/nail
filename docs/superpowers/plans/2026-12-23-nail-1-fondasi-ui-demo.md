@@ -705,12 +705,17 @@ Sebelum menulis tampilan, pakai skill `frontend-design:frontend-design` bersama 
 
 **Interfaces — Produces:** `public struct SkillInfo: Identifiable, Hashable, Sendable { public let id, name, summary: String; public let kinds: [StageKind]; public static let builtIns: [SkillInfo] }`, ditambah `keamanan`, `performa`, dan `riset` untuk tahap sisipan.
 
-- [ ] **Step 1: Tes** `everyBuiltInStageHasASkill`: setiap `stage.skill` yang tidak kosong di `Workflow.builtIns` ada di `SkillInfo.builtIns`, dan `kinds` skill itu memuat jenis tahapnya. Jalankan, implementasikan, lulus.
-- [ ] **Step 2: `NewJobSheet` (⌘N).** Pilih project, tulis pekerjaan. Setelah berhenti mengetik 400 ms, saran alur dan alasannya muncul sebagai `Recommendation`, dengan alur lain sebagai alternatif. Tahap bisa dimatikan atau disisipkan untuk pekerjaan ini saja. Tahap `isOptional` ditandai "opsional".
-- [ ] **Step 3: `WorkflowEditorView`.** Rel yang sama dengan layar pekerjaan, dengan geser untuk memindah, `(+)` di antara tahap, dan `StageInspector` di bawahnya: jenis, nama, skill, agent, model, masukan, persetujuan. Isu `WorkflowDraft` ditampilkan pada tahap terkait; Simpan mati selama ada isu. Gandakan dan Hapus tersedia, dan pindah tahap juga bisa lewat ⌥← dan ⌥→.
-- [ ] **Step 4: `SkillPicker`.** Daftar skill sesuai jenis tahap dengan penjelasan satu kalimat, bisa dicari.
-- [ ] **Step 5: Foto layar** `pekerjaan-baru`, `penyusun-alur`, `penyusun-alur-tidak-sah`; push dan periksa.
-- [ ] **Step 6: Commit** `git commit -m "Add new job sheet and workflow editor"`
+- [x] **Step 1: Tes** `everyBuiltInStageHasASkill`: setiap `stage.skill` yang tidak kosong di `Workflow.builtIns` ada di `SkillInfo.builtIns`, dan `kinds` skill itu memuat jenis tahapnya. Jalankan, implementasikan, lulus.
+- [x] **Step 2: `NewJobSheet` (⌘N).** Pilih project, tulis pekerjaan. Setelah berhenti mengetik 400 ms, saran alur dan alasannya muncul sebagai `Recommendation`, dengan alur lain sebagai alternatif. Tahap bisa dimatikan atau disisipkan untuk pekerjaan ini saja. Tahap `isOptional` ditandai "opsional".
+- [x] **Step 3: `WorkflowEditorView`.** Rel yang sama dengan layar pekerjaan, dengan geser untuk memindah, `(+)` di antara tahap, dan `StageInspector` di bawahnya: jenis, nama, skill, agent, model, masukan, persetujuan. Isu `WorkflowDraft` ditampilkan pada tahap terkait; Simpan mati selama ada isu. Gandakan dan Hapus tersedia, dan pindah tahap juga bisa lewat ⌥← dan ⌥→.
+- [x] **Step 4: `SkillPicker`.** Daftar skill sesuai jenis tahap dengan penjelasan satu kalimat, bisa dicari.
+- [x] **Step 5: Foto layar** `pekerjaan-baru`, `penyusun-alur`, `penyusun-alur-tidak-sah`; push dan periksa.
+- [x] **Step 6: Commit** `git commit -m "Add new job sheet and workflow editor"`
+
+
+**Catatan Task 10 (24 Desember 2026).** SkillInfo dan tesnya sudah ada sejak sebelumnya dan tidak dibuat ulang. `NewJobSheet` (⌘N dan tombol sidebar) memakai `suggestWorkflow` dengan jeda 400 ms, tahap bisa dimatikan atau disisipkan untuk pekerjaan itu saja, dan Mulai mati dengan alasan selama teks kosong atau alurnya tidak sah. Pekerjaan baru berjalan dengan agent palsu untuk Claude, Codex, dan Hermes lewat `AgentSlots` milik `AppModel`, muncul di sidebar, dan langsung terbuka; `--newjob-verify` membuktikan tahap sisipan ikut dijalankan sampai digabung. `WorkflowEditorView`, `StageInspector`, dan `SkillPicker` memakai `WorkflowDraft` untuk semua perubahan; baris "Alur" di sidebar aktif. "Ubah alur" pada layar pekerjaan membuka salinan alur pekerjaan itu dan menyimpannya lewat `JobRunner.editWorkflow` (tes NailCore baru), dengan kalimat jelas saat tahap yang sudah mulai ditolak. Pindah layar dengan perubahan belum disimpan ditanya dulu, dan Hapus tahap maupun Hapus alur perlu konfirmasi. Geser tahap bisa lewat seret, tombol Kiri/Kanan, dan ⌥← / ⌥→; setiap tombol punya label VoiceOver. `scripts/test.sh` lulus 92 tes; `scripts/make-app.sh` lulus; foto `pekerjaan-baru`, `penyusun-alur`, `penyusun-alur-tidak-sah`, `dokumen-setuju` (1000x640), dan `butuh-anda-padat` (1000x640, 20 entri) diperiksa terang dan gelap bersama semua foto lama.
+
+**Penyimpangan Task 10:** desain Pekerjaan-baru berupa layar penuh, tetapi petunjuk pemilik menyebut sheet, jadi dipakai sheet 1100x820 dengan isi yang sama; pilihan jadwal "Sekarang / Malam ini" tidak dibuat karena penjadwalan baru ada di Task 12; "Paling banyak bersamaan" dan "Pesan tambahan untuk agent" di inspector desain tidak ditampilkan karena `Stage` belum punya kolomnya; alur buatan dan isi formulir hanya bertahan selama app terbuka karena penyimpanan belum ada.
 
 ---
 

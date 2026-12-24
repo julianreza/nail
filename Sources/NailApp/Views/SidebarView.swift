@@ -121,7 +121,7 @@ struct SidebarView: View {
                         .padding(.bottom, 4)
                     ForEach(group.jobs) { runner in
                         JobSidebarRow(job: runner.job, isSelected: isSelected(runner.id)) {
-                            model.selection = .job(runner.id)
+                            model.select(.job(runner.id))
                         }
                     }
                 }
@@ -143,25 +143,56 @@ struct SidebarView: View {
     private var menu: some View {
         VStack(alignment: .leading, spacing: 2) {
             soonRow(symbol: "doc.text", title: "Dokumen")
-            soonRow(symbol: "arrow.triangle.branch", title: "Alur")
+            menuButton(symbol: "arrow.triangle.branch", title: "Alur",
+                       selected: model.selection == .workflows) {
+                model.select(.workflows)
+            }
             soonRow(symbol: "calendar", title: "Jadwal")
             soonRow(symbol: "clock", title: "Linimasa")
         }
     }
 
     private var newJob: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "plus").font(.system(size: 15, weight: .semibold))
-            Text("Pekerjaan baru").font(.nail(14, .semibold))
-            Spacer(minLength: 8)
-            Text("Segera").font(.nail(12)).foregroundStyle(Theme.secondary)
+        Button {
+            model.beginNewJob()
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "plus").font(.system(size: 15, weight: .semibold))
+                Text("Pekerjaan baru").font(.nail(14, .semibold))
+                Spacer(minLength: 8)
+            }
+            .foregroundStyle(Theme.text)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .surface(Capsule(), .raised, amount: 0.9)
+            .contentShape(Capsule())
         }
-        .foregroundStyle(Theme.secondary)
-        .padding(.horizontal, 16)
-        .frame(maxWidth: .infinity, minHeight: 48)
-        .surface(Capsule(), .flat)
-        .accessibilityLabel("Pekerjaan baru, segera")
-        .disabled(true)
+        .buttonStyle(.plain)
+        .focusable()
+        .accessibilityLabel("Pekerjaan baru")
+        .help("Buat pekerjaan baru (⌘N)")
+    }
+
+    /// Baris menu yang sudah punya layar, mis. Alur.
+    private func menuButton(symbol: String, title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol)
+                    .font(.system(size: 15, weight: .semibold))
+                    .frame(width: 18)
+                Text(title).font(.nail(14, selected ? .bold : .semibold))
+                Spacer(minLength: 8)
+            }
+            .foregroundStyle(Theme.text)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .surface(Capsule(), selected ? .sunken : .flat, amount: 0.9)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .focusable()
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 
     /// Baris menu yang layarnya belum ada. Selalu dengan keterangan "Segera".

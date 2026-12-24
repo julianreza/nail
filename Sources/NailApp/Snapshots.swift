@@ -56,13 +56,23 @@ enum Snapshots {
                      view: AnyView(screen(demo(selecting: "Tombol login mati")))),
         SnapshotCase("butuh-anda", 1440, 900, settle: 4,
                      view: AnyView(screen(attentionDemo))),
+        SnapshotCase("pekerjaan-baru", 1100, 820, settle: 1.2,
+                     view: AnyView(NewJobSheet(model: newJobForm))),
+        SnapshotCase("penyusun-alur", 1440, 900,
+                     view: AnyView(screen(workflowEditor))),
+        SnapshotCase("penyusun-alur-tidak-sah", 1440, 900,
+                     view: AnyView(screen(invalidWorkflowEditor))),
+        SnapshotCase("dokumen-setuju", 1000, 640,
+                     view: AnyView(screen(documentApproval))),
+        SnapshotCase("butuh-anda-padat", 1000, 640,
+                     view: AnyView(screen(attentionCrowded))),
     ]
 
     /// A demo model with one job selected, without waiting for its background runs.
     private static func demo(selecting title: String) -> AppModel {
         let model = AppModel.demo(speed: 0)
         if let runner = model.runners.first(where: { $0.job.title == title }) {
-            model.selection = .job(runner.id)
+            model.select(.job(runner.id))
         }
         return model
     }
@@ -70,7 +80,62 @@ enum Snapshots {
     /// All four demo jobs with "Butuh Anda" selected.
     private static var attentionDemo: AppModel {
         let model = AppModel.demo(speed: 0)
-        model.selection = .attention
+        model.select(.attention)
+        return model
+    }
+
+    /// The new-job form with a request already typed, so the 400 ms suggestion appears
+    /// during the snapshot's settle time.
+    private static var newJobForm: AppModel {
+        let model = AppModel.demo(speed: 0)
+        model.newJobText = "Tombol login error waktu diklik dan tidak bisa ditekan lagi"
+        model.newJobProject = "nail"
+        return model
+    }
+
+    private static var workflowEditor: AppModel {
+        let model = AppModel.demo(speed: 0)
+        model.select(.workflows)
+        return model
+    }
+
+    /// An invalid workflow loaded in the editor: Review sits before Develop.
+    private static var invalidWorkflowEditor: AppModel {
+        let model = AppModel.demo(speed: 0)
+        var draft = WorkflowDraft(Workflow.builtIns[0])
+        draft.move("review", to: 0)
+        model.workflows[0] = draft.workflow
+        model.select(.workflows)
+        return model
+    }
+
+    /// A document stage waiting for approval; shown wide even at 1000x640.
+    private static var documentApproval: AppModel {
+        var job = Job(project: "nail", title: "Pembayaran QRIS",
+                      request: "Tambahkan pembayaran QRIS di halaman bayar.",
+                      workflow: Workflow.builtIns[0])
+        _ = job.apply(.start)
+        _ = job.apply(.conversationAccepted(stageID: "brainstorm", draft: brainstormNote))
+        _ = job.apply(.conversationAccepted(stageID: "grill", draft: grillNote))
+        _ = job.apply(.documentReady(stageID: "spec", text: specNote))
+        let runner = JobRunner(job: job, adapters: [:], slots: AgentSlots(), operations: FakeOperations())
+        let model = AppModel(runners: [runner])
+        model.select(.job(runner.id))
+        return model
+    }
+
+    /// Twenty tickets waiting for the owner, to prove "Butuh Anda" scrolls at 1000x640.
+    private static var attentionCrowded: AppModel {
+        let runners = (1...20).map { number -> JobRunner in
+            var job = Job(project: "toko", title: String(format: "Pekerjaan %02d", number),
+                          request: "Perbaiki bagian \(number).", workflow: Workflow.builtIns[2])
+            _ = job.apply(.start)
+            _ = job.apply(.ticketStarted(ticketID: "T01", stageID: "develop"))
+            _ = job.apply(.ticketFailed(ticketID: "T01", .interrupted))
+            return JobRunner(job: job, adapters: [:], slots: AgentSlots(), operations: FakeOperations())
+        }
+        let model = AppModel(runners: runners)
+        model.select(.attention)
         return model
     }
 
@@ -136,7 +201,7 @@ private extension Snapshots {
         if let index = model.runners.firstIndex(where: { $0.job.title == "Pembayaran QRIS" }) {
             model.runners[index] = runner
         }
-        model.selection = .job(runner.id)
+        model.select(.job(runner.id))
         return model
     }
 
@@ -189,7 +254,7 @@ private extension Snapshots {
         }
         let runner = JobRunner(job: job, adapters: [:], slots: AgentSlots(), operations: FakeOperations())
         let model = AppModel(runners: [runner])
-        model.selection = .ticket(job: runner.id, id: "T01")
+        model.select(.ticket(job: runner.id, id: "T01"))
         return model
     }
 

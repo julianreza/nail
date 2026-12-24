@@ -11,14 +11,30 @@ struct ConversationView: View {
     let runner: JobRunner
     let stage: Stage
 
-    @State private var message = ""
     @FocusState private var composerFocused: Bool
 
+    /// Teks disimpan di AppModel per pekerjaan dan per tahap, jadi pindah layar tidak
+    /// menghilangkannya dan pekerjaan lain tidak mewarisinya.
+    private var message: Binding<String> {
+        Binding {
+            agentRunnerText
+        } set: { text in
+            model.setText(text, jobID: runner.job.id, stageID: stage.id)
+        }
+    }
+
+    private var agentRunnerText: String {
+        model.text(for: runner.job.id, stageID: stage.id)
+    }
     private var job: Job { runner.job }
     private var messages: [ChatMessage] { runner.chats[stage.id] ?? [] }
     private var thinking: Bool { runner.thinking.contains(stage.id) }
-    private var canWrite: Bool {
-        job.stageStatus[stage.id] == .waitingOwner && !thinking
+    /// Mengetik tetap boleh selama agent menjawab; hanya pengiriman yang dikunci.
+    private var canEdit: Bool {
+        job.stageStatus[stage.id] == .waitingOwner
+    }
+    private var canSend: Bool {
+        canEdit && !thinking && !agentRunnerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
     private var draft: String? {
         runner.drafts[stage.id] ?? job.documents[stage.id]
@@ -158,15 +174,15 @@ struct ConversationView: View {
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 14) {
             ZStack(alignment: .topLeading) {
-                if message.isEmpty {
-                    Text(canWrite ? "Tulis jawaban Anda" : "Tunggu agent selesai menjawab")
+                if agentRunnerText.isEmpty {
+                    Text(placeholder)
                         .font(.nail(14))
                         .foregroundStyle(Theme.secondary)
                         .padding(.horizontal, 18)
                         .padding(.vertical, 14)
                         .allowsHitTesting(false)
                 }
-                TextEditor(text: $message)
+                TextEditor(text: message)
                     .font(.nail(14))
                     .foregroundStyle(Theme.text)
                     .scrollContentBackground(.hidden)
@@ -179,7 +195,7 @@ struct ConversationView: View {
                         send()
                         return .handled
                     }
-                    .disabled(!canWrite)
+                    .disabled(!canEdit)
                     .accessibilityLabel("Jawaban Anda")
             }
             .surface(RoundedRectangle(cornerRadius: 24, style: .continuous), .sunken, amount: 1)
@@ -187,18 +203,25 @@ struct ConversationView: View {
             IconButton(systemImage: "arrow.up", help: "Kirim jawaban", look: .raised) {
                 send()
             }
-            .disabled(!canWrite || message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .disabled(!canSend)
             .keyboardShortcut(.return, modifiers: [.command])
+            .help(thinking ? "Agent sedang menjawab; kirim setelah balasannya masuk." : "Kirim jawaban")
         }
         .accessibilityElement(children: .contain)
+    }
+
+    private var placeholder: String {
+        if !canEdit { return "Tahap ini tidak sedang menunggu jawaban" }
+        if thinking { return "Agent menjawab. Anda bisa mengetik pesan berikutnya" }
+        return "Enter mengirim, Shift-Enter baris baru"
     }
 
     /// `say` returns false when the message is blank or the agent is still answering;
     /// only an accepted message clears the field.
     private func send() {
-        guard canWrite else { return }
-        guard runner.say(message, stageID: stage.id) else { return }
-        message = ""
+        guard canSend else { return }
+        guard runner.say(agentRunnerText, stageID: stage.id) else { return }
+        model.setText("", jobID: runner.job.id, stageID: stage.id)
         composerFocused = true
     }
 

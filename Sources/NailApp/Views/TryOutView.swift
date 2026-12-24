@@ -13,8 +13,17 @@ struct TryOutView: View {
     let runner: JobRunner
     let stage: Stage
 
-    @State private var note = ""
     @State private var demoMessage: String?
+
+    /// Catatan disimpan di AppModel per pekerjaan dan per tahap, seperti teks percakapan.
+    private var note: Binding<String> {
+        Binding {
+            noteText
+        } set: { text in
+            model.setText(text, jobID: runner.job.id, stageID: stage.id)
+        }
+    }
+    private var noteText: String { model.text(for: runner.job.id, stageID: stage.id) }
 
     private var job: Job { runner.job }
     private var waiting: Bool { job.stageStatus[stage.id] == .waitingOwner }
@@ -109,17 +118,17 @@ struct TryOutView: View {
                 .font(.nail(13))
                 .foregroundStyle(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            KitTextArea("Catatan", text: $note,
+            KitTextArea("Catatan", text: note,
                         placeholder: "Contoh: tombolnya masih lambat",
                         limit: 400, compact: true)
                 .disabled(!waiting)
                 .accessibilityLabel("Catatan untuk hasil Coba")
 
             KitButton("Jadikan ticket", symbol: "plus") {
-                model.sendFeedback(note, on: runner)
-                note = ""
+                model.sendFeedback(noteText, on: runner)
+                model.setText("", jobID: runner.job.id, stageID: stage.id)
             }
-            .disabled(!waiting || note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .disabled(!waiting || noteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             .help(waiting ? "Buat ticket baru dari catatan ini" : "Catatan hanya bisa dikirim saat Coba menunggu Anda")
             .accessibilityLabel("Jadikan ticket dari catatan")
 

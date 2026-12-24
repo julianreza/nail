@@ -79,6 +79,7 @@ struct TicketRow: View {
             if case .permission = reason { return false }
             return true
         case .waitingQuota: return true
+        case .cancelled: return job.combinedTests == nil
         default: return false
         }
     }

@@ -36,6 +36,18 @@ enum Main {
         if let flag = arguments.firstIndex(of: "--demo-log"), arguments.indices.contains(flag + 1) {
             DemoRun.logSeconds = Double(arguments[flag + 1]) ?? 6
         }
+        if let flag = arguments.firstIndex(of: "--newjob-verify") {
+            let speed = arguments.indices.contains(flag + 1) ? Double(arguments[flag + 1]) ?? 0.05 : 0.05
+            let box = ExitBox()
+            Task { @MainActor in
+                box.code = await DemoRun.verifyNewJob(speed: speed)
+                box.done = true
+            }
+            while !box.done {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            }
+            exit(box.code)
+        }
         // Bukan async: SwiftUI harus menjalankan app dengan RunLoop biasa, supaya Task
         // dari pekerjaan contoh benar-benar dieksekusi seperti di app yang dibuka pemilik.
         NailApp.main()
@@ -71,6 +83,10 @@ struct NailApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1440, height: 900)
         .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("Pekerjaan Baru…") { model.beginNewJob() }
+                    .keyboardShortcut("n", modifiers: [.command])
+            }
             CommandGroup(replacing: .appInfo) { AboutCommand() }
             // Galeri komponen tetap bisa dibuka, sekarang dari menu Jendela.
             CommandGroup(after: .windowList) { GalleryCommand() }
@@ -156,7 +172,7 @@ enum DemoRun {
             print("Tidak ada pekerjaan contoh.")
             return 1
         }
-        model.selection = .job(runner.id)
+        model.select(.job(runner.id))
 
         var states: Set<String> = []
         var answers: [String] = []
@@ -213,6 +229,49 @@ enum DemoRun {
               ? "Periksa: \(runner.job.title) sampai digabung (\(runner.job.tickets.count) ticket), dan tombol Lanjut bekerja."
               : "Periksa: belum lengkap, fase \(runner.job.phase.rawValue), lanjut \(lanjut).")
         return done ? 0 : 1
+    }
+
+    /// Membuat pekerjaan baru dengan satu tahap sisipan, menjalankannya dengan agent
+    /// palsu sampai digabung, lalu memastikan tahap sisipan itu benar-benar dijalankan.
+    static func verifyNewJob(speed: Double) async -> Int32 {
+        let model = AppModel.demo(speed: speed)
+        guard let base = model.workflows.first(where: { $0.id == "perubahan-kecil" }) else {
+            print("Periksa: alur perubahan-kecil tidak ada.")
+            return 1
+        }
+        var draft = WorkflowDraft(base)
+        let inserted = draft.insert(kind: .check, name: "Cek keamanan", skill: "keamanan", at: 2)
+        print("Sisip tahap \(inserted): \(draft.workflow.stages.map(\.name).joined(separator: " → "))")
+        guard draft.canSave else {
+            print("Periksa: alur sisipan tidak sah: \(draft.issues.map(\.message))")
+            return 1
+        }
+
+        model.newJobText = "Tombol login error waktu diklik"
+        model.newJobProject = "nail"
+        model.newJobWorkflowID = "perubahan-kecil"
+        let runner = model.startJob(project: "nail", title: "Tombol login error",
+                                    request: "Tombol login error waktu diklik", workflow: draft.workflow)
+        print("Pekerjaan baru: \(runner.job.title), \(runner.job.tickets.count) ticket, alur \(runner.job.workflow.name)")
+
+        var pressed: [String] = []
+        let deadline = Date().addingTimeInterval(120)
+        while Date() < deadline {
+            if let decision = runner.ownerDecision {
+                pressed.append(decision.button)
+                model.decide(decision, on: runner)
+            }
+            if runner.job.phase == .merged { break }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+
+        let reached = runner.job.tickets.first?.reachedStages.contains(inserted) == true
+        print("Tombol ditekan: \(pressed.joined(separator: " → "))")
+        print("Tahap sisipan dijalankan: \(reached)")
+        print(runner.job.phase == .merged && reached
+              ? "Periksa: pekerjaan baru sampai digabung dan tahap sisipan ikut berjalan."
+              : "Periksa: belum lengkap, fase \(runner.job.phase.rawValue), sisipan \(reached).")
+        return runner.job.phase == .merged && reached ? 0 : 1
     }
 
     /// Mencetak keadaan ticket dari app yang sedang berjalan, lalu menutup app.

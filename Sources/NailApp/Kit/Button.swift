@@ -55,10 +55,13 @@ struct KitButtonStyle: ButtonStyle {
         }
 
         private var fill: Color {
-            switch role {
+            // Tombol mati selalu memakai dasar tanpa bayangan, supaya tindakan utama
+            // (coral) tidak tampak bisa ditekan saat masih terkunci.
+            guard isEnabled else { return Theme.base }
+            return switch role {
             case .primary: Theme.coral
-            case .secondary, .destructive: isEnabled ? Theme.base : .clear
-            case .ghost: .clear
+            case .secondary, .destructive: Theme.base
+            case .ghost: Color.clear
             }
         }
 

@@ -16,6 +16,7 @@ struct JobView: View {
     private static let inspectorWidth: CGFloat = 1200
 
     @State private var openDocuments: Bool?
+    @State private var showsWorkflowEditor = false
 
     private var job: Job { runner.job }
     private var documentsOpen: Bool { openDocuments ?? (windowWidth >= Self.inspectorWidth) }
@@ -23,6 +24,7 @@ struct JobView: View {
     private enum Mode: Equatable {
         case overview
         case conversation(String)
+        case document(String)
         case plan(String)
         case tryOut(String)
         case ticket(String)
@@ -47,6 +49,9 @@ struct JobView: View {
         .padding(.trailing, 32)
         .padding(.bottom, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .sheet(isPresented: $showsWorkflowEditor) {
+            JobWorkflowEditor(runner: runner) { showsWorkflowEditor = false }
+        }
     }
 
     // MARK: - Which screen
@@ -60,6 +65,8 @@ struct JobView: View {
         switch stage.kind {
         case .conversation:
             return .conversation(stage.id)
+        case .document where job.stageStatus[stage.id] == .waitingOwner:
+            return .document(stage.id)
         case .ticketSplit where job.stageStatus[stage.id] == .waitingOwner:
             return .plan(stage.id)
         case .tryOut:
@@ -119,10 +126,10 @@ struct JobView: View {
             Spacer(minLength: 16)
             HStack(spacing: 14) {
                 if mode == .overview {
-                    // The workflow editor arrives in Task 10.
-                    KitButton("Ubah alur", symbol: "arrow.triangle.branch") {}
-                        .disabled(true)
-                        .help("Segera")
+                    KitButton("Ubah alur", symbol: "arrow.triangle.branch") {
+                        showsWorkflowEditor = true
+                    }
+                    .help("Ubah salinan alur untuk pekerjaan ini")
                     IconButton(systemImage: "slider.horizontal.3",
                                help: documentsOpen ? "Tutup panel Dokumen" : "Buka panel Dokumen") {
                         openDocuments = !documentsOpen
@@ -136,6 +143,8 @@ struct JobView: View {
         switch mode {
         case .conversation(let id):
             return "Tahap \(job.stage(id)?.name ?? id): agent menulis draf dari jawaban Anda."
+        case .document(let id):
+            return "Tahap \(job.stage(id)?.name ?? id): dokumen menunggu persetujuan Anda."
         case .plan:
             return "Rencana ticket dari \(workAgent.name), menunggu persetujuan Anda."
         case .tryOut:
@@ -173,12 +182,27 @@ struct JobView: View {
     }
 
     private func decisionRow(_ decision: JobDecision) -> some View {
-        HStack(spacing: 16) {
-            Text(runner.caption(for: decision))
-                .font(.nail(14))
-                .foregroundStyle(Theme.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+        let optional = runner.optionalStageAwaiting.flatMap { $0.id == decision.stageID ? $0 : nil }
+        return HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(runner.caption(for: decision))
+                    .font(.nail(14))
+                    .foregroundStyle(Theme.secondary)
+                if let optional {
+                    Text(skipHint(optional))
+                        .font(.nail(12))
+                        .foregroundStyle(Theme.secondary)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 16)
+            if let optional {
+                KitButton("Lewati", symbol: "forward") {
+                    model.skip(optional.id, on: runner)
+                }
+                .help(skipHint(optional))
+                .accessibilityLabel("Lewati \(optional.name). \(skipHint(optional))")
+            }
             KitButton(decision.button, role: .primary) {
                 model.decide(decision, on: runner)
             }
@@ -191,11 +215,25 @@ struct JobView: View {
 
     private func promptRow(_ prompt: StagePrompt) -> some View {
         HStack(spacing: 16) {
-            Text(prompt.reason)
-                .font(.nail(14))
-                .foregroundStyle(Theme.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(prompt.reason)
+                    .font(.nail(14))
+                    .foregroundStyle(Theme.secondary)
+                if let hint = prompt.skipHint {
+                    Text(hint)
+                        .font(.nail(12))
+                        .foregroundStyle(Theme.secondary)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 16)
+            if prompt.canSkip {
+                KitButton("Lewati", symbol: "forward") {
+                    model.skip(prompt.stageID, on: runner)
+                }
+                .help(prompt.skipHint ?? "Lewati \(prompt.name)")
+                .accessibilityLabel("Lewati \(prompt.name). \(prompt.skipHint ?? "")")
+            }
             if prompt.canConfirm {
                 KitButton("Sudah sesuai", role: .primary, symbol: "checkmark") {
                     model.confirmReview(prompt.stageID, on: runner)
@@ -207,10 +245,14 @@ struct JobView: View {
                           symbol: "arrow.clockwise") {
                     model.rerun(prompt.stageID, on: runner)
                 }
-                .help("Jalankan ulang \(prompt.name)")
+                .help("Ulangi \(prompt.name)")
             }
         }
         .accessibilityElement(children: .contain)
+    }
+
+    private func skipHint(_ stage: Stage) -> String {
+        "Kalau dilewati, \(stage.name) tidak dijalankan dan tahap berikutnya langsung dibuka."
     }
 
     // MARK: - Content
@@ -225,6 +267,10 @@ struct JobView: View {
         case .conversation(let id):
             if let stage = job.stage(id) {
                 ConversationView(model: model, runner: runner, stage: stage)
+            }
+        case .document(let id):
+            if let stage = job.stage(id) {
+                DocumentApprovalView(job: job, stage: stage)
             }
         case .plan:
             TicketPlanView(job: job)
@@ -252,7 +298,7 @@ struct JobView: View {
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
             if documentsOpen {
-                DocumentPanel(job: job)
+                DocumentPanel(job: job, preferred: preferredDocument)
             }
         }
     }
@@ -280,12 +326,19 @@ struct JobView: View {
                     job: job,
                     ticket: ticket,
                     activity: runner.activity[ticket.id]?.last,
-                    onOpen: { model.selection = .ticket(job: job.id, id: ticket.id) },
+                    onOpen: { model.select(.ticket(job: job.id, id: ticket.id)) },
                     onRetry: { model.retry(ticket.id, on: runner) }
                 )
             }
         }
         .kitCard(padding: 22, radius: Theme.sectionRadius)
+    }
+
+    /// Saat satu dokumen menunggu persetujuan, panel memilih dokumen itu, bukan yang pertama.
+    private var preferredDocument: String? {
+        guard let stage = job.activeStage, stage.kind == .document,
+              job.stageStatus[stage.id] == .waitingOwner else { return nil }
+        return stage.id
     }
 
     private func ticketTone(_ ticket: Ticket) -> Badge.Tone {
@@ -304,5 +357,40 @@ struct JobView: View {
         case .cancelled: "xmark"
         default: nil
         }
+    }
+}
+
+
+/// Satu dokumen tahap yang menunggu persetujuan, ditampilkan selebar area utama
+/// termasuk di jendela sempit.
+private struct DocumentApprovalView: View {
+    let job: Job
+    let stage: Stage
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                Text(stage.name).font(.nail(16, .bold))
+                Spacer(minLength: 8)
+                Badge("Menunggu persetujuan", tone: .waiting)
+            }
+            if let text = job.documents[stage.id] {
+                MarkdownText(text)
+                    .padding(20)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .surface(RoundedRectangle(cornerRadius: 18, style: .continuous), .flat, fill: Theme.reading)
+            } else {
+                EmptyState(title: "Dokumen belum ada",
+                           detail: "Isi muncul setelah agent selesai menulis.",
+                           symbol: "doc.text")
+            }
+            Text("Baca dokumennya, lalu Setujui di bawah rel, atau Ulangi tahap kalau perlu ditulis lagi.")
+                .font(.nail(12))
+                .foregroundStyle(Theme.secondary)
+        }
+        .kitCard(padding: 22, radius: Theme.sectionRadius)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Dokumen \(stage.name), menunggu persetujuan")
     }
 }

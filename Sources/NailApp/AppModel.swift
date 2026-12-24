@@ -21,22 +21,47 @@ final class AppModel {
 
     var runners: [JobRunner]
     var workflows: [Workflow]
-    var selection: Selection?
+    private(set) var selection: Selection?
+    /// Diisi saat layar Alur punya perubahan yang belum disimpan.
+    @ObservationIgnored var editorHasUnsaved: (() -> Bool)?
+    @ObservationIgnored var discardEditor: (() -> Void)?
+    var pendingSelection: Selection?
+    var showsDiscardPrompt = false
     /// Batas agent bersamaan untuk pekerjaan yang dibuat app.
     /// Pekerjaan contoh datang dari `DemoData`, yang membuat batasnya sendiri di NailCore.
     let slots: AgentSlots
+    /// Agent palsu untuk pekerjaan yang dibuat dari layar Pekerjaan baru.
+    let adapters: [AgentID: any AgentAdapter]
+
+    /// Teks yang belum dikirim, disimpan per pekerjaan dan per tahap supaya tidak
+    /// terbawa ke pekerjaan lain dan tidak hilang saat pindah layar.
+    private var composerText: [ComposerKey: String] = [:]
+
+    /// Isi formulir Pekerjaan baru, disimpan di sini supaya sheet bisa ditutup tanpa
+    /// kehilangan ketikan.
+    var showsNewJob = false
+    var newJobText = ""
+    var newJobProject = ""
+    var newJobWorkflowID: String?
+
+    struct ComposerKey: Hashable {
+        let jobID: UUID
+        let stageID: String
+    }
 
     init(runners: [JobRunner] = [], workflows: [Workflow] = Workflow.builtIns,
-         selection: Selection? = nil, slots: AgentSlots = AgentSlots()) {
+         selection: Selection? = nil, slots: AgentSlots = AgentSlots(),
+         adapters: [AgentID: any AgentAdapter] = DemoData.adapters(speed: 0)) {
         self.runners = runners
         self.workflows = workflows
         self.selection = selection ?? runners.first.map { Selection.job($0.id) }
         self.slots = slots
+        self.adapters = adapters
     }
 
     /// Pekerjaan contoh dari NailCore, supaya layar bisa dinilai tanpa kuota.
     static func demo(speed: Double) -> AppModel {
-        AppModel(runners: DemoData.runners(speed: speed))
+        AppModel(runners: DemoData.runners(speed: speed), adapters: DemoData.adapters(speed: speed))
     }
 
     // MARK: - Membaca
@@ -65,18 +90,93 @@ final class AppModel {
         }
     }
 
+    /// Pindah layar. Kalau layar Alur punya perubahan yang belum disimpan, tanya dulu.
+    func select(_ next: Selection?) {
+        guard next != .workflows, selection == .workflows, editorHasUnsaved?() == true else {
+            selection = next
+            return
+        }
+        pendingSelection = next
+        showsDiscardPrompt = true
+    }
+
+    func confirmDiscard() {
+        discardEditor?()
+        selection = pendingSelection
+        pendingSelection = nil
+        showsDiscardPrompt = false
+    }
+
+    func cancelDiscard() {
+        pendingSelection = nil
+        showsDiscardPrompt = false
+    }
+
     /// Menampilkan apa yang sedang menunggu pemilik.
     func showAttention() {
-        selection = .attention
+        select(.attention)
     }
 
     /// Membuka pekerjaan atau ticket yang tepat dari satu entri "Butuh Anda".
     func open(_ attention: Attention) {
         if let ticketID = attention.ticketID {
-            selection = .ticket(job: attention.jobID, id: ticketID)
+            select(.ticket(job: attention.jobID, id: ticketID))
         } else {
-            selection = .job(attention.jobID)
+            select(.job(attention.jobID))
         }
+    }
+
+    // MARK: - Teks yang belum dikirim
+
+    func text(for jobID: UUID, stageID: String) -> String {
+        composerText[ComposerKey(jobID: jobID, stageID: stageID)] ?? ""
+    }
+
+    func setText(_ text: String, jobID: UUID, stageID: String) {
+        composerText[ComposerKey(jobID: jobID, stageID: stageID)] = text
+    }
+
+    // MARK: - Pekerjaan baru
+
+    /// Project yang sudah ada, ditambah satu nama baru kalau pemilik mengetiknya.
+    var projectNames: [String] {
+        var names: [String] = []
+        for runner in runners where !names.contains(runner.job.project) {
+            names.append(runner.job.project)
+        }
+        return names.isEmpty ? ["nail"] : names
+    }
+
+    func beginNewJob() {
+        newJobText = ""
+        newJobWorkflowID = nil
+        newJobProject = projectNames.first ?? "nail"
+        showsNewJob = true
+    }
+
+    /// Membuat pekerjaan dengan agent palsu untuk semua agent, memakai slot milik app.
+    @discardableResult
+    func startJob(project: String, title: String, request: String, workflow: Workflow) -> JobRunner {
+        let job = Job(project: project, title: title, request: request, workflow: workflow)
+        let runner = JobRunner(job: job, adapters: adapters, slots: slots, operations: FakeOperations())
+        runners.append(runner)
+        select(.job(runner.id))
+        showsNewJob = false
+        runner.send(.start)
+        return runner
+    }
+
+    /// Menyimpan alur pustaka; alur buatan hanya bertahan selama app terbuka.
+    func saveWorkflow(_ workflow: Workflow) {
+        if let index = workflows.firstIndex(where: { $0.id == workflow.id }) {
+            workflows[index] = workflow
+        } else {
+            workflows.append(workflow)
+        }
+    }
+
+    func deleteWorkflow(_ id: String) {
+        workflows.removeAll { $0.id == id }
     }
 
     /// Pekerjaan dikelompokkan menurut project, urut kemunculannya. `query` menyaring
@@ -138,6 +238,11 @@ final class AppModel {
         runner.send(.stageRerun(stageID: stageID))
     }
 
+    /// Tombol Lewati pada tahap opsional.
+    func skip(_ stageID: String, on runner: JobRunner) {
+        runner.send(.skipped(stageID: stageID))
+    }
+
     /// Tombol "Sudah sesuai" pada tahap yang ditandai perlu ditinjau.
     func confirmReview(_ stageID: String, on runner: JobRunner) {
         runner.send(.reviewConfirmed(stageID: stageID))
@@ -160,7 +265,7 @@ final class AppModel {
 
     /// Kembali dari rinci ticket ke pekerjaannya.
     func showJob(_ id: UUID) {
-        selection = .job(id)
+        select(.job(id))
     }
 }
 
@@ -181,6 +286,14 @@ enum JobDecision: Equatable {
         case .proceed: "Lanjut"
         case .satisfied: "Puas"
         case .merge: "Gabung"
+        }
+    }
+
+    /// Tahap yang dimaksud, kalau keputusan ini milik satu tahap.
+    var stageID: String? {
+        switch self {
+        case .approve(let id), .proceed(let id), .satisfied(let id): id
+        case .merge: nil
         }
     }
 
@@ -217,20 +330,28 @@ extension Job {
             case .failed(let message):
                 return StagePrompt(stageID: stage.id, name: stage.name,
                                    reason: "\(stage.name) gagal: \(message) Ulangi tahap ini?",
-                                   canRerun: true, canConfirm: false)
+                                   canRerun: true, canConfirm: false, canSkip: stage.isOptional,
+                                   skipHint: skipHint(stage))
             case .waitingQuota:
                 return StagePrompt(stageID: stage.id, name: stage.name,
                                    reason: "\(stage.name) menunggu kuota agent. Ulangi saat kuota tersedia?",
-                                   canRerun: true, canConfirm: false)
+                                   canRerun: true, canConfirm: false, canSkip: stage.isOptional,
+                                   skipHint: skipHint(stage))
             case .needsReview:
                 return StagePrompt(stageID: stage.id, name: stage.name,
                                    reason: "Dokumen sebelumnya berubah, jadi hasil \(stage.name) perlu ditinjau.",
-                                   canRerun: true, canConfirm: true)
+                                   canRerun: true, canConfirm: true, canSkip: false, skipHint: nil)
             default:
                 continue
             }
         }
         return nil
+    }
+
+    /// Akibat melewati tahap opsional, ditulis di dekat tombol Lewati.
+    private func skipHint(_ stage: Stage) -> String? {
+        guard stage.isOptional else { return nil }
+        return "Kalau dilewati, \(stage.name) tidak dijalankan dan tahap berikutnya langsung dibuka."
     }
 
     /// Kalimat pendek keadaan pekerjaan, untuk baris di sidebar.
@@ -263,6 +384,8 @@ struct StagePrompt: Identifiable, Equatable {
     let reason: String
     let canRerun: Bool
     let canConfirm: Bool
+    let canSkip: Bool
+    let skipHint: String?
 }
 
 extension JobRunner {
@@ -330,6 +453,15 @@ extension JobRunner {
         switch job.stageStatus[stageID] ?? .notStarted {
         case .notStarted, .failed, .waitingQuota: true
         default: false
+        }
+    }
+
+    /// Tahap opsional yang sedang menunggu, gagal, atau menunggu kuota: boleh dilewati.
+    var optionalStageAwaiting: Stage? {
+        guard let stage = job.activeStage, stage.isOptional else { return nil }
+        switch job.stageStatus[stage.id] ?? .notStarted {
+        case .waitingOwner, .failed, .waitingQuota: return stage
+        default: return nil
         }
     }
 

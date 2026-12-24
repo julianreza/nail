@@ -18,6 +18,21 @@ struct RootView: View {
         .frame(minWidth: 1000, minHeight: 640)
         .background(Theme.base)
         .foregroundStyle(Theme.text)
+        .sheet(isPresented: Binding(
+            get: { model.showsNewJob },
+            set: { model.showsNewJob = $0 }
+        )) {
+            NewJobSheet(model: model)
+        }
+        .confirmationDialog("Buang perubahan alur?", isPresented: Binding(
+            get: { model.showsDiscardPrompt },
+            set: { if !$0 { model.cancelDiscard() } }
+        ), titleVisibility: .visible) {
+            Button("Buang perubahan", role: .destructive) { model.confirmDiscard() }
+            Button("Tetap di sini", role: .cancel) { model.cancelDiscard() }
+        } message: {
+            Text("Perubahan alur yang belum disimpan akan hilang.")
+        }
     }
 
     @ViewBuilder
@@ -31,7 +46,9 @@ struct RootView: View {
             } else {
                 placeholder
             }
-        case .workflows, .agents, nil:
+        case .workflows:
+            WorkflowEditorView(model: model)
+        case .agents, nil:
             placeholder
         }
     }
