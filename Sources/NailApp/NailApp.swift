@@ -3,8 +3,9 @@ import NailCore
 import SwiftUI
 
 @main
+@MainActor
 enum Main {
-    static func main() async {
+    static func main() {
         let arguments = CommandLine.arguments
         if let flag = arguments.firstIndex(of: "--snapshot"), arguments.indices.contains(flag + 1) {
             // Argumen kedua yang opsional menyaring nama foto, mis. `--snapshot shots kit-dasar`.
@@ -21,8 +22,22 @@ enum Main {
         if let flag = arguments.firstIndex(of: "--demo-verify") {
             let speed = arguments.indices.contains(flag + 1) ? Double(arguments[flag + 1]) ?? 0.05 : 0.05
             let answer = arguments.indices.contains(flag + 2) ? answer(arguments[flag + 2]) : .once
-            exit(await DemoRun.verify(speed: speed, answer: answer))
+            // Pemeriksaan ini butuh main actor; RunLoop memutar antreannya sampai selesai.
+            let box = ExitBox()
+            Task { @MainActor in
+                box.code = await DemoRun.verify(speed: speed, answer: answer)
+                box.done = true
+            }
+            while !box.done {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            }
+            exit(box.code)
         }
+        if let flag = arguments.firstIndex(of: "--demo-log"), arguments.indices.contains(flag + 1) {
+            DemoRun.logSeconds = Double(arguments[flag + 1]) ?? 6
+        }
+        // Bukan async: SwiftUI harus menjalankan app dengan RunLoop biasa, supaya Task
+        // dari pekerjaan contoh benar-benar dieksekusi seperti di app yang dibuka pemilik.
         NailApp.main()
     }
 
@@ -34,6 +49,12 @@ enum Main {
         default: .once
         }
     }
+
+    /// Kotak hasil untuk `--demo-verify`, supaya main() tetap sinkron.
+    private final class ExitBox {
+        var code: Int32 = 1
+        var done = false
+    }
 }
 
 struct NailApp: App {
@@ -42,7 +63,10 @@ struct NailApp: App {
 
     var body: some Scene {
         Window("Nail", id: "utama") {
-            RootView(model: model).frame(minWidth: 1000, minHeight: 640)
+            RootView(model: model)
+                .frame(minWidth: 1000, minHeight: 640)
+                // `--demo-log` mencetak gerak ticket dari app yang benar-benar berjalan.
+                .task { await DemoRun.watch(model) }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1440, height: 900)
@@ -118,6 +142,9 @@ struct NoticesView: View {
 /// Dipakai karena mesin ini tidak bisa mengambil gambar layar app yang sedang berjalan.
 @MainActor
 enum DemoRun {
+    /// Lama `--demo-log` mencetak keadaan sebelum app ditutup. 0 berarti tidak mencetak.
+    static var logSeconds: Double = 0
+
     static func verify(speed: Double, answer: PermissionDecision = .once) async -> Int32 {
         let model = AppModel.demo(speed: speed)
         print("Pekerjaan contoh: \(model.runners.count), menunggu Anda: \(model.attention.count)")
@@ -154,9 +181,9 @@ enum DemoRun {
                     model.answer(permission, on: runner, answer)
                 }
             }
-            if let decision = runner.job.ownerDecision {
+            if let decision = runner.ownerDecision {
                 pressed.append(decision.button)
-                print("Keputusan: \(decision.caption(in: runner.job)) → \(decision.button)")
+                print("Keputusan: \(runner.caption(for: decision)) → \(decision.button)")
                 model.decide(decision, on: runner)
             }
             if runner.job.phase == .merged { break }
@@ -172,8 +199,8 @@ enum DemoRun {
 
         // Tombol Lanjut pada pekerjaan yang menunggu balasan percakapan.
         var lanjut = false
-        if let chat = model.runners.first(where: { if case .proceed? = $0.job.ownerDecision { true } else { false } }),
-           let decision = chat.job.ownerDecision {
+        if let chat = model.runners.first(where: { if case .proceed? = $0.ownerDecision { true } else { false } }),
+           let decision = chat.ownerDecision {
             let before = chat.job.statusLine
             model.decide(decision, on: chat)
             let moved = await wait { chat.job.statusLine != before }
@@ -183,9 +210,33 @@ enum DemoRun {
 
         let done = runner.job.phase == .merged && lanjut
         print(done
-              ? "HASIL: \(runner.job.title) sampai digabung (\(runner.job.tickets.count) ticket), dan tombol Lanjut bekerja."
-              : "HASIL: belum lengkap, fase \(runner.job.phase.rawValue), lanjut \(lanjut).")
+              ? "Periksa: \(runner.job.title) sampai digabung (\(runner.job.tickets.count) ticket), dan tombol Lanjut bekerja."
+              : "Periksa: belum lengkap, fase \(runner.job.phase.rawValue), lanjut \(lanjut).")
         return done ? 0 : 1
+    }
+
+    /// Mencetak keadaan ticket dari app yang sedang berjalan, lalu menutup app.
+    /// Dipakai untuk membuktikan Task contoh berjalan di RunLoop app, bukan hanya di `--demo-verify`.
+    static func watch(_ model: AppModel) async {
+        let seconds = logSeconds
+        guard seconds > 0 else { return }
+        print("LOG app berjalan: menunggu \(Int(seconds)) detik")
+        let deadline = Date().addingTimeInterval(seconds)
+        var last = ""
+        while Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(300))
+            let now = model.runners.map { runner in
+                "\(runner.job.title): " + runner.job.tickets.map {
+                    "\($0.id)=\($0.statusLabel(in: runner.job.workflow))"
+                }.joined(separator: ", ")
+            }.joined(separator: " | ")
+            if now != last {
+                last = now
+                print("LOG \(now)")
+            }
+        }
+        print("LOG selesai: \(last)")
+        NSApplication.shared.terminate(nil)
     }
 
     /// Menunggu sampai keadaannya berubah, paling lama `seconds` detik.

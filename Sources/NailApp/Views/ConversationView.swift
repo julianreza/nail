@@ -1,0 +1,249 @@
+import NailCore
+import SwiftUI
+
+/// Conversation stage: the chat on the left, the agent's draft on the right, and a
+/// composer that only sends while the agent is not answering.
+///
+/// Return sends, Shift-Return adds a line. The typed text is kept until `say` accepts it,
+/// so a refused message never disappears.
+struct ConversationView: View {
+    let model: AppModel
+    let runner: JobRunner
+    let stage: Stage
+
+    @State private var message = ""
+    @FocusState private var composerFocused: Bool
+
+    private var job: Job { runner.job }
+    private var messages: [ChatMessage] { runner.chats[stage.id] ?? [] }
+    private var thinking: Bool { runner.thinking.contains(stage.id) }
+    private var canWrite: Bool {
+        job.stageStatus[stage.id] == .waitingOwner && !thinking
+    }
+    private var draft: String? {
+        runner.drafts[stage.id] ?? job.documents[stage.id]
+    }
+    private var agent: AgentID {
+        job.stage(stage.id)?.agent ?? stage.agent
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 28) {
+                chatPanel
+                    .frame(minWidth: 420, maxWidth: .infinity)
+                draftPanel
+                    .frame(width: 360)
+            }
+            VStack(alignment: .leading, spacing: 22) {
+                chatPanel
+                draftPanel
+            }
+        }
+    }
+
+    // MARK: - Chat
+
+    private var chatPanel: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            chatHeader
+            messagesPanel
+            composer
+        }
+        .kitCard(padding: 22, radius: Theme.sectionRadius)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Percakapan tahap \(stage.name)")
+    }
+
+    private var chatHeader: some View {
+        HStack(spacing: 12) {
+            KitAvatar(initials: "", size: 40, symbol: agent.symbol)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(agent.name).font(.nail(15, .bold))
+                Text("Skill \(stage.skill) terpasang otomatis")
+                    .font(.nail(13))
+                    .foregroundStyle(Theme.secondary)
+            }
+            Spacer(minLength: 12)
+            KitSelect(
+                selection: Binding(
+                    get: { agent.rawValue },
+                    set: { raw in
+                        if let agent = AgentID(rawValue: raw) {
+                            model.changeAgent(agent, stageID: stage.id, on: runner)
+                        }
+                    }
+                ),
+                options: AgentID.allCases.map { KitOption($0.rawValue, $0.name, symbol: $0.symbol) },
+                label: nil
+            )
+            .frame(width: 156)
+            .disabled(!runner.canChangeAgent(stageID: stage.id))
+            .help(runner.canChangeAgent(stageID: stage.id)
+                  ? "Ganti agent tahap ini"
+                  : "Agent hanya bisa diganti sebelum tahap mulai, saat gagal, atau menunggu kuota.")
+            .accessibilityLabel("Ganti agent tahap \(stage.name)")
+        }
+    }
+
+    private var messagesPanel: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 16) {
+                    if messages.isEmpty {
+                        Text(thinking
+                             ? "Agent menyiapkan pertanyaan pertama."
+                             : "Belum ada pesan. Tulis jawaban atau pertanyaan untuk memulai.")
+                            .font(.nail(13))
+                            .foregroundStyle(Theme.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    ForEach(messages) { chat in
+                        bubble(chat)
+                    }
+                    if thinking {
+                        HStack {
+                            ThinkingLoader(phase: "Agent menulis jawaban")
+                            Spacer(minLength: 0)
+                        }
+                    }
+                    Color.clear.frame(height: 1).id("bottom")
+                }
+                .padding(.vertical, 4)
+            }
+            .scrollIndicators(.automatic)
+            .frame(height: 330)
+            .onChange(of: messages.count) { _, _ in
+                proxy.scrollTo("bottom", anchor: .bottom)
+            }
+            .onChange(of: thinking) { _, _ in
+                proxy.scrollTo("bottom", anchor: .bottom)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func bubble(_ chat: ChatMessage) -> some View {
+        if chat.fromOwner {
+            HStack(alignment: .top) {
+                Spacer(minLength: 40)
+                Text(chat.text)
+                    .font(.nail(14))
+                    .foregroundStyle(Theme.text)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 14)
+                    .frame(maxWidth: 520, alignment: .leading)
+                    .surface(RoundedRectangle(cornerRadius: 24, style: .continuous), .sunken, amount: 0.8)
+            }
+            .accessibilityLabel("Anda: \(chat.text)")
+        } else {
+            HStack(alignment: .top, spacing: 14) {
+                KitAvatar(initials: "", size: 36, symbol: agent.symbol)
+                    .accessibilityHidden(true)
+                Text(chat.text)
+                    .font(.nail(14))
+                    .foregroundStyle(Theme.text)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 14)
+                    .frame(maxWidth: 520, alignment: .leading)
+                    .surface(RoundedRectangle(cornerRadius: 24, style: .continuous), .raised, amount: 0.8)
+                Spacer(minLength: 40)
+            }
+            .accessibilityLabel("\(agent.name): \(chat.text)")
+        }
+    }
+
+    private var composer: some View {
+        HStack(alignment: .bottom, spacing: 14) {
+            ZStack(alignment: .topLeading) {
+                if message.isEmpty {
+                    Text(canWrite ? "Tulis jawaban Anda" : "Tunggu agent selesai menjawab")
+                        .font(.nail(14))
+                        .foregroundStyle(Theme.secondary)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 14)
+                        .allowsHitTesting(false)
+                }
+                TextEditor(text: $message)
+                    .font(.nail(14))
+                    .foregroundStyle(Theme.text)
+                    .scrollContentBackground(.hidden)
+                    .focused($composerFocused)
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 7)
+                    .frame(height: 88)
+                    .onKeyPress(.return, phases: .down) { press in
+                        if press.modifiers.contains(.shift) { return .ignored }
+                        send()
+                        return .handled
+                    }
+                    .disabled(!canWrite)
+                    .accessibilityLabel("Jawaban Anda")
+            }
+            .surface(RoundedRectangle(cornerRadius: 24, style: .continuous), .sunken, amount: 1)
+
+            IconButton(systemImage: "arrow.up", help: "Kirim jawaban", look: .raised) {
+                send()
+            }
+            .disabled(!canWrite || message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .keyboardShortcut(.return, modifiers: [.command])
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// `say` returns false when the message is blank or the agent is still answering;
+    /// only an accepted message clears the field.
+    private func send() {
+        guard canWrite else { return }
+        guard runner.say(message, stageID: stage.id) else { return }
+        message = ""
+        composerFocused = true
+    }
+
+    // MARK: - Draft
+
+    private var draftPanel: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                Text("Draf \(documentNumber) \(stage.name)").font(.nail(16, .bold))
+                Spacer(minLength: 8)
+                Text("dari agent").font(.nail(13)).foregroundStyle(Theme.secondary)
+            }
+            if let draft {
+                ScrollView {
+                    MarkdownText(draft)
+                        .padding(18)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .surface(RoundedRectangle(cornerRadius: 18, style: .continuous), .flat, fill: Theme.reading)
+                }
+                .frame(height: 390)
+            } else {
+                EmptyState(
+                    title: thinking ? "Agent sedang menulis" : "Belum ada draf",
+                    detail: thinking
+                        ? "Draf muncul setelah balasan agent masuk."
+                        : "Jawab pertanyaan agent; draf akan muncul di sini.",
+                    symbol: thinking ? "pencil" : "doc.text"
+                )
+            }
+            Text("Draf ikut berubah setiap agent menjawab. Lanjut memakai draf terakhir.")
+                .font(.nail(12))
+                .foregroundStyle(Theme.secondary)
+        }
+        .kitCard(padding: 22, radius: Theme.sectionRadius)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Draf \(documentNumber) \(stage.name)")
+    }
+
+    /// Conversation and document stages are numbered like `NN-<stage>.md` in the project.
+    private var documentNumber: String {
+        var number = 0
+        for stage in job.workflow.stages {
+            if stage.kind == .conversation || stage.kind == .document { number += 1 }
+            if stage.id == self.stage.id { break }
+        }
+        return String(format: "%02d", max(1, number))
+    }
+}

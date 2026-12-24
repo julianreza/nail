@@ -3,11 +3,14 @@ import SwiftUI
 
 /// Kolom kiri: pencarian, "Butuh Anda", pekerjaan per project, dan menu lain.
 ///
-/// Layar yang belum dibuat ditampilkan nonaktif dengan keterangan "Segera", jadi tidak
-/// ada tombol yang tidak bereaksi.
+/// Hanya daftar pekerjaan yang digulir; pencarian, "Butuh Anda", menu, dan tombol
+/// Pekerjaan baru tetap terlihat di jendela 640. Layar yang belum dibuat ditampilkan
+/// nonaktif dengan keterangan "Segera", jadi tidak ada tombol yang tidak bereaksi.
 struct SidebarView: View {
     let model: AppModel
     @Binding var query: String
+
+    @FocusState private var attentionFocused: Bool
 
     /// Lebar kolom kiri, sama seperti desain di jendela 1440.
     static let width: CGFloat = 294
@@ -15,9 +18,8 @@ struct SidebarView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             search
-            soonRow(symbol: "bell", title: "Butuh Anda", count: model.attention.count, highlight: true)
-            jobs
-            Spacer(minLength: 12)
+            attentionRow
+            jobsScroll
             menu
             newJob
         }
@@ -42,14 +44,64 @@ struct SidebarView: View {
                 .textFieldStyle(.plain)
                 .font(.nail(14))
                 .accessibilityLabel("Cari pekerjaan atau ticket")
-            Text("⌘K").font(.nail(12)).foregroundStyle(Theme.secondary)
+            Text("⌘K")
+                .font(.nail(12))
+                .foregroundStyle(Theme.secondary)
+                .accessibilityHidden(true)
         }
         .padding(.horizontal, 16)
         .frame(height: 44)
         .surface(Capsule(), .sunken, amount: 1)
     }
 
+    // MARK: - Butuh Anda
+
+    /// Baris ini membuka kotak semua keputusan dari semua project.
+    private var attentionRow: some View {
+        Button {
+            model.showAttention()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "bell")
+                    .font(.system(size: 15, weight: .semibold))
+                    .frame(width: 18)
+                Text("Butuh Anda").font(.nail(14, .bold))
+                Spacer(minLength: 8)
+                if model.attention.count > 0 {
+                    CountBadge(count: model.attention.count)
+                }
+            }
+            .foregroundStyle(Theme.text)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .surface(Capsule(), isAttentionSelected ? .sunken : .raised, amount: 1)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .focusable()
+        .focused($attentionFocused)
+        .kitFocusRing(attentionFocused, Capsule())
+        .accessibilityLabel("Butuh Anda, \(model.attention.count) menunggu")
+        .accessibilityAddTraits(isAttentionSelected ? [.isSelected] : [])
+        .help("Semua keputusan dari semua project")
+    }
+
+    private var isAttentionSelected: Bool {
+        model.selection == .attention
+    }
+
     // MARK: - Pekerjaan
+
+    /// Hanya daftar ini yang digulir, supaya menu dan tombol di bawahnya tidak terpotong.
+    private var jobsScroll: some View {
+        ScrollView {
+            jobs
+                .padding(.vertical, 2)
+        }
+        .scrollIndicators(.automatic)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .accessibilityLabel("Pekerjaan")
+    }
 
     private var jobs: some View {
         let groups = model.projects(matching: query)
@@ -68,12 +120,21 @@ struct SidebarView: View {
                         .padding(.horizontal, 16)
                         .padding(.bottom, 4)
                     ForEach(group.jobs) { runner in
-                        JobSidebarRow(job: runner.job, isSelected: model.selection == .job(runner.id)) {
+                        JobSidebarRow(job: runner.job, isSelected: isSelected(runner.id)) {
                             model.selection = .job(runner.id)
                         }
                     }
                 }
             }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Ticket yang dibuka tetap menandai pekerjaannya.
+    private func isSelected(_ id: UUID) -> Bool {
+        switch model.selection {
+        case .job(let job), .ticket(let job, _): job == id
+        default: false
         }
     }
 
@@ -104,21 +165,19 @@ struct SidebarView: View {
     }
 
     /// Baris menu yang layarnya belum ada. Selalu dengan keterangan "Segera".
-    /// `count` mengisi lencana coral, mis. jumlah "Butuh Anda"; `highlight` membuat barisnya timbul.
-    private func soonRow(symbol: String, title: String, count: Int? = nil, highlight: Bool = false) -> some View {
+    private func soonRow(symbol: String, title: String) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .semibold))
                 .frame(width: 18)
-            Text(title).font(.nail(14, highlight ? .bold : .semibold))
+            Text(title).font(.nail(14, .semibold))
             Spacer(minLength: 8)
             Text("Segera").font(.nail(12)).foregroundStyle(Theme.secondary)
-            if let count { CountBadge(count: count) }
         }
-        .foregroundStyle(highlight ? Theme.text : Theme.secondary)
+        .foregroundStyle(Theme.secondary)
         .padding(.horizontal, 16)
-        .frame(maxWidth: .infinity, minHeight: highlight ? 48 : 44, alignment: .leading)
-        .surface(Capsule(), highlight ? .raised : .flat)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .surface(Capsule(), .flat)
         .accessibilityLabel("\(title), segera")
         .help("Segera")
         .disabled(true)

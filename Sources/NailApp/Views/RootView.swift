@@ -12,7 +12,7 @@ struct RootView: View {
         GeometryReader { geometry in
             HStack(alignment: .top, spacing: 0) {
                 SidebarView(model: model, query: $query)
-                content(windowWidth: geometry.size.width)
+                screen(width: geometry.size.width)
             }
         }
         .frame(minWidth: 1000, minHeight: 640)
@@ -21,16 +21,27 @@ struct RootView: View {
     }
 
     @ViewBuilder
-    private func content(windowWidth: CGFloat) -> some View {
-        if let runner = model.selected {
-            JobView(model: model, runner: runner, windowWidth: windowWidth)
-        } else {
-            // Layar Alur dan Pengaturan agent baru dibuat Task 10 dan 11; sidebar
-            // menampilkan keduanya nonaktif dengan keterangan "Segera".
-            EmptyState(title: "Segera", detail: "Layar ini menyusul.", symbol: "clock")
-                .frame(maxWidth: 420)
-                .padding(32)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    private func screen(width: CGFloat) -> some View {
+        switch model.selection {
+        case .attention:
+            AttentionView(model: model)
+        case .job, .ticket:
+            if let runner = model.selected {
+                JobView(model: model, runner: runner, windowWidth: width)
+            } else {
+                placeholder
+            }
+        case .workflows, .agents, nil:
+            placeholder
         }
+    }
+
+    /// Layar Alur dan Pengaturan agent baru dibuat Task 10 dan 11; sidebar
+    /// menampilkan keduanya nonaktif dengan keterangan "Segera".
+    private var placeholder: some View {
+        EmptyState(title: "Segera", detail: "Layar ini menyusul.", symbol: "clock")
+            .frame(maxWidth: 420)
+            .padding(32)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }

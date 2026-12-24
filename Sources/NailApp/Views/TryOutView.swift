@@ -1,0 +1,145 @@
+import NailCore
+import SwiftUI
+
+/// Try-out screen: the combined test result, a demo run button, the owner's note, and
+/// the two actions the engine supports — make a new ticket from the note, or accept the
+/// result with Puas.
+///
+/// NailCore only carries a pass flag and a summary for the combined tests, so no
+/// per-test list is invented here.
+struct TryOutView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var model: AppModel
+    let runner: JobRunner
+    let stage: Stage
+
+    @State private var note = ""
+    @State private var demoMessage: String?
+
+    private var job: Job { runner.job }
+    private var waiting: Bool { job.stageStatus[stage.id] == .waitingOwner }
+    private var tests: (passed: Bool, summary: String)? {
+        guard let tests = job.combinedTests else { return nil }
+        return (tests.passed, tests.summary)
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 28) {
+                leftColumn.frame(minWidth: 420, maxWidth: .infinity)
+                notesCard.frame(width: 400)
+            }
+            VStack(alignment: .leading, spacing: 22) {
+                leftColumn
+                notesCard
+            }
+        }
+    }
+
+    private var leftColumn: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            readyCard
+            testsCard
+        }
+    }
+
+    private var readyCard: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            KitDial(size: 150) {
+                Image(systemName: tests?.passed == false ? "exclamationmark" : "play")
+                    .font(.system(size: 38, weight: .semibold))
+            }
+            .accessibilityLabel("Coba hasil")
+            Text(tests?.passed == false ? "Perlu dicoba lagi" : "Siap dicoba")
+                .font(.system(size: 24, weight: .bold))
+                .tracking(-0.02)
+            Text("Semua perubahan sudah digabung di salinan terpisah. Kode utama belum berubah.")
+                .font(.nail(14))
+                .foregroundStyle(Theme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            KitButton("Jalankan app", role: .primary, symbol: "play.fill") {
+                demoMessage = "Mode demo: tidak ada app yang dijalankan."
+            }
+            .accessibilityHint("Menjalankan app project; di mode demo hanya menampilkan pesan")
+            if let demoMessage {
+                Text(demoMessage)
+                    .font(.nail(13))
+                    .foregroundStyle(Theme.secondary)
+                    .accessibilityLabel(demoMessage)
+            }
+        }
+        .kitCard(padding: 22, radius: Theme.sectionRadius)
+    }
+
+    private var testsCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Text("Tes gabungan").font(.nail(16, .bold))
+                Spacer(minLength: 12)
+                if let tests {
+                    Badge(tests.passed ? "Lulus" : "Gagal", tone: tests.passed ? .success : .danger)
+                }
+            }
+            if let tests {
+                Text(tests.1)
+                    .font(.nail(14))
+                    .foregroundStyle(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !tests.0 {
+                    Text("Perbaiki dulu lewat catatan di samping, atau terima hasilnya dengan Puas.")
+                        .font(.nail(13))
+                        .foregroundStyle(Theme.coralText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                Text("Belum ada hasil tes gabungan.")
+                    .font(.nail(13))
+                    .foregroundStyle(Theme.secondary)
+            }
+        }
+        .kitCard(padding: 22, radius: Theme.sectionRadius)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Tes gabungan")
+    }
+
+    private var notesCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Catatan Anda").font(.nail(16, .bold))
+            Text("Tulis yang terasa kurang. Catatan bisa langsung menjadi ticket baru.")
+                .font(.nail(13))
+                .foregroundStyle(Theme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            KitTextArea("Catatan", text: $note,
+                        placeholder: "Contoh: tombolnya masih lambat",
+                        limit: 400, compact: true)
+                .disabled(!waiting)
+                .accessibilityLabel("Catatan untuk hasil Coba")
+
+            KitButton("Jadikan ticket", symbol: "plus") {
+                model.sendFeedback(note, on: runner)
+                note = ""
+            }
+            .disabled(!waiting || note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .help(waiting ? "Buat ticket baru dari catatan ini" : "Catatan hanya bisa dikirim saat Coba menunggu Anda")
+            .accessibilityLabel("Jadikan ticket dari catatan")
+
+            KitSeparator("Puas")
+
+            Text("Kalau sudah puas, tahap Catat dibuka. Penggabungan ke kode utama tetap lewat tombol Gabung.")
+                .font(.nail(12))
+                .foregroundStyle(Theme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            KitButton("Puas", role: .primary, symbol: "checkmark") {
+                model.decide(.satisfied(stageID: stage.id), on: runner)
+            }
+            .disabled(!waiting)
+            .help(waiting ? "Terima hasil Coba" : "Coba sudah tidak menunggu keputusan")
+            .accessibilityLabel("Puas, terima hasil Coba")
+        }
+        .kitCard(padding: 22, radius: Theme.sectionRadius)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Catatan dan keputusan Coba")
+        .animation(Theme.ease(reduceMotion), value: waiting)
+    }
+}

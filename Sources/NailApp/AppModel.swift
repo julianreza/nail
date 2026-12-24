@@ -14,6 +14,7 @@ final class AppModel {
     enum Selection: Hashable {
         case job(UUID)
         case ticket(job: UUID, id: String)
+        case attention
         case workflows
         case agents
     }
@@ -47,7 +48,34 @@ final class AppModel {
     var selected: JobRunner? {
         switch selection {
         case .job(let id), .ticket(let id, _): runners.first { $0.id == id }
-        case .workflows, .agents, nil: nil
+        case .attention, .workflows, .agents, nil: nil
+        }
+    }
+
+    /// Ticket yang sedang dibuka, kalau layarnya layar rinci ticket.
+    var selectedTicketID: String? {
+        if case .ticket(_, let id) = selection { return id }
+        return nil
+    }
+
+    /// Ticket yang menunggu pemilik, dari semua pekerjaan.
+    var openTickets: Int {
+        runners.reduce(0) { total, runner in
+            total + runner.job.tickets.filter { if case .needsOwner = $0.status { true } else { false } }.count
+        }
+    }
+
+    /// Menampilkan apa yang sedang menunggu pemilik.
+    func showAttention() {
+        selection = .attention
+    }
+
+    /// Membuka pekerjaan atau ticket yang tepat dari satu entri "Butuh Anda".
+    func open(_ attention: Attention) {
+        if let ticketID = attention.ticketID {
+            selection = .ticket(job: attention.jobID, id: ticketID)
+        } else {
+            selection = .job(attention.jobID)
         }
     }
 
@@ -104,6 +132,36 @@ final class AppModel {
     func retry(_ ticketID: String, on runner: JobRunner) {
         runner.send(.ticketRetried(ticketID: ticketID))
     }
+
+    /// Tombol Ulangi pada tahap yang gagal atau menunggu kuota.
+    func rerun(_ stageID: String, on runner: JobRunner) {
+        runner.send(.stageRerun(stageID: stageID))
+    }
+
+    /// Tombol "Sudah sesuai" pada tahap yang ditandai perlu ditinjau.
+    func confirmReview(_ stageID: String, on runner: JobRunner) {
+        runner.send(.reviewConfirmed(stageID: stageID))
+    }
+
+    /// Mengganti agent tahap. Hanya berlaku sebelum tahap mulai, saat gagal, atau menunggu kuota.
+    func changeAgent(_ agent: AgentID, stageID: String, on runner: JobRunner) {
+        runner.changeAgent(agent, stageID: stageID)
+    }
+
+    /// Tombol Hentikan pada satu ticket: ticket berhenti dan ditandai Dibatalkan.
+    func stop(_ ticketID: String, on runner: JobRunner) {
+        runner.send(.ticketCancelled(ticketID: ticketID))
+    }
+
+    /// Tombol "Jadikan ticket" pada layar Coba. Catatan kosong diabaikan.
+    func sendFeedback(_ note: String, on runner: JobRunner) {
+        runner.send(.tryOutFeedback(note))
+    }
+
+    /// Kembali dari rinci ticket ke pekerjaannya.
+    func showJob(_ id: UUID) {
+        selection = .job(id)
+    }
 }
 
 // MARK: - Keputusan pemilik
@@ -138,15 +196,38 @@ enum JobDecision: Equatable {
 }
 
 extension Job {
-    /// Keputusan yang menunggu pemilik, atau nil kalau mesin sedang bekerja.
-    var ownerDecision: JobDecision? {
-        if phase == .readyToMerge { return .merge }
-        for stage in workflow.stages where stageStatus[stage.id] == .waitingOwner {
-            switch stage.kind {
-            case .conversation: return .proceed(stageID: stage.id)
-            case .tryOut: return .satisfied(stageID: stage.id)
-            case .document, .ticketSplit: return .approve(stageID: stage.id)
-            case .work, .check: return nil
+    /// Tahap bukan per ticket yang sedang berjalan atau menunggu, urut alur.
+    /// Dipakai layar pekerjaan untuk memilih isi: percakapan, rencana ticket, Coba, atau daftar ticket.
+    var activeStage: Stage? {
+        for stage in workflow.stages where !stage.kind.isPerTicket {
+            switch stageStatus[stage.id] ?? .notStarted {
+            case .running, .waitingOwner, .needsReview, .waitingQuota, .failed:
+                return stage
+            default:
+                continue
+            }
+        }
+        return nil
+    }
+
+    /// Alasan tahap selain Percakapan butuh pemilik, untuk kalimat di bilah keputusan.
+    var stagePrompt: StagePrompt? {
+        for stage in workflow.stages where !stage.kind.isPerTicket {
+            switch stageStatus[stage.id] ?? .notStarted {
+            case .failed(let message):
+                return StagePrompt(stageID: stage.id, name: stage.name,
+                                   reason: "\(stage.name) gagal: \(message) Ulangi tahap ini?",
+                                   canRerun: true, canConfirm: false)
+            case .waitingQuota:
+                return StagePrompt(stageID: stage.id, name: stage.name,
+                                   reason: "\(stage.name) menunggu kuota agent. Ulangi saat kuota tersedia?",
+                                   canRerun: true, canConfirm: false)
+            case .needsReview:
+                return StagePrompt(stageID: stage.id, name: stage.name,
+                                   reason: "Dokumen sebelumnya berubah, jadi hasil \(stage.name) perlu ditinjau.",
+                                   canRerun: true, canConfirm: true)
+            default:
+                continue
             }
         }
         return nil
@@ -171,6 +252,90 @@ extension Job {
     func agent(forTicket id: String) -> AgentID? {
         tickets.first { $0.id == id }?.currentStageID.flatMap(stage)?.agent
             ?? workflow.stages.first { $0.kind == .work }?.agent
+    }
+}
+
+/// Tahap yang gagal, menunggu kuota, atau perlu ditinjau, beserta tindakan yang tersedia.
+struct StagePrompt: Identifiable, Equatable {
+    var id: String { stageID }
+    let stageID: String
+    let name: String
+    let reason: String
+    let canRerun: Bool
+    let canConfirm: Bool
+}
+
+extension JobRunner {
+    /// Keputusan yang menunggu pemilik. Percakapan hanya menawarkan Lanjut setelah ada draf.
+    var ownerDecision: JobDecision? {
+        if job.phase == .readyToMerge { return .merge }
+        for stage in job.workflow.stages where !stage.kind.isPerTicket {
+            guard job.stageStatus[stage.id] == .waitingOwner else { continue }
+            switch stage.kind {
+            case .conversation:
+                guard drafts[stage.id]?.isEmpty == false else { continue }
+                return .proceed(stageID: stage.id)
+            case .tryOut:
+                return .satisfied(stageID: stage.id)
+            case .document, .ticketSplit:
+                return .approve(stageID: stage.id)
+            case .work, .check:
+                continue
+            }
+        }
+        return nil
+    }
+
+    /// Apakah tombol keputusan boleh ditekan sekarang.
+    func canRun(_ decision: JobDecision) -> Bool {
+        switch decision {
+        case .proceed(let stageID):
+            return !thinking.contains(stageID) && drafts[stageID]?.isEmpty == false
+        case .approve(let stageID):
+            guard job.stage(stageID)?.kind == .ticketSplit else { return true }
+            return !checkTicketPlan(job.tickets, specPoints: job.specPoints).contains(where: \.blocksApproval)
+        case .satisfied(let stageID):
+            return job.combinedTests != nil && !thinking.contains(stageID)
+        case .merge:
+            return true
+        }
+    }
+
+    /// Kalimat yang menemani tombol; menyebut alasan kalau tombolnya belum bisa dipakai.
+    func caption(for decision: JobDecision) -> String {
+        switch decision {
+        case .approve(let stageID):
+            if job.stage(stageID)?.kind == .ticketSplit,
+               let issue = checkTicketPlan(job.tickets, specPoints: job.specPoints).first(where: \.blocksApproval) {
+                return "Daftar ticket belum bisa disetujui: \(issue.message)"
+            }
+            return "\(job.stage(stageID)?.name ?? stageID) menunggu persetujuan Anda."
+        case .proceed(let stageID):
+            if thinking.contains(stageID) {
+                return "Agent sedang menjawab. Tunggu balasannya sebelum menekan Lanjut."
+            }
+            return "\(job.stage(stageID)?.name ?? stageID) sudah punya draf. Lanjutkan?"
+        case .satisfied(let stageID):
+            if job.combinedTests?.passed == false {
+                return "Tes gabungan tidak lulus. Periksa hasilnya sebelum menilai \(job.stage(stageID)?.name ?? stageID)."
+            }
+            return "Tes gabungan selesai. Nilai hasil \(job.stage(stageID)?.name ?? stageID)."
+        case .merge:
+            return "Semua ticket lulus. Gabung ke branch utama?"
+        }
+    }
+
+    /// Mengganti agent hanya boleh sebelum tahap mulai, saat gagal, atau menunggu kuota.
+    func canChangeAgent(stageID: String) -> Bool {
+        switch job.stageStatus[stageID] ?? .notStarted {
+        case .notStarted, .failed, .waitingQuota: true
+        default: false
+        }
+    }
+
+    /// Ticket terbaru dari mesin, supaya layar rinci selalu membaca status yang hidup.
+    func liveTicket(_ id: String) -> Ticket? {
+        job.tickets.first { $0.id == id }
     }
 }
 

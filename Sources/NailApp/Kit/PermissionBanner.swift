@@ -1,3 +1,4 @@
+import NailCore
 import SwiftUI
 
 /// Permintaan izin satu perintah. Perintahnya ditulis dengan huruf mono supaya tidak
@@ -7,7 +8,18 @@ struct PermissionBanner: View {
     var detail: String?
     var onDecide: (PermissionChoice) -> Void = { _ in }
 
-    enum PermissionChoice { case once, always, deny }
+    enum PermissionChoice {
+        case once, always, deny
+
+        /// Maps the kit's choice to the engine's decision, so screens do not repeat it.
+        var decision: PermissionDecision {
+            switch self {
+            case .once: .once
+            case .always: .always
+            case .deny: .deny
+            }
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

@@ -1,40 +1,57 @@
 import NailCore
 import SwiftUI
 
-/// Satu baris ticket: agent, judul, kegiatan terakhir atau alasan Butuh Anda, status,
-/// dan tombol Ulangi kalau ticket itu menunggu pemilik.
+/// One ticket row: agent, title, last activity or the reason it needs the owner, status,
+/// and an Ulangi button when the ticket waits for the owner.
 ///
-/// Baris ini belum bisa dibuka; layar rinci ticket menyusul di Task 9.
+/// The title area is a button that opens the ticket detail; the Ulangi button sits outside
+/// it so two actions never nest.
 struct TicketRow: View {
     let job: Job
     let ticket: Ticket
-    /// Kegiatan terakhir agent untuk ticket ini.
+    /// Last activity of the agent for this ticket.
     let activity: String?
+    let onOpen: () -> Void
     let onRetry: () -> Void
+
+    @FocusState private var focused: Bool
 
     var body: some View {
         HStack(spacing: 14) {
-            agentMark
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(ticket.id).font(.nail(14, .bold))
-                    Text(ticket.title).font(.nail(14, .semibold)).lineLimit(1).help(ticket.title)
+            Button(action: onOpen) {
+                HStack(spacing: 14) {
+                    agentMark
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(ticket.id).font(.nail(14, .bold))
+                            Text(ticket.title).font(.nail(14, .semibold)).lineLimit(1).help(ticket.title)
+                        }
+                        Text(subtitle)
+                            .font(.nail(13))
+                            .foregroundStyle(Theme.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 12)
+                    Badge(ticket.statusLabel(in: job.workflow), tone: tone, symbol: symbol)
                 }
-                Text(subtitle)
-                    .font(.nail(13))
-                    .foregroundStyle(Theme.secondary)
-                    .lineLimit(1)
+                .contentShape(Rectangle())
             }
-            Spacer(minLength: 12)
+            .buttonStyle(.plain)
+            .focusable()
+            .focused($focused)
+            .kitFocusRing(focused, RoundedRectangle(cornerRadius: Theme.rowRadius, style: .continuous))
+            .accessibilityLabel("\(ticket.id) \(ticket.title), \(ticket.statusLabel(in: job.workflow))")
+            .accessibilityHint("Buka rincian ticket")
+
+            // A ticket waiting for a permission already has its card, so Ulangi is not offered.
             if isWaiting {
                 KitButton("Ulangi", symbol: "arrow.clockwise", compact: true, action: onRetry)
                     .help("Jalankan ulang tahap ticket ini")
+                    .accessibilityLabel("Ulangi \(ticket.id) \(ticket.title)")
             }
-            Badge(ticket.statusLabel(in: job.workflow), tone: tone, symbol: symbol)
         }
         .padding(.horizontal, 8)
         .frame(minHeight: 68)
-        .accessibilityElement(children: .contain)
     }
 
     private var agentMark: some View {
@@ -47,7 +64,7 @@ struct TicketRow: View {
         .accessibilityHidden(true)
     }
 
-    /// Agent dibedakan dengan simbol dan nama, bukan warna.
+    /// Agents are told apart by symbol and name, never colour.
     private var agent: AgentID? { job.agent(forTicket: ticket.id) }
 
     private var subtitle: String {
@@ -58,8 +75,11 @@ struct TicketRow: View {
 
     private var isWaiting: Bool {
         switch ticket.status {
-        case .needsOwner, .waitingQuota: true
-        default: false
+        case .needsOwner(let reason):
+            if case .permission = reason { return false }
+            return true
+        case .waitingQuota: return true
+        default: return false
         }
     }
 
