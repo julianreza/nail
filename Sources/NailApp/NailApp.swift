@@ -1,9 +1,10 @@
 import AppKit
+import NailCore
 import SwiftUI
 
 @main
 enum Main {
-    static func main() {
+    static func main() async {
         let arguments = CommandLine.arguments
         if let flag = arguments.firstIndex(of: "--snapshot"), arguments.indices.contains(flag + 1) {
             // Argumen kedua yang opsional menyaring nama foto, mis. `--snapshot shots kit-dasar`.
@@ -17,21 +18,38 @@ enum Main {
                 exit(1)
             }
         }
+        if let flag = arguments.firstIndex(of: "--demo-verify") {
+            let speed = arguments.indices.contains(flag + 1) ? Double(arguments[flag + 1]) ?? 0.05 : 0.05
+            let answer = arguments.indices.contains(flag + 2) ? answer(arguments[flag + 2]) : .once
+            exit(await DemoRun.verify(speed: speed, answer: answer))
+        }
         NailApp.main()
+    }
+
+    /// Jawaban kartu izin yang dipilih lewat argumen.
+    private static func answer(_ name: String) -> PermissionDecision {
+        switch name {
+        case "always": .always
+        case "deny": .deny
+        default: .once
+        }
     }
 }
 
 struct NailApp: App {
+    /// Pekerjaan contoh berjalan sendiri dengan jeda, supaya rel dan tombolnya bisa dicoba.
+    @State private var model = AppModel.demo(speed: 1)
+
     var body: some Scene {
-        // Jendela utama masih menampilkan galeri komponen; Task 8 menggantinya dengan
-        // kerangka app, dan galeri tetap bisa dibuka dari menu Jendela.
         Window("Nail", id: "utama") {
-            KitGallery().frame(minWidth: 1000, minHeight: 640)
+            RootView(model: model).frame(minWidth: 1000, minHeight: 640)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1440, height: 900)
         .commands {
             CommandGroup(replacing: .appInfo) { AboutCommand() }
+            // Galeri komponen tetap bisa dibuka, sekarang dari menu Jendela.
+            CommandGroup(after: .windowList) { GalleryCommand() }
         }
 
         Window("Galeri Komponen", id: "galeri") {
@@ -51,6 +69,16 @@ struct AboutCommand: View {
 
     var body: some View {
         Button("Tentang Nail") { openWindow(id: "tentang") }
+    }
+}
+
+/// Menu Jendela → "Galeri Komponen".
+struct GalleryCommand: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Galeri Komponen") { openWindow(id: "galeri") }
+            .keyboardShortcut("g", modifiers: [.command, .shift])
     }
 }
 
@@ -81,5 +109,92 @@ struct NoticesView: View {
             return text
         }
         return "Pemberitahuan lisensi tidak ditemukan."
+    }
+}
+
+/// Pemeriksaan alur tanpa jendela: menjalankan pekerjaan contoh sampai digabung, sambil
+/// menjawab permintaan izin dan menekan tombol keputusan yang sama dengan tombol di layar.
+///
+/// Dipakai karena mesin ini tidak bisa mengambil gambar layar app yang sedang berjalan.
+@MainActor
+enum DemoRun {
+    static func verify(speed: Double, answer: PermissionDecision = .once) async -> Int32 {
+        let model = AppModel.demo(speed: speed)
+        print("Pekerjaan contoh: \(model.runners.count), menunggu Anda: \(model.attention.count)")
+        for runner in model.runners {
+            print("- \(runner.job.title) — \(runner.job.statusLine)")
+        }
+
+        guard let runner = model.runners.first else {
+            print("Tidak ada pekerjaan contoh.")
+            return 1
+        }
+        model.selection = .job(runner.id)
+
+        var states: Set<String> = []
+        var answers: [String] = []
+        var pressed: [String] = []
+        var retried = false
+        let deadline = Date().addingTimeInterval(120)
+
+        while Date() < deadline {
+            for ticket in runner.job.tickets {
+                states.insert("\(ticket.id) \(ticket.statusLabel(in: runner.job.workflow))")
+            }
+            if let permission = runner.permissions.first {
+                if !retried {
+                    // Tombol Ulangi: permintaan izinnya dibuang dan tahapnya dijalankan lagi.
+                    retried = true
+                    pressed.append("Ulangi")
+                    print("Keputusan: \(permission.ticketID) diulang lewat tombol Ulangi")
+                    model.retry(permission.ticketID, on: runner)
+                } else {
+                    answers.append("\(permission.ticketID) \(permission.command)")
+                    print("Izin: \(permission.ticketID) minta \(permission.command) → \(answer)")
+                    model.answer(permission, on: runner, answer)
+                }
+            }
+            if let decision = runner.job.ownerDecision {
+                pressed.append(decision.button)
+                print("Keputusan: \(decision.caption(in: runner.job)) → \(decision.button)")
+                model.decide(decision, on: runner)
+            }
+            if runner.job.phase == .merged { break }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+
+        print("Ticket yang bergerak: \(states.count) keadaan berbeda")
+        for state in states.sorted() {
+            print("  \(state)")
+        }
+        print("Izin dijawab: \(answers.joined(separator: "; "))")
+        print("Tombol ditekan: \(pressed.joined(separator: " → "))")
+
+        // Tombol Lanjut pada pekerjaan yang menunggu balasan percakapan.
+        var lanjut = false
+        if let chat = model.runners.first(where: { if case .proceed? = $0.job.ownerDecision { true } else { false } }),
+           let decision = chat.job.ownerDecision {
+            let before = chat.job.statusLine
+            model.decide(decision, on: chat)
+            let moved = await wait { chat.job.statusLine != before }
+            lanjut = moved
+            print("Tombol \(decision.button) pada \(chat.job.title): \(before) → \(chat.job.statusLine)")
+        }
+
+        let done = runner.job.phase == .merged && lanjut
+        print(done
+              ? "HASIL: \(runner.job.title) sampai digabung (\(runner.job.tickets.count) ticket), dan tombol Lanjut bekerja."
+              : "HASIL: belum lengkap, fase \(runner.job.phase.rawValue), lanjut \(lanjut).")
+        return done ? 0 : 1
+    }
+
+    /// Menunggu sampai keadaannya berubah, paling lama `seconds` detik.
+    private static func wait(_ seconds: Double = 5, until: () -> Bool) async -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            if until() { return true }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return false
     }
 }
