@@ -44,7 +44,7 @@ struct MenuStrip: View {
 
     /// Layarnya belum ada, jadi redup dan bukan tombol.
     private var documents: some View {
-        KitTooltip(text: "Dokumen, segera", forceShown: showsNames, edge: .trailing) {
+        KitTooltip(text: "Dokumen, segera", forceShown: showsNames, placement: .right) {
             MenuStripIcon(symbol: "doc.text").foregroundStyle(Theme.secondary)
         }
     }
@@ -75,12 +75,13 @@ private struct MenuStripItem: View {
 
     var body: some View {
         // Jendela foto memberi fokus ke ikon pertama; namanya tidak boleh ikut terfoto.
-        KitTooltip(text: name, forceShown: showsName || (focused && !Capture.isOffscreen), edge: .trailing) {
+        KitTooltip(text: name, forceShown: showsName || (focused && !Capture.isOffscreen), placement: .right) {
             Button(action: action) {
                 MenuStripIcon(symbol: symbol)
                     .foregroundStyle(Theme.text)
-                    .overlay(alignment: .topTrailing) {
-                        if count > 0 { CountBadge(count: count).offset(x: 5, y: -8) }
+                    .overlay(alignment: .topLeading) {
+                        // Mulai dari sudut kanan atas lonceng; angka panjang melebar ke kanan.
+                        if count > 0 { CountBadge(count: count, small: true).fixedSize().offset(x: 24, y: 3) }
                     }
             }
             .buttonStyle(.plain)

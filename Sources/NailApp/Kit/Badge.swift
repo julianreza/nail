@@ -60,14 +60,17 @@ struct Badge: View {
 struct CountBadge: View {
     let count: Int
     var raised = true
+    /// Lebih kecil, untuk menempel di sudut ikon.
+    var small = false
 
     var body: some View {
+        let height: CGFloat = small ? 18 : 24
         Text("\(count)")
-            .font(.nail(12, .bold))
+            .font(.nail(small ? 10 : 12, .bold))
             .foregroundStyle(Theme.onCoral)
-            .padding(.horizontal, 7)
-            .frame(minWidth: 24, minHeight: 24)
-            .surface(RoundedRectangle(cornerRadius: 12, style: .continuous), .small(0.8),
+            .padding(.horizontal, small ? 5 : 7)
+            .frame(minWidth: height, minHeight: height)
+            .surface(RoundedRectangle(cornerRadius: height / 2, style: .continuous), .small(0.8),
                      fill: Theme.coral)
             .accessibilityLabel("\(count)")
     }

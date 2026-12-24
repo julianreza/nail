@@ -44,11 +44,12 @@ struct KitPopover<Content: View>: View {
 
 /// Keterangan kecil yang muncul saat kursor berhenti di atas sesuatu.
 struct KitTooltip<Content: View>: View {
+    enum Placement { case above, right }
+
     let text: String
     /// Galeri menampilkannya terus supaya bentuknya bisa dinilai.
     var forceShown = false
-    /// Sisi tempat keterangannya muncul; `nil` berarti di atas.
-    var edge: HorizontalEdge?
+    var placement = Placement.above
     @ViewBuilder var content: Content
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -56,35 +57,38 @@ struct KitTooltip<Content: View>: View {
 
     private var shown: Bool { hovered || forceShown }
 
-    private var alignment: Alignment {
-        switch edge {
-        case .leading: .leading
-        case .trailing: .trailing
-        case nil: .top
-        }
-    }
-
     var body: some View {
         content
-            .overlay(alignment: alignment) {
+            .overlay(alignment: placement == .above ? .top : .trailing) {
                 if shown {
-                    Text(text)
-                        .font(.nail(13))
-                        .foregroundStyle(Theme.reading)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(Theme.text, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .fixedSize()
-                        // Selebar 0 di tepi isinya, jadi teksnya meluap ke luar dari tepi itu.
-                        .frame(width: edge == nil ? nil : 0, alignment: edge == .leading ? .trailing : .leading)
-                        .offset(x: edge == nil ? 0 : (edge == .leading ? -10 : 10), y: edge == nil ? -44 : 0)
+                    placed
                         .allowsHitTesting(false)
+                        // Isinya sudah berlabel sama.
+                        .accessibilityHidden(true)
                         .transition(.opacity)
                 }
             }
             .animation(Theme.hover(reduceMotion), value: shown)
             .onHover { hovered = $0 }
             .accessibilityLabel(text)
+    }
+
+    @ViewBuilder private var placed: some View {
+        switch placement {
+        case .above: bubble.offset(y: -44)
+        // Selebar 0 di tepi kanan isinya, jadi teksnya meluap ke luar.
+        case .right: bubble.frame(width: 0, alignment: .leading).offset(x: 10)
+        }
+    }
+
+    private var bubble: some View {
+        Text(text)
+            .font(.nail(13))
+            .foregroundStyle(Theme.reading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(Theme.text, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .fixedSize()
     }
 }
 

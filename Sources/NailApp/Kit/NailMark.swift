@@ -26,30 +26,3 @@ nonisolated enum NailMark {
         return grown.subtracting(grown.strokedPath(fillet))
     }()
 }
-
-// `scripts/make-icon.swift` mengompilasi file ini sendirian, tanpa `Theme` dan `Surface`.
-#if canImport(NailCore)
-/// Logo di dalam app: huruf timbul dari permukaan app dengan tetes coral, tanpa kotak.
-struct NailLogo: View {
-    var size: CGFloat = 36
-
-    var body: some View {
-        let scale = size / 100
-        Surface(shape: Letter(), depth: .small(1))
-            .overlay {
-                Circle()
-                    .fill(Theme.coral)
-                    .frame(width: NailMark.dropSize * scale, height: NailMark.dropSize * scale)
-                    .position(x: NailMark.drop.x * scale, y: NailMark.drop.y * scale)
-            }
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
-    }
-
-    private nonisolated struct Letter: Shape {
-        func path(in rect: CGRect) -> Path {
-            NailMark.letter.applying(CGAffineTransform(scaleX: rect.width / 100, y: rect.height / 100))
-        }
-    }
-}
-#endif

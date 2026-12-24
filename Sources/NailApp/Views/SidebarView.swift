@@ -80,7 +80,7 @@ struct SidebarView: View {
 
     // MARK: - Pekerjaan
 
-    /// Hanya daftar ini yang digulir, supaya menu dan tombol di bawahnya tidak terpotong.
+    /// Hanya daftar ini yang digulir, supaya pencarian dan tombol Pekerjaan baru tetap terlihat.
     private var jobsScroll: some View {
         // Barisnya tidak timbul; ruangnya cukup untuk cincin fokus.
         ShadowScrollView(room: 4) {
