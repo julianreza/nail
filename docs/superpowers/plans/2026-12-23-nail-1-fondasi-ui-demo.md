@@ -681,13 +681,18 @@ Sebelum menulis tampilan, pakai skill `frontend-design:frontend-design` bersama 
 
 **Interfaces — Consumes:** `JobRunner` (`chats`, `thinking`, `permissions`, `say`, `acceptConversation`, `answer`, `changeAgent`, `send`), `checkTicketPlan`.
 
-- [ ] **Step 1: `ConversationView`.** Kiri percakapan, kanan draf dokumen yang ikut berubah. Header menampilkan agent dan skill aktif; `ThinkingLoader` tampil selama agent bekerja. Return mengirim, Shift-Return baris baru. Tombol Lanjut mati sebelum ada draf.
-- [ ] **Step 2: `TicketPlanView`.** Daftar ticket usulan dengan ketergantungan dan poin spec yang dicakup. Isu dari `checkTicketPlan` tampil di atas; Setujui mati kalau ada yang `blocksApproval`.
-- [ ] **Step 3: `TicketDetailView`.** Langkah sesuai alur (`ProgressTracker`), aktivitas (`ToolCallGroup`), temuan, file yang berubah. Tombol Hentikan, Ulangi tahap, Ganti agent. Penyebab "Butuh Anda" ditulis sebagai kalimat beserta tombol yang menyelesaikannya.
-- [ ] **Step 4: `PermissionBanner`.** Memakai gaya `DecisionInbox`: perintah dalam SF Mono dan tiga tombol: "Izinkan sekali", "Izinkan untuk project ini", "Tolak". Tidak ada tombol default untuk Return.
-- [ ] **Step 5: `TryOutView`.** Hasil tes gabungan (peringatan kalau gagal), tombol Jalankan (di demo menampilkan "Mode demo: tidak ada app yang dijalankan"), kolom catatan, tombol "Jadikan ticket" dan "Puas".
-- [ ] **Step 6: Foto layar** `percakapan`, `rencana-ticket-bermasalah`, `ticket-butuh-anda`, `izin`, `coba-tes-gagal`; push dan periksa seperti Task 8 Step 3 dan 4.
-- [ ] **Step 7: Commit** `git commit -m "Add conversation, ticket, try-out and permission screens"`
+- [x] **Step 1: `ConversationView`.** Kiri percakapan, kanan draf dokumen yang ikut berubah. Header menampilkan agent dan skill aktif; `ThinkingLoader` tampil selama agent bekerja. Return mengirim, Shift-Return baris baru. Tombol Lanjut mati sebelum ada draf.
+- [x] **Step 2: `TicketPlanView`.** Daftar ticket usulan dengan ketergantungan dan poin spec yang dicakup. Isu dari `checkTicketPlan` tampil di atas; Setujui mati kalau ada yang `blocksApproval`.
+- [x] **Step 3: `TicketDetailView`.** Langkah sesuai alur (`ProgressTracker`), aktivitas (`ToolCallGroup`), temuan, file yang berubah. Tombol Hentikan, Ulangi tahap, Ganti agent. Penyebab "Butuh Anda" ditulis sebagai kalimat beserta tombol yang menyelesaikannya.
+- [x] **Step 4: `PermissionBanner`.** Memakai gaya `DecisionInbox`: perintah dalam SF Mono dan tiga tombol: "Izinkan sekali", "Izinkan untuk project ini", "Tolak". Tidak ada tombol default untuk Return.
+- [x] **Step 5: `TryOutView`.** Hasil tes gabungan (peringatan kalau gagal), tombol Jalankan (di demo menampilkan "Mode demo: tidak ada app yang dijalankan"), kolom catatan, tombol "Jadikan ticket" dan "Puas".
+- [x] **Step 6: Foto layar** `percakapan`, `rencana-ticket-bermasalah`, `ticket-butuh-anda`, `izin`, `coba-tes-gagal`; push dan periksa seperti Task 8 Step 3 dan 4.
+- [x] **Step 7: Commit** `git commit -m "Add conversation, ticket, try-out and permission screens"`
+
+
+**Catatan Task 9 (24 Desember 2026).** Layar Percakapan, Rencana ticket, Rinci ticket, Coba, dan Butuh Anda hidup di `Views/`; isi `JobView` mengikuti tahap aktif (`Job.activeStage`). Tombol Lanjut, Ulangi tahap, Sudah sesuai, Ulangi ticket, Hentikan, Jadikan ticket, Puas, dan Gabung semuanya lewat `JobRunner`; teks yang belum ada di NailCore (isi perubahan kode, daftar tes gabungan per tes, ganti agent per ticket) sengaja tidak ditampilkan. `scripts/test.sh` lulus 89 tes; `scripts/make-app.sh` lulus. Foto `percakapan`, `rencana-ticket-bermasalah`, `ticket-butuh-anda`, `izin`, `coba-tes-gagal`, dan `butuh-anda` sudah diperiksa terang dan gelap bersama `job`, `job-sempit`, dan `job-padat`. Yang tidak bisa diperiksa di mesin ini: klik dan fokus keyboard yang sungguhan, karena Mac ini tidak memberi izin Screen Recording atau Apple Events; alurnya diuji lewat tindakan yang sama dengan `--demo-verify`, dan app dibuka dengan `--demo-log` untuk membuktikan ticket bergerak di RunLoop app.
+
+**Penyimpangan dari teks Task 9:** "Perubahan kode" disembunyikan karena NailCore hanya melaporkan jumlah file yang berubah, bukan isinya; "Ganti agent" hanya ada di layar Percakapan untuk agent tahap, karena mesin belum punya ganti agent per ticket; daftar tes gabungan per tes tidak ada, jadi hanya ringkasan `CombinedTests` yang tampil.
 
 ---
 

@@ -38,14 +38,41 @@ enum Snapshots {
         ))
     }
 
-    /// Layar pekerjaan: lebar penuh, jendela sempit, dan yang padat.
-    /// Dua yang pertama berisi pekerjaan contoh yang berjalan sendiri, jadi fotonya
-    /// menunggu sampai gerakannya berhenti; yang padat diam, jadi cukup sebentar.
+    /// Job screen: full width, narrow window, crowded workflow, plus the Task 9 screens
+    /// (conversation, broken ticket plan, ticket waiting for the owner, permission,
+    /// failed try-out, and Butuh Anda).
     private static let jobCases: [SnapshotCase] = [
-        SnapshotCase("job", 1440, 900, settle: 4, view: AnyView(screen(AppModel.demo(speed: 0)))),
-        SnapshotCase("job-sempit", 1000, 640, settle: 4, view: AnyView(screen(AppModel.demo(speed: 0)))),
+        SnapshotCase("job", 1440, 900, view: AnyView(screen(frozenFeature))),
+        SnapshotCase("job-sempit", 1000, 640, view: AnyView(screen(frozenFeature))),
         SnapshotCase("job-padat", 1440, 900, view: AnyView(screen(crowded))),
+        SnapshotCase("percakapan", 1440, 900, view: AnyView(screen(demo(selecting: "Laporan bulanan")))),
+        SnapshotCase("rencana-ticket-bermasalah", 1440, 900,
+                     view: AnyView(screen(brokenPlan))),
+        SnapshotCase("ticket-butuh-anda", 1440, 900,
+                     view: AnyView(screen(needsOwnerTicket))),
+        SnapshotCase("izin", 1440, 900, settle: 2,
+                     view: AnyView(screen(permissionDemo))),
+        SnapshotCase("coba-tes-gagal", 1440, 900,
+                     view: AnyView(screen(demo(selecting: "Tombol login mati")))),
+        SnapshotCase("butuh-anda", 1440, 900, settle: 4,
+                     view: AnyView(screen(attentionDemo))),
     ]
+
+    /// A demo model with one job selected, without waiting for its background runs.
+    private static func demo(selecting title: String) -> AppModel {
+        let model = AppModel.demo(speed: 0)
+        if let runner = model.runners.first(where: { $0.job.title == title }) {
+            model.selection = .job(runner.id)
+        }
+        return model
+    }
+
+    /// All four demo jobs with "Butuh Anda" selected.
+    private static var attentionDemo: AppModel {
+        let model = AppModel.demo(speed: 0)
+        model.selection = .attention
+        return model
+    }
 
     private static func screen(_ model: AppModel) -> some View {
         RootView(model: model)
@@ -100,6 +127,107 @@ enum Snapshots {
 // MARK: - Pekerjaan padat
 
 private extension Snapshots {
+    /// A feature job frozen mid-work: T01 is in Test and T02 is in Develop, so the rail
+    /// and ticket rows show live stages without a background run changing the photo.
+    static var frozenFeature: AppModel {
+        let runner = JobRunner(job: frozenFeatureJob, adapters: [:],
+                               slots: AgentSlots(), operations: FakeOperations())
+        let model = AppModel.demo(speed: 0)
+        if let index = model.runners.firstIndex(where: { $0.job.title == "Pembayaran QRIS" }) {
+            model.runners[index] = runner
+        }
+        model.selection = .job(runner.id)
+        return model
+    }
+
+    static var frozenFeatureJob: Job {
+        var job = featureThroughTickets([Ticket(id: "T01", title: "Login", covers: ["S1"]),
+                                         Ticket(id: "T02", title: "Bayar", covers: ["S2"]),
+                                         Ticket(id: "T03", title: "Laporan", covers: ["S3"]),
+                                         Ticket(id: "T04", title: "Rekap harian", covers: ["S4"], dependsOn: ["T02"])],
+                                        specPoints: ["S1", "S2", "S3", "S4"])
+        _ = job.apply(.ticketStarted(ticketID: "T01", stageID: "develop"))
+        _ = job.apply(.workFinished(ticketID: "T01", stageID: "develop"))
+        _ = job.apply(.ticketStarted(ticketID: "T01", stageID: "test"))
+        _ = job.apply(.ticketStarted(ticketID: "T02", stageID: "develop"))
+        return job
+    }
+
+    /// A ticket plan that cannot be approved: T01 waits for a ticket that does not exist,
+    /// and S3 has no ticket.
+    static var brokenPlan: AppModel {
+        var job = Job(project: "nail", title: "Pembayaran QRIS",
+                      request: "Tambahkan pembayaran QRIS di halaman bayar.",
+                      workflow: Workflow.builtIns[0])
+        _ = job.apply(.start)
+        _ = job.apply(.conversationAccepted(stageID: "brainstorm", draft: brainstormNote))
+        _ = job.apply(.conversationAccepted(stageID: "grill", draft: grillNote))
+        _ = job.apply(.documentReady(stageID: "spec", text: specNote))
+        _ = job.apply(.approved(stageID: "spec"))
+        _ = job.apply(.skipped(stageID: "desain-ui"))
+        _ = job.apply(.ticketsProposed([
+            Ticket(id: "T01", title: "Login", body: "Form login dan sesi kasir.",
+                   covers: ["S1"], dependsOn: ["T09"]),
+            Ticket(id: "T02", title: "Bayar", body: "Nominal, QRIS, dan struk.",
+                   covers: ["S2"], dependsOn: ["T01"]),
+        ], specPoints: ["S1", "S2", "S3"]))
+        let runner = JobRunner(job: job, adapters: [:], slots: AgentSlots(), operations: FakeOperations())
+        return AppModel(runners: [runner])
+    }
+
+    /// T01 failed Test three times, so it needs the owner and has findings.
+    static var needsOwnerTicket: AppModel {
+        var job = featureThroughTickets([Ticket(id: "T01", title: "Login", covers: ["S1"]),
+                                         Ticket(id: "T02", title: "Bayar", covers: ["S2"])],
+                                        specPoints: ["S1", "S2"])
+        for _ in 1...3 {
+            _ = job.apply(.ticketStarted(ticketID: "T01", stageID: "develop"))
+            _ = job.apply(.workFinished(ticketID: "T01", stageID: "develop"))
+            _ = job.apply(.ticketStarted(ticketID: "T01", stageID: "test"))
+            _ = job.apply(.checkFinished(ticketID: "T01", stageID: "test", passed: false,
+                                         findings: ["Label harga terpotong di layar sempit"]))
+        }
+        let runner = JobRunner(job: job, adapters: [:], slots: AgentSlots(), operations: FakeOperations())
+        let model = AppModel(runners: [runner])
+        model.selection = .ticket(job: runner.id, id: "T01")
+        return model
+    }
+
+    /// A live permission request, parked until it is answered.
+    static var permissionDemo: AppModel {
+        let job = Job(project: "nail", title: "Pembayaran QRIS",
+                      request: "Tambahkan pembayaran QRIS di halaman bayar.",
+                      workflow: Workflow.builtIns[2])
+        let adapter = FakeAdapter { request in
+            guard request.stage.kind == .work else { return [] }
+            return [.init(delay: .milliseconds(40),
+                          event: .permission(id: UUID(), command: "npm install chart-lib")),
+                    .init(event: .finished(.work(changedFiles: ["Sources/Laporan.swift"])))]
+        }
+        let runner = JobRunner(job: job, adapters: [.claude: adapter],
+                               slots: AgentSlots(), operations: FakeOperations())
+        runner.send(.start)
+        return AppModel(runners: [runner])
+    }
+
+    /// Advances a feature job to an approved ticket list and returns it with every ready
+    /// ticket scheduled at Develop.
+    static func featureThroughTickets(_ tickets: [Ticket], specPoints: [String]) -> Job {
+        var job = Job(project: "nail", title: "Pembayaran QRIS",
+                      request: "Tambahkan pembayaran QRIS di halaman bayar.",
+                      workflow: Workflow.builtIns[0])
+        _ = job.apply(.start)
+        _ = job.apply(.conversationAccepted(stageID: "brainstorm", draft: brainstormNote))
+        _ = job.apply(.conversationAccepted(stageID: "grill", draft: grillNote))
+        _ = job.apply(.documentReady(stageID: "spec", text: specNote))
+        _ = job.apply(.approved(stageID: "spec"))
+        _ = job.apply(.documentReady(stageID: "desain-ui", text: uiNote))
+        _ = job.apply(.approved(stageID: "desain-ui"))
+        _ = job.apply(.ticketsProposed(tickets, specPoints: specPoints))
+        _ = job.apply(.approved(stageID: "ticket"))
+        return job
+    }
+
     /// Pekerjaan dengan 12 tahap, 20 ticket, dan judul 90 huruf (Review Focus 5).
     /// Built tanpa runner yang berjalan, jadi fotonya selalu sama.
     static var crowded: AppModel {
