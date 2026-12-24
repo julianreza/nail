@@ -301,3 +301,99 @@ private func waitFor(_ condition: @MainActor () -> Bool) async {
     #expect(runners[3].job.phase == .completed)
     await waitFor { !runners[0].permissions.isEmpty || runners[0].job.tickets.contains { $0.status == .merged } }
 }
+
+// MARK: - Perbaikan pelari
+
+/// Ulangi berlaku untuk ticket yang menunggu pemilik: run lama dihentikan dan
+/// permintaan izinnya hilang, lalu ticket dikerjakan sekali lagi.
+@MainActor @Test func retryStopsTheWaitingRun() async {
+    let permit = UUID()
+    let asked = Flag(true)
+    let adapter = FakeAdapter { request in
+        if request.stage.kind == .work, asked.value {
+            asked.value = false
+            return [.init(event: .permission(id: permit, command: "npm publish")),
+                    .init(event: .finished(.work(changedFiles: [])))]
+        }
+        return standardScript(request)
+    }
+    let job = Job(project: "nail", title: "Tombol login mati",
+                  request: "Tombol login tidak bereaksi", workflow: Workflow.builtIns[2])
+    let runner = JobRunner(job: job, adapters: [.claude: adapter],
+                           slots: AgentSlots(limit: 1), operations: FakeOperations())
+    runner.send(.start)
+    await waitFor { runner.permissions.count == 1 }
+    runner.send(.ticketRetried(ticketID: "T01"))
+    await waitFor { runner.job.tickets[0].status == .merged }
+    #expect(runner.permissions.isEmpty)
+    #expect(runner.job.tickets[0].status == .merged)
+}
+
+/// Ticket yang menunggu giliran agent masih antre, bukan berjalan.
+@MainActor @Test func ticketWaitsForASlotBeforeStarting() async {
+    let adapter = FakeAdapter { request in
+        if request.stage.kind == .work {
+            return [.init(delay: .milliseconds(150), event: .finished(.work(changedFiles: [])))]
+        }
+        return standardScript(request)
+    }
+    let plan = [Ticket(id: "T01", title: "a"), Ticket(id: "T02", title: "b")]
+    let runner = JobRunner(job: proposedJob(plan), adapters: [.claude: adapter],
+                           slots: AgentSlots(limit: 1), operations: FakeOperations())
+    runner.send(.approved(stageID: "ticket"))
+    await waitFor { runner.job.tickets.contains { $0.status == .running(stageID: "develop") } }
+    let statuses = runner.job.tickets.map(\.status)
+    #expect(statuses.filter { $0 == .running(stageID: "develop") }.count == 1)
+    #expect(runner.job.tickets.contains { $0.currentStageID == "develop" && $0.status == .queued })
+    await runner.waitUntilIdle()
+    #expect(runner.job.tickets.allSatisfy { $0.status == .merged })
+}
+
+/// Ulangi saat tahap masih berjalan ditolak Job, jadi agentnya tidak boleh dihentikan.
+@MainActor @Test func rerunOfRunningStageKeepsTheRun() async {
+    let adapter = FakeAdapter { request in
+        if request.stage.kind == .document {
+            return [.init(delay: .milliseconds(30), event: .finished(.document("# Cari penyebab")))]
+        }
+        return standardScript(request)
+    }
+    let job = Job(project: "nail", title: "Tombol login mati",
+                  request: "Tombol login tidak bereaksi", workflow: Workflow.builtIns[1])
+    let runner = JobRunner(job: job, adapters: [.claude: adapter],
+                           slots: AgentSlots(), operations: FakeOperations())
+    runner.send(.start)
+    #expect(runner.job.stageStatus["cari-penyebab"] == .running)
+    runner.send(.stageRerun(stageID: "cari-penyebab"))
+    await waitFor { runner.job.stageStatus["cari-penyebab"] != .running }
+    #expect(runner.job.stageStatus["cari-penyebab"] == .waitingOwner)
+    #expect(runner.job.documents["cari-penyebab"] == "# Cari penyebab")
+}
+
+/// Lewati tidak berlaku untuk tahap Pecah ticket, jadi run-nya tetap hidup.
+@MainActor @Test func skipIsIgnoredWhileTheSplitRuns() async {
+    let adapter = FakeAdapter { request in
+        if request.stage.kind == .ticketSplit {
+            return [.init(delay: .milliseconds(30),
+                          event: .finished(.tickets([Ticket(id: "T01", title: "Login")], specPoints: [])))]
+        }
+        return standardScript(request)
+    }
+    let runner = JobRunner(job: featureJob(), adapters: [.claude: adapter],
+                           slots: AgentSlots(), operations: FakeOperations())
+    runner.send(.start)
+    await runner.waitUntilIdle()
+    runner.say("pecahan ticket", stageID: "brainstorm")
+    await runner.waitUntilIdle()
+    runner.acceptConversation(stageID: "brainstorm")
+    await runner.waitUntilIdle()
+    runner.acceptConversation(stageID: "grill")
+    await runner.waitUntilIdle()
+    runner.send(.approved(stageID: "spec"))
+    await runner.waitUntilIdle()
+    runner.send(.skipped(stageID: "desain-ui"))
+    #expect(runner.job.stageStatus["ticket"] == .running)
+    runner.send(.skipped(stageID: "ticket"))
+    await waitFor { runner.job.stageStatus["ticket"] != .running }
+    #expect(runner.job.stageStatus["ticket"] == .waitingOwner)
+    #expect(runner.job.tickets.map(\.id) == ["T01"])
+}

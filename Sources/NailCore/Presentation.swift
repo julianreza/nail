@@ -92,6 +92,9 @@ public func attention(in runners: [JobRunner]) -> [Attention] {
                 }
                 items.append(Attention(id: id, jobID: job.id, ticketID: nil,
                                        stageID: stage.id, title: stage.name, detail: detail))
+            case .waitingQuota:
+                items.append(Attention(id: id, jobID: job.id, ticketID: nil,
+                                       stageID: stage.id, title: stage.name, detail: "Menunggu kuota"))
             case .failed(let message):
                 items.append(Attention(id: id, jobID: job.id, ticketID: nil,
                                        stageID: stage.id, title: stage.name, detail: message))
@@ -165,16 +168,17 @@ private func isAtStage(_ ticket: Ticket) -> Bool {
     }
 }
 
-/// Status tahap per ticket: belum disentuh, sebagian, semua lewat, atau ada yang butuh pemilik.
+/// Ticket yang dibatalkan tidak perlu dihitung; alurnya sudah tidak menunggunya.
 private func derivedStatus(of stage: Stage, in job: Job) -> StageStatus {
-    guard !job.tickets.isEmpty else { return .notStarted }
-    if job.tickets.contains(where: { $0.currentStageID == stage.id && needsOwner($0) }) {
+    let tickets = job.tickets.filter { $0.status != .cancelled }
+    guard !tickets.isEmpty else { return .notStarted }
+    if tickets.contains(where: { $0.currentStageID == stage.id && needsOwner($0) }) {
         return .waitingOwner
     }
-    if job.tickets.contains(where: { $0.currentStageID == stage.id && isAtStage($0) }) {
+    if tickets.contains(where: { $0.currentStageID == stage.id && isAtStage($0) }) {
         return .running
     }
-    let positions = job.tickets.map { position(of: $0, stageID: stage.id, in: job) }
+    let positions = tickets.map { position(of: $0, stageID: stage.id, in: job) }
     if positions.allSatisfy({ $0 > 0 }) { return .done }
     if positions.contains(where: { $0 > 0 }) { return .running }
     return .notStarted

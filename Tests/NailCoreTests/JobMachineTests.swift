@@ -180,3 +180,52 @@ private func pass(_ id: String, _ j: inout Job) -> [JobEffect] {
     d.remove("brainstorm")
     #expect(throws: WorkflowEditError.changesStartedStage("brainstorm")) { try j.editWorkflow(d.workflow) }
 }
+
+// MARK: - Perbaikan mesin
+
+/// Ticket yang sudah siap digabung tidak boleh dijadwalkan ulang ke tahap Kerja
+/// hanya karena ticket lain selesai digabung.
+@Test func mergingOneTicketLeavesTheOtherWaiting() {
+    var (j, _) = withTickets([Ticket(id: "T01", title: "a"), Ticket(id: "T02", title: "b")])
+    passChecks("T01", &j)
+    passChecks("T02", &j)
+    #expect(j.tickets[1].currentStageID == nil && j.tickets[1].status == .queued)
+    #expect(j.apply(.ticketMerged(ticketID: "T01")).isEmpty)
+    #expect(j.tickets[1].status == .queued && j.tickets[1].currentStageID == nil)
+}
+
+/// Coba yang dilewati saat ticket masih berjalan hanya ditandai lewat;
+/// Catat baru dimulai setelah tes gabungan selesai.
+@Test func skippedTryOutStartsNotesAfterCombinedTests() {
+    var (j, _) = withTickets([Ticket(id: "T01", title: "a")])
+    #expect(j.tickets[0].status == .queued)
+    #expect(j.apply(.skipped(stageID: "coba")).isEmpty)
+    #expect(j.stageStatus["coba"] == .skipped)
+    #expect(j.stageStatus["catat"] == nil)
+    #expect(pass("T01", &j) == [.runCombinedTests])
+    #expect(j.stageStatus["catat"] == nil)
+    #expect(j.apply(.combinedTestsFinished(.init(passed: true, summary: "12 tes lulus")))
+            == [.runStage(stageID: "catat")])
+    #expect(j.stageStatus["catat"] == .running)
+}
+
+/// Ulangi hanya berlaku untuk ticket yang butuh pemilik atau menunggu kuota.
+@Test func retryIsIgnoredWhileTicketRuns() {
+    var j = small()
+    _ = j.apply(.ticketStarted(ticketID: "T01", stageID: "develop"))
+    #expect(j.apply(.ticketRetried(ticketID: "T01")).isEmpty)
+    #expect(j.tickets[0].status == .running(stageID: "develop"))
+}
+
+/// Ticket yang sudah melewati sebuah tahap tidak membuat tahap itu boleh dihapus.
+@Test func removingAStageTicketsPassedIsRefused() throws {
+    var j = small()
+    _ = j.apply(.ticketStarted(ticketID: "T01", stageID: "develop"))
+    _ = j.apply(.workFinished(ticketID: "T01", stageID: "develop"))
+    _ = j.apply(.ticketStarted(ticketID: "T01", stageID: "test"))
+    _ = j.apply(.checkFinished(ticketID: "T01", stageID: "test", passed: true, findings: []))
+    _ = j.apply(.ticketStarted(ticketID: "T01", stageID: "review"))
+    var d = WorkflowDraft(j.workflow)
+    d.remove("test")
+    #expect(throws: WorkflowEditError.changesStartedStage("test")) { try j.editWorkflow(d.workflow) }
+}

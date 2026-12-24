@@ -143,3 +143,30 @@ private func runner(_ job: Job) -> JobRunner {
     #expect(StageKind.conversation.label == "Percakapan")
     #expect(AgentID.claude.displayName == "Claude")
 }
+
+// MARK: - Perbaikan tampilan
+
+/// Ticket yang dibatalkan tidak menahan tahapnya tetap "berjalan".
+@Test func cancelledTicketsDoNotHoldAStageOpen() {
+    var job = ticketsJob([Ticket(id: "T01", title: "a"), Ticket(id: "T02", title: "b")])
+    passChecks("T01", &job)
+    _ = job.apply(.ticketMerged(ticketID: "T01"))
+    _ = job.apply(.ticketCancelled(ticketID: "T02"))
+    let items = pipeline(for: job)
+    #expect(items.first { $0.id == "develop" }?.status == .done)
+    #expect(items.first { $0.id == "test" }?.status == .done)
+    #expect(items.first { $0.id == "review" }?.status == .done)
+}
+
+/// Tahap yang menunggu kuota muncul di daftar perhatian.
+@MainActor @Test func waitingStageAppearsInAttention() {
+    var spec = Job(project: "nail", title: "Pembayaran QRIS", request: "x", workflow: Workflow.builtIns[0])
+    _ = spec.apply(.start)
+    _ = spec.apply(.conversationAccepted(stageID: "brainstorm", draft: "# Ide"))
+    _ = spec.apply(.conversationAccepted(stageID: "grill", draft: "# Grill"))
+    _ = spec.apply(.stageFailed(stageID: "spec", .quotaExceeded))
+    let items = attention(in: [runner(spec)])
+    #expect(items.count == 1)
+    #expect(items.first?.stageID == "spec")
+    #expect(items.first?.detail == "Menunggu kuota")
+}

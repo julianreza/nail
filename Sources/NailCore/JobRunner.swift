@@ -84,20 +84,29 @@ public final class JobRunner: Identifiable {
     }
 
     public func send(_ event: JobEvent) {
+        // Event yang ditolak Job tidak boleh menghentikan run yang masih berjalan.
         switch event {
-        case .skipped(let stageID), .stageRerun(let stageID):
-            cancelRuns { target in
-                if case .stage(let id) = target { id == stageID } else { false }
-            }
-        case .ticketCancelled(let ticketID):
-            cancelRuns { target in
-                if case .ticket(let id, _) = target { id == ticketID } else { false }
-            }
-            permissions.removeAll { $0.ticketID == ticketID }
+        case .skipped(let stageID):
+            let wasSkipped = job.stageStatus[stageID] == .skipped
+            let effects = job.apply(event)
+            if !wasSkipped, job.stageStatus[stageID] == .skipped { cancelRuns(at: stageID) }
+            dispatch(effects)
+
+        case .stageRerun(let stageID):
+            let before = job.stageStatus[stageID]
+            let effects = job.apply(event)
+            if job.stageStatus[stageID] != before { cancelRuns(at: stageID) }
+            dispatch(effects)
+
+        case .ticketCancelled(let ticketID), .ticketRetried(let ticketID):
+            let before = ticketStatus(ticketID)
+            let effects = job.apply(event)
+            if let before, before != ticketStatus(ticketID) { cancel(ticket: ticketID) }
+            dispatch(effects)
+
         default:
-            break
+            apply(event)
         }
-        apply(event)
     }
 
     public func say(_ text: String, stageID: String) {
@@ -180,11 +189,6 @@ public final class JobRunner: Identifiable {
             }
             return
         }
-        if let ticketID {
-            apply(.ticketStarted(ticketID: ticketID, stageID: stageID))
-            guard job.tickets.first(where: { $0.id == ticketID })?.status == .running(stageID: stageID)
-            else { return }
-        }
         let ticket = ticketID.flatMap { id in job.tickets.first { $0.id == id } }
         let talks = stage.kind == .conversation
         let request = AgentRequest(
@@ -207,6 +211,16 @@ public final class JobRunner: Identifiable {
             } catch {
                 finish(runID)
                 return
+            }
+            // Ticket baru berjalan setelah dapat giliran agent, bukan saat menunggu slot.
+            if let ticketID = request.ticket?.id {
+                apply(.ticketStarted(ticketID: ticketID, stageID: request.stage.id))
+                guard job.tickets.first(where: { $0.id == ticketID })?.status
+                        == .running(stageID: request.stage.id) else {
+                    await slots.release()
+                    finish(runID)
+                    return
+                }
             }
             var settled = false
             for await event in adapter.run(request) {
@@ -303,6 +317,25 @@ public final class JobRunner: Identifiable {
         for (runID, target) in targets where matches(target) {
             runs[runID]?.cancel()
         }
+    }
+
+    private func cancelRuns(at stageID: String) {
+        cancelRuns { target in
+            if case .stage(let id) = target { id == stageID } else { false }
+        }
+    }
+
+    /// Menghentikan pekerjaan ticket dan membuang permintaan izinnya.
+    private func cancel(ticket ticketID: String) {
+        cancelRuns { target in
+            if case .ticket(let id, _) = target { return id == ticketID }
+            return false
+        }
+        permissions.removeAll { $0.ticketID == ticketID }
+    }
+
+    private func ticketStatus(_ id: String) -> TicketStatus? {
+        job.tickets.first { $0.id == id }?.status
     }
 
     private func finish(_ runID: UUID) {

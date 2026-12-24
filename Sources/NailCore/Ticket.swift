@@ -43,6 +43,8 @@ public struct Ticket: Identifiable, Codable, Hashable, Sendable {
     public var currentStageID: String?
     /// Id tahap Kerja ke jumlah percobaannya.
     public var attempts: [String: Int] = [:]
+    /// Tahap per ticket yang pernah dijadwalkan untuk ticket ini.
+    public var reachedStages: [String] = []
     /// Temuan terakhir yang harus diperbaiki tahap Kerja.
     public var findings: [String] = []
     public var hasRetriedConflict = false

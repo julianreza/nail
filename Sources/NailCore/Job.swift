@@ -90,6 +90,8 @@ public struct Job: Identifiable, Codable, Sendable {
             guard let stage = workflow.stage(id),
                   [.conversation, .document, .tryOut].contains(stage.kind), canSkip(id) else { return [] }
             stageStatus[id] = .skipped
+            // Coba yang dilewati hanya ditutup; Catat menunggu tes gabungan.
+            guard stage.kind != .tryOut else { return [] }
             return proceed(after: id)
 
         case .documentEdited(let id, let text):
@@ -193,7 +195,11 @@ public struct Job: Identifiable, Codable, Sendable {
             return schedule(i, at: work)
 
         case .ticketRetried(let ticketID):
-            guard let i = ticketIndex(ticketID), !tickets[i].status.isFinished else { return [] }
+            guard let i = ticketIndex(ticketID) else { return [] }
+            switch tickets[i].status {
+            case .needsOwner, .waitingQuota: break
+            default: return []
+            }
             let target = tickets[i].currentStageID ?? workflow.stages.first { $0.kind == .work }?.id
             guard let target, let stage = workflow.stage(target) else { return [] }
             tickets[i].attempts = [:]
@@ -211,8 +217,11 @@ public struct Job: Identifiable, Codable, Sendable {
         case .combinedTestsFinished(let result):
             guard phase == .active else { return [] }
             combinedTests = result
-            guard let tryOut = workflow.stages.first(where: { $0.kind == .tryOut }),
-                  !isFinished(tryOut.id), allTicketsFinished else { return finish() }
+            guard allTicketsFinished else { return finish() }
+            guard let tryOut = workflow.stages.first(where: { $0.kind == .tryOut }) else { return finish() }
+            // Coba yang dilewati hanya ditutup; Catat tetap dibuka setelah tes gabungan.
+            if stageStatus[tryOut.id] == .skipped { return proceed(after: tryOut.id) }
+            guard !isFinished(tryOut.id) else { return finish() }
             stageStatus[tryOut.id] = .waitingOwner
             return []
 
@@ -274,7 +283,8 @@ extension Job {
         if let status = stageStatus[stage.id], status != .notStarted { return true }
         guard stage.kind.isPerTicket else { return false }
         return tickets.contains {
-            $0.currentStageID == stage.id || $0.attempts[stage.id] != nil || $0.status == .merged
+            $0.reachedStages.contains(stage.id) || $0.currentStageID == stage.id
+                || $0.attempts[stage.id] != nil || $0.status == .merged
         }
     }
 
@@ -326,18 +336,18 @@ extension Job {
         return scheduleReadyTickets()
     }
 
-    /// Ticket mulai saat semua ketergantungannya sudah digabung dan tahap Kerjanya belum dijadwalkan.
+    /// Ticket mulai saat semua ketergantungannya sudah digabung dan tahap Kerjanya belum pernah dijadwalkan.
+    /// Ticket yang menunggu digabung punya `currentStageID` kosong juga, jadi riwayat tahapnya yang membedakan.
     private mutating func scheduleReadyTickets() -> [JobEffect] {
         guard let work = workflow.stages.first(where: { $0.kind == .work }) else { return [] }
         var effects: [JobEffect] = []
-        for i in tickets.indices where tickets[i].status == .queued && tickets[i].currentStageID == nil {
+        for i in tickets.indices
+        where tickets[i].status == .queued && tickets[i].currentStageID == nil
+            && tickets[i].reachedStages.isEmpty {
             let ready = tickets[i].dependsOn.allSatisfy { id in
                 tickets.first { $0.id == id }?.status == .merged
             }
-            if ready {
-                tickets[i].currentStageID = work.id
-                effects.append(.runTicketStage(ticketID: tickets[i].id, stageID: work.id))
-            }
+            if ready { effects += schedule(i, at: work) }
         }
         return effects
     }
@@ -345,6 +355,9 @@ extension Job {
     private mutating func schedule(_ i: Int, at stage: Stage) -> [JobEffect] {
         tickets[i].status = .queued
         tickets[i].currentStageID = stage.id
+        if !tickets[i].reachedStages.contains(stage.id) {
+            tickets[i].reachedStages.append(stage.id)
+        }
         return [.runTicketStage(ticketID: tickets[i].id, stageID: stage.id)]
     }
 
