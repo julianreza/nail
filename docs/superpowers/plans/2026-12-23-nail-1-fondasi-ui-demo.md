@@ -665,11 +665,11 @@ Sebelum menulis tampilan, pakai skill `frontend-design:frontend-design` bersama 
 - Jendela minimum 1000×640. Di bawah lebar 1200, panel Dokumen menjadi inspector yang bisa dibuka-tutup.
 - Rel dengan banyak tahap bisa digeser mendatar dan otomatis menampilkan tahap aktif.
 
-- [ ] **Step 1: Bangun layar pekerjaan** sesuai sketsa spec bagian 10, dibuka dengan `AppModel.demo(speed: 1)`: sidebar (project, pekerjaan, "Butuh Anda (n)"), rel, daftar ticket, panel Dokumen dengan `DocTree` dan isi markdown. Baris ticket menampilkan judul, nama dan warna agent, `Badge` status, dan aktivitas terakhir. Tombol keputusan (Setujui, Lanjut, Puas, Gabung) selalu di satu tempat, kanan bawah rel.
-- [ ] **Step 2: Daftarkan foto layar.** `job-gelap`, `job-terang` (1440×900), `job-sempit` (1000×640), `job-padat` (12 tahap, 20 ticket, judul 90 huruf).
-- [ ] **Step 3: Push dan periksa foto layar** dengan cara Task 7 Step 7.
-- [ ] **Step 4: Perbaiki yang terlihat salah** (teks terpotong, kontras kurang dari 4.5:1, tumpang tindih), push, periksa lagi.
-- [ ] **Step 5: Commit** `git commit -m "Add app shell with pipeline rail and job screen"`
+- [x] **Step 1: Bangun layar pekerjaan** sesuai sketsa spec bagian 10, dibuka dengan `AppModel.demo(speed: 1)`: sidebar (project, pekerjaan, "Butuh Anda (n)"), rel, daftar ticket, panel Dokumen dengan `DocTree` dan isi markdown. Baris ticket menampilkan judul, nama dan warna agent, `Badge` status, dan aktivitas terakhir. Tombol keputusan (Setujui, Lanjut, Puas, Gabung) selalu di satu tempat, kanan bawah rel.
+- [x] **Step 2: Daftarkan foto layar.** `job-gelap`, `job-terang` (1440×900), `job-sempit` (1000×640), `job-padat` (12 tahap, 20 ticket, judul 90 huruf).
+- [x] **Step 3: Push dan periksa foto layar** dengan cara Task 7 Step 7.
+- [x] **Step 4: Perbaiki yang terlihat salah** (teks terpotong, kontras kurang dari 4.5:1, tumpang tindih), push, periksa lagi.
+- [x] **Step 5: Commit** `git commit -m "Add app shell with pipeline rail and job screen"`
 
 ---
 
