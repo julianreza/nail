@@ -12,7 +12,9 @@ struct ToolCallCard: View {
     var output: String?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var open = false
+    // Qualified: the nested `State` enum would otherwise shadow SwiftUI's property wrapper
+    // on toolchains that resolve the member type first (the CI runner does).
+    @SwiftUI.State private var open = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
