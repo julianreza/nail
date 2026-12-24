@@ -2,7 +2,10 @@ import Foundation
 
 /// Batas jumlah agen yang bekerja bersamaan. Antre FIFO, dijepit 1 sampai 8.
 public actor AgentSlots {
-    private var limit: Int
+    /// Rentang batas yang sah, dipakai juga oleh `AppSettings`.
+    public static let range: ClosedRange<Int> = 1...8
+
+    public private(set) var limit: Int
     private var active = 0
     private var waiters: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
 
@@ -48,5 +51,5 @@ public actor AgentSlots {
         }
     }
 
-    private static func clamp(_ n: Int) -> Int { Swift.min(Swift.max(n, 1), 8) }
+    private static func clamp(_ n: Int) -> Int { Swift.min(Swift.max(n, range.lowerBound), range.upperBound) }
 }
