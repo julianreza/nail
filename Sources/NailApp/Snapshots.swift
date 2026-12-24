@@ -84,6 +84,8 @@ enum Snapshots {
                 .background(Theme.base).foregroundStyle(Theme.text))),
         SnapshotCase("jadwal", 1440, 900, view: AnyView(screen(scheduleDemo))),
         SnapshotCase("jadwal-kosong", 1000, 640, view: AnyView(screen(emptySchedule))),
+        SnapshotCase("setting", 1440, 900, view: AnyView(screen(settingsDemo))),
+        SnapshotCase("setting-sempit", 1000, 640, view: AnyView(screen(settingsDemo))),
         SnapshotCase("belum-dimulai", 1440, 900, view: AnyView(screen(notStarted))),
         SnapshotCase("log-aktivitas", 1440, 900, settle: 2, view: AnyView(screen(activityDemo))),
         SnapshotCase("menu-bar", 340, 0, settle: 2, view: AnyView(MenuBarView(model: menuBarDemo))),
@@ -215,6 +217,12 @@ enum Snapshots {
     private static var emptySchedule: AppModel {
         let model = AppModel.demo(speed: 0)
         model.select(.schedule)
+        return model
+    }
+
+    private static var settingsDemo: AppModel {
+        let model = AppModel.demo(speed: 0)
+        model.select(.settings)
         return model
     }
 

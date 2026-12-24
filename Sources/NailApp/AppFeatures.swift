@@ -37,6 +37,7 @@ extension AppModel {
         command("butuh", "Buka Butuh Anda", "Semua keputusan dari semua project", "bell") { self.showAttention() }
         command("linimasa", "Buka Linimasa", "Kapan agent bekerja dan menunggu", "clock") { self.select(.timeline) }
         command("dashboard", "Buka Dashboard", "Waktu kerja agent dan hasilnya", "square.grid.2x2") { self.select(.dashboard) }
+        command("setting", "Buka Setting", "Agent bersamaan dan cegah Mac tidur", "gearshape") { self.openSettings() }
         command("jadwal", "Buka Jadwal", "Mulai pekerjaan pada jam tertentu", "calendar") { self.select(.schedule) }
         for runner in runners {
             let job = runner.job

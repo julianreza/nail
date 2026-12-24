@@ -81,12 +81,14 @@ struct RootView: View {
             TimelineScreen(model: model)
         case .schedule:
             ScheduleScreen(model: model)
-        case .agents, nil:
+        case .settings:
+            SettingsScreen(model: model)
+        case nil:
             placeholder
         }
     }
 
-    /// Pengaturan agent belum dibuat.
+    /// Belum ada yang dipilih, atau pekerjaannya sudah tidak ada.
     private var placeholder: some View {
         EmptyState(title: "Segera", detail: "Layar ini menyusul.", symbol: "clock")
             .frame(maxWidth: 420)

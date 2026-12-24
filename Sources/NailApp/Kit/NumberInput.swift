@@ -6,10 +6,14 @@ struct KitNumberInput: View {
     @Binding var value: Int
     var range: ClosedRange<Int>
     var suffix: String?
+    var detail: String?
 
     var body: some View {
         HStack(spacing: 14) {
-            Text(label).font(.nail(14, .semibold))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).font(.nail(14, .semibold))
+                if let detail { Text(detail).font(.nail(13)).foregroundStyle(Theme.secondary) }
+            }
             Spacer(minLength: 12)
             HStack(spacing: 0) {
                 step(symbol: "minus", help: "Kurangi \(label)", enabled: value > range.lowerBound) { value -= 1 }

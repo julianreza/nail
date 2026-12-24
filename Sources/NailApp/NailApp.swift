@@ -113,6 +113,7 @@ struct NailApp: App {
                     .disabled(model.showsNewJob || model.openDocument != nil)
             }
             CommandGroup(replacing: .appInfo) { AboutCommand() }
+            CommandGroup(replacing: .appSettings) { SettingsCommand(model: model) }
             // Galeri komponen tetap bisa dibuka, sekarang dari menu Jendela.
             CommandGroup(after: .windowList) { GalleryCommand() }
         }
@@ -158,6 +159,21 @@ struct AboutCommand: View {
 
     var body: some View {
         Button("Tentang Nail") { openWindow(id: "tentang") }
+    }
+}
+
+/// Menu app → "Setting…". Jendela utama dibuka dulu, kalau-kalau sedang tertutup.
+private struct SettingsCommand: View {
+    let model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Setting…") {
+            openWindow(id: "utama")
+            model.openSettings()
+        }
+        .keyboardShortcut(",", modifiers: [.command])
+        .disabled(model.showsNewJob || model.openDocument != nil)
     }
 }
 
@@ -381,6 +397,19 @@ enum DemoRun {
         await openPalette()
         await press("\u{1B}", 53)
         check("Esc menutup tanpa pindah layar", !model.showsPalette && model.selection == .schedule)
+
+        await openPalette()
+        for letter in "setting" { await press(String(letter), 0) }
+        await press("\r", 36)
+        check("pencarian cepat membuka Setting", model.selection == .settings && !model.showsPalette)
+        model.select(.dashboard)
+        model.showsPalette = true
+        model.openSettings()
+        check("⌘, menutup pencarian dan membuka Setting", model.selection == .settings && !model.showsPalette)
+        let editing = AppModel(selection: .workflows)
+        editing.editorHasUnsaved = { true }
+        editing.openSettings()
+        check("alur belum disimpan ditanya dulu", editing.selection == .workflows && editing.showsDiscardPrompt)
 
         model.prepareSchedule(project: "toko", title: "Promo", request: "Promo", workflow: Workflow.builtIns[2])
         let job = model.runners[model.runners.count - 1]

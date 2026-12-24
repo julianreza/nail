@@ -9,7 +9,7 @@ import Observation
 final class AppModel {
     /// Apa yang sedang dibuka.
     ///
-    /// `ticket`, `workflows`, dan `agents` dibuat sekarang karena disebut rencana, tetapi
+    /// `ticket` dan `workflows` dibuat sekarang karena disebut rencana, tetapi
     /// baru dipakai Task 9 sampai 11; Task 8 baru memilih pekerjaan.
     enum Selection: Hashable {
         case job(UUID)
@@ -17,9 +17,9 @@ final class AppModel {
         case dashboard
         case attention
         case workflows
-        case agents
         case timeline
         case schedule
+        case settings
     }
 
     var runners: [JobRunner]
@@ -103,7 +103,7 @@ final class AppModel {
     var selected: JobRunner? {
         switch selection {
         case .job(let id), .ticket(let id, _): runners.first { $0.id == id }
-        case .dashboard, .attention, .workflows, .agents, .timeline, .schedule, nil: nil
+        case .dashboard, .attention, .workflows, .timeline, .schedule, .settings, nil: nil
         }
     }
 
@@ -145,6 +145,12 @@ final class AppModel {
     /// Menampilkan apa yang sedang menunggu pemilik.
     func showAttention() {
         select(.attention)
+    }
+
+    /// Pintu masuk Setting. Pencarian cepat ditutup supaya layarnya terlihat.
+    func openSettings() {
+        showsPalette = false
+        select(.settings)
     }
 
     /// Membuka pekerjaan atau ticket yang tepat dari satu entri "Butuh Anda".
