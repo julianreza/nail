@@ -454,6 +454,34 @@ enum DemoRun {
         check("batas yang ditekan cepat berakhir di angka terakhir", applied == 8 && busy.settings.agentLimit == 8)
         check("setelan kembali setelah app dibuka lagi",
               AppModel.demo(speed: 0, defaults: store).settings == AppSettings(agentLimit: 8, keepsAwake: false))
+
+        // Lompatan panjang di strip (Dashboard ke Setting) dan sebaliknya.
+        let top = CGRect(x: 14, y: 132, width: 44, height: 44), bottom = CGRect(x: 14, y: 826, width: 44, height: 44)
+        for (name, from, to) in [("turun", top, bottom), ("naik", bottom, top)] {
+            let sign: CGFloat = to.minY > from.minY ? 1 : -1
+            var shortest = CGFloat.infinity, past = -CGFloat.infinity
+            for step in 0...200 {
+                let r = LiquidSpan(from: from, to: to, axis: .vertical, radius: 22, progress: Double(step) / 200).current()
+                shortest = min(shortest, r.height)
+                past = max(past, sign * (r.minY - to.minY), sign * (r.maxY - to.maxY))
+            }
+            print(String(format: "      %@: panjang terpendek %.1f, lewat tujuan %.1f", name, shortest, past))
+            check("penanda \(name) jauh tidak gepeng dan tidak keluar kapsul", shortest >= 28 && past <= 8.01)
+        }
+        // Lompatan pendek tetap persis pegasnya, tanpa batas.
+        let near = top.offsetBy(dx: 0, dy: 50)
+        var drift: CGFloat = 0
+        for step in 0..<200 {
+            let progress = Double(step) / 200, t = progress * LiquidSpan.duration
+            let lead = Liquid.spring(t, response: 0.30, damping: 0.72)
+            let trail = Liquid.spring(t - 0.07, response: 0.46, damping: 0.62)
+            let hi = Liquid.mix(top.maxY, near.maxY, lead)
+            let lo = min(Liquid.mix(top.minY, near.minY, trail), hi - 8)
+            let r = LiquidSpan(from: top, to: near, axis: .vertical, radius: 22, progress: progress).current()
+            drift = max(drift, abs(r.minY - lo), abs(r.maxY - hi), abs(r.minX - top.minX), abs(r.width - top.width))
+        }
+        check("penanda jarak dekat memantul seperti pegasnya", drift < 0.01)
+
         window.close()
         return failures == 0 ? 0 : 1
     }

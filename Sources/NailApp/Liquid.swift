@@ -191,6 +191,9 @@ private struct Melt<Key: Hashable>: ViewModifier {
 /// pinggang menyempit selama tertarik.
 nonisolated struct LiquidSpan: Shape {
     static let duration = 0.95
+    /// Pantulan paling jauh melewati tujuan, dalam poin. Pegas memantul sebanding jarak;
+    /// tanpa batas, lompatan panjang menggepengkan penanda dan membawanya keluar wadah.
+    static let bounce: CGFloat = 8
     var from: CGRect
     var to: CGRect
     var axis: Axis
@@ -200,17 +203,23 @@ nonisolated struct LiquidSpan: Shape {
 
     static func ends(_ r: CGRect, _ axis: Axis) -> (CGFloat, CGFloat) { axis == .vertical ? (r.minY, r.maxY) : (r.minX, r.maxX) }
 
+    /// `Liquid.mix` yang tidak melewati `b` lebih dari `bounce`.
+    private static func mix(_ a: CGFloat, _ b: CGFloat, _ p: Double) -> CGFloat {
+        let value = Liquid.mix(a, b, p)
+        return b < a ? max(value, b - bounce) : min(value, b + bounce)
+    }
+
     func current() -> CGRect {
         guard progress < 1 else { return to }
         let t = progress * Self.duration
         let lead = Liquid.spring(t, response: 0.30, damping: 0.72)
         let trail = Liquid.spring(t - 0.07, response: 0.46, damping: 0.62)
         let a = Self.ends(from, axis), b = Self.ends(to, axis), forward = b.0 + b.1 >= a.0 + a.1
-        let lo = Liquid.mix(a.0, b.0, forward ? trail : lead), hi = Liquid.mix(a.1, b.1, forward ? lead : trail)
+        let lo = Self.mix(a.0, b.0, forward ? trail : lead), hi = Self.mix(a.1, b.1, forward ? lead : trail)
         let start = min(lo, hi - 8)
         return axis == .vertical
-            ? CGRect(x: Liquid.mix(from.minX, to.minX, trail), y: start, width: Liquid.mix(from.width, to.width, trail), height: hi - start)
-            : CGRect(x: start, y: Liquid.mix(from.minY, to.minY, trail), width: hi - start, height: Liquid.mix(from.height, to.height, trail))
+            ? CGRect(x: Self.mix(from.minX, to.minX, trail), y: start, width: Self.mix(from.width, to.width, trail), height: hi - start)
+            : CGRect(x: start, y: Self.mix(from.minY, to.minY, trail), width: hi - start, height: Self.mix(from.height, to.height, trail))
     }
 
     func path(in _: CGRect) -> Path {
