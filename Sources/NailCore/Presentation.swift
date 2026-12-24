@@ -188,7 +188,11 @@ private func derivedStatus(of stage: Stage, in job: Job) -> StageStatus {
 private func position(of ticket: Ticket, stageID: String, in job: Job) -> Int {
     if ticket.status == .merged { return 1 }
     guard let index = stageIndex(stageID, in: job) else { return -1 }
-    guard let current = ticket.currentStageID, let at = stageIndex(current, in: job) else { return -1 }
+    // Ticket yang menunggu digabung tidak punya tahap berjalan: semua tahap per ticket sudah dilewatinya.
+    guard let current = ticket.currentStageID else {
+        return ticket.reachedStages.isEmpty ? -1 : 1
+    }
+    guard let at = stageIndex(current, in: job) else { return -1 }
     return at == index ? 0 : (at > index ? 1 : -1)
 }
 

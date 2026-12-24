@@ -59,6 +59,8 @@ public final class JobRunner: Identifiable {
     private var targets: [UUID: RunTarget] = [:]
     private var sessions: [String: String] = [:]
     private var drafts: [String: String] = [:]
+    /// Agent yang meminta izin, menurut id izinnya.
+    private var permissionAgents: [UUID: AgentID] = [:]
 
     private enum RunTarget: Equatable {
         case stage(stageID: String)
@@ -126,9 +128,12 @@ public final class JobRunner: Identifiable {
 
     public func answer(_ permission: PendingPermission, _ decision: PermissionDecision) {
         permissions.removeAll { $0.id == permission.id }
+        // Jawaban harus ke agent yang meminta izin, bukan ke agent pengganti tahap itu.
+        let agent = permissionAgents.removeValue(forKey: permission.id)
+            ?? job.tickets.first { $0.id == permission.ticketID }?
+                .currentStageID.flatMap(job.stage)?.agent
         apply(.permissionAnswered(ticketID: permission.ticketID))
-        guard let stage = job.tickets.first(where: { $0.id == permission.ticketID })?
-            .currentStageID.flatMap(job.stage), let adapter = adapters[stage.agent] else { return }
+        guard let agent, let adapter = adapters[agent] else { return }
         Task { await adapter.answer(permission: permission.id, decision) }
     }
 
@@ -265,6 +270,7 @@ public final class JobRunner: Identifiable {
         case .permission(let id, let command):
             guard let ticket = request.ticket else { return false }
             permissions.append(PendingPermission(id: id, ticketID: ticket.id, command: command))
+            permissionAgents[id] = request.stage.agent
             apply(.permissionNeeded(ticketID: ticket.id, command: command))
             return false
         case .finished(let result):
@@ -331,11 +337,18 @@ public final class JobRunner: Identifiable {
             if case .ticket(let id, _) = target { return id == ticketID }
             return false
         }
-        permissions.removeAll { $0.ticketID == ticketID }
+        dropPermissions(for: ticketID)
     }
 
-    private func ticketStatus(_ id: String) -> TicketStatus? {
-        job.tickets.first { $0.id == id }?.status
+    private func ticketStatus(_ ticketID: String) -> TicketStatus? {
+        job.tickets.first { $0.id == ticketID }?.status
+    }
+
+    private func dropPermissions(for ticketID: String) {
+        for id in permissions.filter({ $0.ticketID == ticketID }).map(\.id) {
+            permissionAgents[id] = nil
+        }
+        permissions.removeAll { $0.ticketID == ticketID }
     }
 
     private func finish(_ runID: UUID) {

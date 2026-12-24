@@ -229,3 +229,27 @@ private func pass(_ id: String, _ j: inout Job) -> [JobEffect] {
     d.remove("test")
     #expect(throws: WorkflowEditError.changesStartedStage("test")) { try j.editWorkflow(d.workflow) }
 }
+
+// MARK: - Perbaikan mesin, putaran kedua
+
+/// Coba yang dilewati setelah tes gabungan selesai langsung membuka Catat;
+/// pekerjaan tidak boleh berhenti di situ.
+@Test func skippingTryOutAfterCombinedTestsOpensNotes() {
+    var (j, _) = withTickets([Ticket(id: "T01", title: "a")])
+    #expect(pass("T01", &j) == [.runCombinedTests])
+    _ = j.apply(.combinedTestsFinished(.init(passed: true, summary: "12 tes lulus")))
+    #expect(j.stageStatus["coba"] == .waitingOwner)
+    #expect(j.apply(.skipped(stageID: "coba")) == [.runStage(stageID: "catat")])
+    #expect(j.stageStatus["coba"] == .skipped && j.stageStatus["catat"] == .running)
+}
+
+/// Pecah ticket yang ticketnya sudah dijadwalkan tidak boleh diulang;
+/// daftar ticket yang sedang berjalan akan tertimpa.
+@Test func rerunCannotOverwriteStartedTickets() {
+    var (j, _) = withTickets([Ticket(id: "T01", title: "a")])
+    #expect(j.stageStatus["ticket"] == .done)
+    #expect(j.apply(.stageRerun(stageID: "ticket")).isEmpty)
+    #expect(j.stageStatus["ticket"] == .done)
+    #expect(j.tickets.map(\.id) == ["T01"])
+    #expect(j.tickets[0].status == .queued && j.tickets[0].currentStageID == "develop")
+}

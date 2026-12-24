@@ -170,3 +170,15 @@ private func runner(_ job: Job) -> JobRunner {
     #expect(items.first?.stageID == "spec")
     #expect(items.first?.detail == "Menunggu kuota")
 }
+
+/// Ticket yang sudah lulus dan menunggu digabung berarti tahap per ticket-nya selesai.
+@Test func ticketsWaitingToMergeShowTheirStagesDone() {
+    var job = ticketsJob([Ticket(id: "T01", title: "a"), Ticket(id: "T02", title: "b")])
+    passChecks("T01", &job)
+    passChecks("T02", &job)
+    #expect(job.tickets.allSatisfy { $0.status == .queued && $0.currentStageID == nil })
+    let items = pipeline(for: job)
+    #expect(items.first { $0.id == "develop" }?.status == .done)
+    #expect(items.first { $0.id == "test" }?.status == .done)
+    #expect(items.first { $0.id == "review" }?.status == .done)
+}

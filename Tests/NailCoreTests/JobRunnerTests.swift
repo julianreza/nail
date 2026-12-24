@@ -349,6 +349,33 @@ private func waitFor(_ condition: @MainActor () -> Bool) async {
     #expect(runner.job.tickets.allSatisfy { $0.status == .merged })
 }
 
+/// Jawaban izin dikirim ke agent yang memintanya, bukan ke agent pengganti.
+@MainActor @Test func permissionAnswerGoesToTheAskingAgent() async {
+    let permit = UUID()
+    let asking = Flag(true)
+    let claude = FakeAdapter { request in
+        if request.stage.kind == .work, request.ticket?.id == "T01", asking.value {
+            asking.value = false
+            return [.init(event: .permission(id: permit, command: "npm publish")),
+                    .init(event: .finished(.work(changedFiles: [])))]
+        }
+        return standardScript(request)
+    }
+    let codex = FakeAdapter(id: .codex, script: standardScript)
+    let job = Job(project: "nail", title: "Tombol login mati",
+                  request: "Tombol login tidak bereaksi", workflow: Workflow.builtIns[2])
+    let runner = JobRunner(job: job, adapters: [.claude: claude, .codex: codex],
+                           slots: AgentSlots(), operations: FakeOperations())
+    runner.send(.start)
+    await waitFor { runner.permissions.count == 1 }
+    runner.changeAgent(.codex, stageID: "develop")
+    runner.answer(runner.permissions[0], .once)
+    await waitFor { runner.job.tickets[0].status == .merged }
+    #expect(await claude.decision(for: permit) == .once)
+    #expect(await codex.decision(for: permit) == nil)
+    #expect(runner.job.tickets[0].status == .merged)
+}
+
 /// Ulangi saat tahap masih berjalan ditolak Job, jadi agentnya tidak boleh dihentikan.
 @MainActor @Test func rerunOfRunningStageKeepsTheRun() async {
     let adapter = FakeAdapter { request in

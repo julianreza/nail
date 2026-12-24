@@ -89,9 +89,10 @@ public struct Job: Identifiable, Codable, Sendable {
         case .skipped(let id):
             guard let stage = workflow.stage(id),
                   [.conversation, .document, .tryOut].contains(stage.kind), canSkip(id) else { return [] }
+            let wasWaiting = stageStatus[id] == .waitingOwner
             stageStatus[id] = .skipped
-            // Coba yang dilewati hanya ditutup; Catat menunggu tes gabungan.
-            guard stage.kind != .tryOut else { return [] }
+            // Coba yang dilewati sebelum tes gabungan hanya ditutup; Catat menunggu hasil tes.
+            guard stage.kind != .tryOut || wasWaiting else { return [] }
             return proceed(after: id)
 
         case .documentEdited(let id, let text):
@@ -110,6 +111,8 @@ public struct Job: Identifiable, Codable, Sendable {
 
         case .stageRerun(let id):
             guard let stage = workflow.stage(id), !stage.kind.isPerTicket else { return [] }
+            // Pecah ticket yang ticketnya sudah dijadwalkan tidak boleh diulang; daftarnya akan tertimpa.
+            if stage.kind == .ticketSplit, tickets.contains(where: { !$0.reachedStages.isEmpty }) { return [] }
             switch stageStatus[id] ?? .notStarted {
             case .done, .needsReview, .waitingQuota, .failed: return reopen(stage)
             default: return []
