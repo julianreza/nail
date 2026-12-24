@@ -75,16 +75,29 @@ struct CountBadge: View {
 
 /// Pil id ticket, mis. T03. Coral kalau ticket itu yang butuh pemilik.
 struct TicketTag: View {
+    /// Tempat pilnya dipakai: pil biasa timbul, titik di rel alur duduk cekung di garisnya.
+    enum Place {
+        case pill, rail
+    }
+
     let id: String
     var needsOwner = false
+    var place: Place = .pill
 
     var body: some View {
         Text(id)
             .font(.nail(12, .bold))
-            .foregroundStyle(needsOwner ? Theme.onCoral : Theme.text)
+            .foregroundStyle(needsOwner ? Theme.onCoral : (place == .rail ? Theme.secondary : Theme.text))
             .padding(.horizontal, 7)
-            .frame(minHeight: 24)
-            .surface(RoundedRectangle(cornerRadius: 12, style: .continuous), .small(0.8),
+            .frame(minWidth: place == .rail ? 36 : nil, minHeight: 24)
+            .surface(RoundedRectangle(cornerRadius: 12, style: .continuous), depth, amount: 0.8,
                      fill: needsOwner ? Theme.coral : Theme.base)
+    }
+
+    private var depth: Depth {
+        // Pil di galeri dan layar lain timbul kecil seperti komponen aslinya; titik di
+        // rel alur duduk cekung, kecuali yang butuh pemilik: pil coral yang menonjol.
+        if place == .pill { return .small(0.8) }
+        return needsOwner ? .small(1.1) : .sunken
     }
 }
