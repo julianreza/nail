@@ -19,6 +19,9 @@ public struct ScheduledStart: Identifiable, Codable, Hashable, Sendable {
 /// jadi ditanyakan dulu; sisanya langsung dimulai. Urutan asal dipertahankan.
 public func dueStarts(_ all: [ScheduledStart], now: Date, appOpenedAt: Date)
     -> (start: [ScheduledStart], ask: [ScheduledStart]) {
-    let due = all.filter { $0.at <= now }
-    return (due.filter { $0.at >= appOpenedAt }, due.filter { $0.at < appOpenedAt })
+    // `Date`'s `<=` and `>=` crash on this toolchain (Swift 6.2 + macOS 26 SDK);
+    // `<`, `>` and `==` are fine, so the inclusive bounds are written out.
+    let due = all.filter { $0.at < now || $0.at == now }
+    return (due.filter { $0.at > appOpenedAt || $0.at == appOpenedAt },
+            due.filter { $0.at < appOpenedAt })
 }

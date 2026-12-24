@@ -291,6 +291,34 @@ private func waitFor(_ condition: @MainActor () -> Bool) async {
     #expect(runner.job.stageStatus["brainstorm"] == .failed("Claude belum terpasang"))
 }
 
+@MainActor @Test func draftsAreReadableByTheView() async {
+    let runner = JobRunner(job: featureJob(), adapters: [.claude: FakeAdapter(script: standardScript)],
+                           slots: AgentSlots(), operations: FakeOperations())
+    runner.send(.start)
+    await runner.waitUntilIdle()
+    #expect(runner.drafts["brainstorm"] == "# Brainstorm\n\nIsi draf.")
+}
+
+/// Selama agent masih menjawab, Lanjut dan pesan baru tidak boleh diproses.
+@MainActor @Test func acceptAndReplyWaitForTheAgent() async {
+    let runner = JobRunner(job: featureJob(), adapters: [.claude: FakeAdapter { request in
+        if request.stage.kind == .conversation {
+            return [.init(delay: .milliseconds(120),
+                          event: .finished(.conversation(reply: "Saya tulis.", draft: "# Draf")))]
+        }
+        return standardScript(request)
+    }], slots: AgentSlots(), operations: FakeOperations())
+    runner.send(.start)
+    await waitFor { runner.thinking.contains("brainstorm") }
+    runner.acceptConversation(stageID: "brainstorm")
+    runner.say("Pesan kedua", stageID: "brainstorm")
+    #expect(runner.job.stageStatus["brainstorm"] == .waitingOwner)
+    #expect(runner.job.documents["brainstorm"] == nil)
+    #expect(runner.chats["brainstorm"]?.contains { $0.fromOwner } != true)
+    await runner.waitUntilIdle()
+    #expect(runner.drafts["brainstorm"] == "# Draf")
+}
+
 @MainActor @Test func demoDataGivesFourLiveJobs() async {
     let runners = DemoData.runners(speed: 0)
     #expect(runners.count == 4)

@@ -51,6 +51,8 @@ public final class JobRunner: Identifiable {
     public private(set) var permissions: [PendingPermission] = []
     /// Id tahap yang sedang dikerjakan agent.
     public private(set) var thinking: Set<String> = []
+    /// Draf terakhir per tahap Percakapan, dipakai tombol Lanjut dan panel draf.
+    public private(set) var drafts: [String: String] = [:]
 
     private let adapters: [AgentID: any AgentAdapter]
     private let slots: AgentSlots
@@ -58,7 +60,6 @@ public final class JobRunner: Identifiable {
     private var runs: [UUID: Task<Void, Never>] = [:]
     private var targets: [UUID: RunTarget] = [:]
     private var sessions: [String: String] = [:]
-    private var drafts: [String: String] = [:]
     /// Agent yang meminta izin, menurut id izinnya.
     private var permissionAgents: [UUID: AgentID] = [:]
 
@@ -111,18 +112,25 @@ public final class JobRunner: Identifiable {
         }
     }
 
-    public func say(_ text: String, stageID: String) {
+    /// Menambahkan pesan pemilik dan meminta agent menjawab. Teks kosong dan pesan
+    /// saat agent masih menjawab diabaikan, supaya percakapan tidak punya dua run.
+    /// Mengembalikan `false` kalau pesannya tidak masuk; tampilan memakai itu untuk
+    /// tidak mengosongkan teks yang sedang diketik.
+    @discardableResult
+    public func say(_ text: String, stageID: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty, !thinking.contains(stageID) else { return false }
         chats[stageID, default: []].append(ChatMessage(fromOwner: true, text: trimmed))
         guard let stage = job.stage(stageID), stage.kind == .conversation,
-              job.stageStatus[stageID] == .waitingOwner else { return }
+              job.stageStatus[stageID] == .waitingOwner else { return true }
         startRun(stageID: stageID, ticketID: nil, message: trimmed)
+        return true
     }
 
     /// Tombol Lanjut memakai draf terakhir dari agent.
     public func acceptConversation(stageID: String) {
-        guard let draft = drafts[stageID], !draft.isEmpty else { return }
+        guard !thinking.contains(stageID),
+              let draft = drafts[stageID], !draft.isEmpty else { return }
         send(.conversationAccepted(stageID: stageID, draft: draft))
     }
 
