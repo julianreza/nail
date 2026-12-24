@@ -247,6 +247,8 @@ AgentAdapter (protocol)
 
 Teks di atas coral selalu `#2B2A2D`. Radius: kartu 28, panel 26, tombol dan isian berbentuk pil.
 
+**Sidebar dua kolom dan Setting** (disetujui pemilik 25 Desember 2026): sidebar sekarang berupa strip ikon timbul dengan logo Nail di puncaknya, ditambah kolom pekerjaan di sebelahnya. Layar Setting sudah ada. Rinciannya di [rancangan sidebar dua kolom](2026-12-25-sidebar-dua-kolom-setting-design.md).
+
 **Komponen: susunan dan perilaku dari [affectUI](https://www.affectui.com/components)**, ditulis ulang di SwiftUI dalam gaya di atas.
 - Sumbernya kode resmi di GitHub (`flohoeller/affectui`, lisensi MIT). Pemberitahuan lisensinya disertakan di app dan repo.
 - Semua 51 komponen gratis dan 4 efek gerak dibuat ulang dan terlihat di halaman Galeri.
@@ -298,7 +300,7 @@ Teks di atas coral selalu `#2B2A2D`. Radius: kartu 28, panel 26, tombol dan isia
 
 **Layar ticket:** langkah sesuai alurnya; aktivitas agent; perubahan kode; temuan review; tombol Hentikan, Ulangi tahap, Ganti agent.
 
-**Lainnya:** pengaturan agent (terpasang, login, versi), pencarian cepat ⌘K. Bahasa UI Indonesia, dengan istilah teknis tetap dalam bahasa Inggris **[usulan]**. Bahasa dokumen mengikuti bahasa pemilik di percakapan.
+**Lainnya:** layar Setting (agent bersamaan, cegah Mac tidur, status agent), pencarian cepat ⌘K. Pengaturan agent yang lebih rinci (terpasang, login, versi) menyusul bersama agent sungguhan. Bahasa UI Indonesia, dengan istilah teknis tetap dalam bahasa Inggris **[usulan]**. Bahasa dokumen mengikuti bahasa pemilik di percakapan.
 
 ## 10a. Fitur tambahan
 

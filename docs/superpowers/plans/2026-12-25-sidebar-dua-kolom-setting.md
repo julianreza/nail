@@ -66,7 +66,7 @@ Garis dasar 25 Desember 2026: 113 tes lulus, dan `--features-verify`, `--newjob-
 - `AgentSlots.range: ClosedRange<Int>` (`public static let`, `1...8`) dan `public private(set) var limit: Int`
 - `public struct AppSettings: Equatable, Sendable` dengan `var agentLimit: Int` yang selalu dijepit ke `AgentSlots.range`, `var keepsAwake: Bool`, `init(agentLimit: Int = 3, keepsAwake: Bool = true)`, `init(from defaults: UserDefaults)`, `func save(to defaults: UserDefaults)`
 
-- [ ] **Step 1: Tulis tes yang gagal**
+- [x] **Step 1: Tulis tes yang gagal**
 
 ```swift
 import Foundation
@@ -111,10 +111,10 @@ private func withDefaults(_ body: (UserDefaults) -> Void) {
 }
 ```
 
-- [ ] **Step 2: Jalankan** `scripts/test.sh --filter AppSettingsTests`. Expected: gagal kompilasi, `AppSettings` belum ada.
-- [ ] **Step 3: Buat `AppSettings`** dengan kunci `agentLimit` dan `keepsAwake`. Baca lewat `object(forKey:) as? Int` dan `as? Bool`, bukan `integer(forKey:)`, supaya nilai yang tidak ada bisa dibedakan dari 0. Pindahkan rentang 1 sampai 8 di `AgentSlots.clamp` ke `AgentSlots.range`.
-- [ ] **Step 4: Jalankan** `scripts/test.sh`. Expected: 117 tes lulus.
-- [ ] **Step 5: Commit** `git commit -m "Add stored app settings"`
+- [x] **Step 2: Jalankan** `scripts/test.sh --filter AppSettingsTests`. Expected: gagal kompilasi, `AppSettings` belum ada.
+- [x] **Step 3: Buat `AppSettings`** dengan kunci `agentLimit` dan `keepsAwake`. Baca lewat `object(forKey:) as? Int` dan `as? Bool`, bukan `integer(forKey:)`, supaya nilai yang tidak ada bisa dibedakan dari 0. Pindahkan rentang 1 sampai 8 di `AgentSlots.clamp` ke `AgentSlots.range`.
+- [x] **Step 4: Jalankan** `scripts/test.sh`. Expected: 117 tes lulus.
+- [x] **Step 5: Commit** `git commit -m "Add stored app settings"`
 
 ---
 
@@ -132,7 +132,7 @@ private func withDefaults(_ body: (UserDefaults) -> Void) {
   - `AppModel.demo(speed: Double, defaults: UserDefaults? = nil) -> AppModel`
   - `private(set) var settings: AppSettings`, `func setAgentLimit(_ limit: Int)`, `func setKeepsAwake(_ on: Bool)`
 
-- [ ] **Step 1: Tulis tes yang gagal** di `JobRunnerTests.swift`
+- [x] **Step 1: Tulis tes yang gagal** di `JobRunnerTests.swift`
 
 ```swift
 @MainActor @Test func raisingTheLimitStartsQueuedDemoWork() async throws {
@@ -165,11 +165,11 @@ private func withDefaults(_ body: (UserDefaults) -> Void) {
 }
 ```
 
-- [ ] **Step 2: Jalankan** `scripts/test.sh --filter Limit`. Expected: gagal kompilasi, `runners` belum menerima `slots`.
-- [ ] **Step 3: Sambungkan slot.** `demo` membaca `AppSettings(from:)` kalau `defaults` ada, membuat satu `AgentSlots(limit: settings.agentLimit)`, lalu memberikannya ke `DemoData.runners` dan `AppModel`. Hanya `NailApp.init` yang mengirim `defaults: .standard`; foto dan pemeriksaan memakai `nil`, yang berarti tidak membaca dan tidak menyimpan.
-- [ ] **Step 4: Buat kedua fungsi pengubah.** Keduanya mengubah `settings` lalu menyimpan kalau `defaults` ada. `setAgentLimit` menerapkan batas lewat `Task { await slots.setLimit(settings.agentLimit) }`, yang membaca nilai terbaru saat berjalan, bukan nilai saat ditekan. `setKeepsAwake` memanggil `updateSleep()`.
-- [ ] **Step 5: Lebarkan cegah tidur.** Hapus `keepsAwake` dan `startedBySchedule` dari `AppModel`. Di `updateSleep()`, syaratnya menjadi `settings.keepsAwake && (!scheduled.isEmpty || !liveRuns.isEmpty)`; `liveRuns` sudah mengecualikan yang menunggu pemilik. Alasan aktivitasnya "Agent Nail bekerja atau terjadwal". Sakelar di `ScheduleScreen` memakai `settings.keepsAwake` dan `setKeepsAwake`, dengan penjelasan "Selama agent bekerja atau ada jadwal".
-- [ ] **Step 6: Tambah pemeriksaan** di akhir `verifyFeatures()`, sebelum `window.close()`
+- [x] **Step 2: Jalankan** `scripts/test.sh --filter Limit`. Expected: gagal kompilasi, `runners` belum menerima `slots`.
+- [x] **Step 3: Sambungkan slot.** `demo` membaca `AppSettings(from:)` kalau `defaults` ada, membuat satu `AgentSlots(limit: settings.agentLimit)`, lalu memberikannya ke `DemoData.runners` dan `AppModel`. Hanya `NailApp.init` yang mengirim `defaults: .standard`; foto dan pemeriksaan memakai `nil`, yang berarti tidak membaca dan tidak menyimpan.
+- [x] **Step 4: Buat kedua fungsi pengubah.** Keduanya mengubah `settings` lalu menyimpan kalau `defaults` ada. `setAgentLimit` menerapkan batas lewat `Task { await slots.setLimit(settings.agentLimit) }`, yang membaca nilai terbaru saat berjalan, bukan nilai saat ditekan. `setKeepsAwake` memanggil `updateSleep()`.
+- [x] **Step 5: Lebarkan cegah tidur.** Hapus `keepsAwake` dan `startedBySchedule` dari `AppModel`. Di `updateSleep()`, syaratnya menjadi `settings.keepsAwake && (!scheduled.isEmpty || !liveRuns.isEmpty)`; `liveRuns` sudah mengecualikan yang menunggu pemilik. Alasan aktivitasnya "Agent Nail bekerja atau terjadwal". Sakelar di `ScheduleScreen` memakai `settings.keepsAwake` dan `setKeepsAwake`, dengan penjelasan "Selama agent bekerja atau ada jadwal".
+- [x] **Step 6: Tambah pemeriksaan** di akhir `verifyFeatures()`, sebelum `window.close()`
 
 ```swift
 let suite = "nail-periksa-\(UUID().uuidString)"
@@ -189,8 +189,8 @@ check("setelan kembali setelah app dibuka lagi",
       AppModel.demo(speed: 0, defaults: store).settings == AppSettings(agentLimit: 8, keepsAwake: false))
 ```
 
-- [ ] **Step 7: Jalankan** `scripts/test.sh`, lalu build dan `"$B" --features-verify`. Expected: 119 tes lulus; semua baris `LULUS`, termasuk tiga baris "Mac" yang lama.
-- [ ] **Step 8: Commit** `git commit -m "Apply agent limit and keep-awake settings to every job"`
+- [x] **Step 7: Jalankan** `scripts/test.sh`, lalu build dan `"$B" --features-verify`. Expected: 119 tes lulus; semua baris `LULUS`, termasuk tiga baris "Mac" yang lama.
+- [x] **Step 8: Commit** `git commit -m "Apply agent limit and keep-awake settings to every job"`
 
 ---
 
@@ -204,7 +204,7 @@ check("setelan kembali setelah app dibuka lagi",
 - Consumes: `settings`, `setAgentLimit`, `setKeepsAwake` dari Task 2
 - Produces: `AppModel.Selection.settings` (menggantikan `.agents`, yang tidak pernah punya layar), `func openSettings()`, `struct SettingsScreen: View` dengan `let model: AppModel`
 
-- [ ] **Step 1: Tambah pemeriksaan yang gagal** di `verifyFeatures()`, setelah pemeriksaan Esc
+- [x] **Step 1: Tambah pemeriksaan yang gagal** di `verifyFeatures()`, setelah pemeriksaan Esc
 
 ```swift
 await openPalette()
@@ -221,12 +221,12 @@ editing.openSettings()
 check("alur belum disimpan ditanya dulu", editing.selection == .workflows && editing.showsDiscardPrompt)
 ```
 
-- [ ] **Step 2: Build.** Expected: gagal, `.settings` dan `openSettings` belum ada.
-- [ ] **Step 3: Rute dan pintu masuk.**
+- [x] **Step 2: Build.** Expected: gagal, `.settings` dan `openSettings` belum ada.
+- [x] **Step 3: Rute dan pintu masuk.**
   - `openSettings()` menutup pencarian cepat lalu memanggil `select(.settings)`.
   - Pencarian cepat: "Buka Setting", keterangan "Agent bersamaan dan cegah Mac tidur", simbol `gearshape`, diletakkan sebelum "Buka Jadwal" supaya pemeriksaan panah yang lama tetap berlaku.
   - `SettingsCommand` di `CommandGroup(replacing: .appSettings)`: tombol "Setting…", ⌘, , memanggil `openWindow(id: "utama")` lalu `openSettings()`. Mati dengan syarat yang sama seperti Pencarian Cepat.
-- [ ] **Step 4: Buat `SettingsScreen`.** Judul, jarak, dan `ScrollView` mengikuti `ScheduleScreen`. Dua `kitCard(padding: 22, radius: Theme.sectionRadius)` berdampingan, bertumpuk lewat `ViewThatFits` kalau tidak muat (lebar minimum kartu 340).
+- [x] **Step 4: Buat `SettingsScreen`.** Judul, jarak, dan `ScrollView` mengikuti `ScheduleScreen`. Dua `kitCard(padding: 22, radius: Theme.sectionRadius)` berdampingan, bertumpuk lewat `ViewThatFits` kalau tidak muat (lebar minimum kartu 340).
 
 | Tempat | Teks |
 |---|---|
@@ -238,9 +238,9 @@ check("alur belum disimpan ditanya dulu", editing.selection == .workflows && edi
 | Status | Claude "Agent contoh"; Codex dan Hermes "Menyusul" |
 
   `KitNumberInput` mendapat `var detail: String?`, ditulis seperti penjelasan di `KitSwitch`.
-- [ ] **Step 5: Tambah foto** `setting` (1440 x 900) dan `setting-sempit` (1000 x 640) dari `AppModel.demo(speed: 0)`.
-- [ ] **Step 6: Build, lalu jalankan bersamaan** `"$B" --features-verify` dan `"$B" --snapshot build/shots setting`. Expected: semua `LULUS`, empat PNG. Lihat keempatnya: tidak ada teks terpotong, tombol kurang dan tambah utuh.
-- [ ] **Step 7: Commit** `git commit -m "Add the settings screen"`
+- [x] **Step 5: Tambah foto** `setting` (1440 x 900) dan `setting-sempit` (1000 x 640) dari `AppModel.demo(speed: 0)`.
+- [x] **Step 6: Build, lalu jalankan bersamaan** `"$B" --features-verify` dan `"$B" --snapshot build/shots setting`. Expected: semua `LULUS`, empat PNG. Lihat keempatnya: tidak ada teks terpotong, tombol kurang dan tambah utuh.
+- [x] **Step 7: Commit** `git commit -m "Add the settings screen"`
 
 ---
 
@@ -258,19 +258,19 @@ check("alur belum disimpan ditanya dulu", editing.selection == .workflows && edi
   - `KitTooltip` dengan `var edge: HorizontalEdge?` (`nil` berarti di atas, seperti sekarang)
   - `SidebarView.width` menjadi 312
 
-- [ ] **Step 1: Tambah foto** `strip-nama` (320 x 640): `SidebarView` dengan semua nama ditampilkan lewat `showsNames`. Teruskan nilainya dari `SidebarView`.
-- [ ] **Step 2: Keterangan di kanan.** Dengan `edge: .trailing`, `KitTooltip` diletakkan 10 poin di kanan isinya dan rata tengah tegak. Animasinya mengikuti `shown`, bukan `hovered`, supaya fokus keyboard juga bergerak. Keterangan tidak menerima klik.
-- [ ] **Step 3: Buat `NailLogo`** di `NailMark.swift`. Hurufnya `NailMark.letter` yang diskalakan dari kotak 100 x 100, digambar lewat `Surface` dengan kedalaman `.small(1)` dan warna `Theme.base`, supaya arah cahayanya ikut benar di foto. Tetesnya lingkaran `Theme.coral` di `NailMark.drop` berukuran `NailMark.dropSize`. Pasang `accessibilityHidden(true)`. Jangan menggambar ulang bentuknya; splash dan ikon Dock memakai sumber yang sama.
-- [ ] **Step 4: Buat `MenuStrip`.** `NailLogo` berada paling atas dalam ruang 44 x 44, 6 poin di atas Dashboard. Tombol ikon 44 x 44 dengan simbol yang sudah dipakai sidebar, ditambah `gearshape` untuk Setting. Setiap tombol memakai `markerSpot(_, _, radius: 22)`, `focusable(interactions: .activate)`, `kitFocusRing`, label, dan sifat `isSelected`.
+- [x] **Step 1: Tambah foto** `strip-nama` (320 x 640): `SidebarView` dengan semua nama ditampilkan lewat `showsNames`. Teruskan nilainya dari `SidebarView`.
+- [x] **Step 2: Keterangan di kanan.** Dengan `edge: .trailing`, `KitTooltip` diletakkan 10 poin di kanan isinya dan rata tengah tegak. Animasinya mengikuti `shown`, bukan `hovered`, supaya fokus keyboard juga bergerak. Keterangan tidak menerima klik.
+- [x] **Step 3: Buat `NailLogo`** di `NailMark.swift`. Hurufnya `NailMark.letter` yang diskalakan dari kotak 100 x 100, digambar lewat `Surface` dengan kedalaman `.small(1)` dan warna `Theme.base`, supaya arah cahayanya ikut benar di foto. Tetesnya lingkaran `Theme.coral` di `NailMark.drop` berukuran `NailMark.dropSize`. Pasang `accessibilityHidden(true)`. Jangan menggambar ulang bentuknya; splash dan ikon Dock memakai sumber yang sama.
+- [x] **Step 4: Buat `MenuStrip`.** `NailLogo` berada paling atas dalam ruang 44 x 44, 6 poin di atas Dashboard. Tombol ikon 44 x 44 dengan simbol yang sudah dipakai sidebar, ditambah `gearshape` untuk Setting. Setiap tombol memakai `markerSpot(_, _, radius: 22)`, `focusable(interactions: .activate)`, `kitFocusRing`, label, dan sifat `isSelected`.
   - Nama muncul saat kursor di atasnya, atau saat fokus keyboard **dan** `!Capture.isOffscreen`, karena jendela foto memberi fokus ke ikon pertama.
   - Butuh Anda: `CountBadge` di sudut kanan atas, hilang kalau 0. Namanya "Butuh Anda, 3 menunggu", atau "Butuh Anda" kalau 0.
   - Dokumen: warna `Theme.secondary`, bukan tombol, bernama "Dokumen, segera".
-- [ ] **Step 5: Susun ulang `SidebarView`** menjadi `HStack` berisi strip dan kolom pekerjaan (pencarian, daftar, Pekerjaan baru). Jarak kiri 14, antar kolom 14, kolom pekerjaan 210, kanan 18, atas 44, bawah 24. Hapus baris menu lama. Strip memakai `zIndex(1)` supaya nama menu tampil di atas kolom pekerjaan.
+- [x] **Step 5: Susun ulang `SidebarView`** menjadi `HStack` berisi strip dan kolom pekerjaan (pencarian, daftar, Pekerjaan baru). Jarak kiri 14, antar kolom 14, kolom pekerjaan 210, kanan 18, atas 44, bawah 24. Hapus baris menu lama. Strip memakai `zIndex(1)` supaya nama menu tampil di atas kolom pekerjaan.
 
   Urutan lapisan menentukan apakah penandanya terlihat: `liquidMarker` dipasang di `HStack`, lalu kapsul dipasang **sesudahnya** sebagai `background(alignment: .leading)`, dengan `Surface` timbul dan `meltCard(28)`. Kapsul tidak boleh menjadi latar `MenuStrip`, karena akan menutupi penanda.
-- [ ] **Step 6: Build, lalu jalankan bersamaan** `--features-verify`, `--newjob-verify 0.05`, `--demo-verify 0.05`, dan `--snapshot build/shots <awalan>` untuk `strip-nama`, `dashboard`, `job`, `setting`, `butuh-anda-padat`, `jadwal`. Expected: semua keluar dengan 0.
-- [ ] **Step 7: Lihat fotonya**, terang dan gelap. Logo terbaca sebagai huruf N di kedua mode, dan tetesnya tidak menempel ke huruf. Kapsul timbul dan penanda cekung terlihat di dalamnya; logo dan tujuh ikon utuh pada 640; angka 20 tidak terpotong; nama menu hanya ada di `strip-nama`; isi layar tidak bertabrakan pada 1000.
-- [ ] **Step 8: Commit** `git commit -m "Split the sidebar into a raised menu strip and a job column"`
+- [x] **Step 6: Build, lalu jalankan bersamaan** `--features-verify`, `--newjob-verify 0.05`, `--demo-verify 0.05`, dan `--snapshot build/shots <awalan>` untuk `strip-nama`, `dashboard`, `job`, `setting`, `butuh-anda-padat`, `jadwal`. Expected: semua keluar dengan 0.
+- [x] **Step 7: Lihat fotonya**, terang dan gelap. Logo terbaca sebagai huruf N di kedua mode, dan tetesnya tidak menempel ke huruf. Kapsul timbul dan penanda cekung terlihat di dalamnya; logo dan tujuh ikon utuh pada 640; angka 20 tidak terpotong; nama menu hanya ada di `strip-nama`; isi layar tidak bertabrakan pada 1000.
+- [x] **Step 8: Commit** `git commit -m "Split the sidebar into a raised menu strip and a job column"`
 
 ---
 
@@ -279,13 +279,22 @@ check("alur belum disimpan ditanya dulu", editing.selection == .workflows && edi
 **Files:**
 - Modify: `docs/superpowers/specs/2026-12-23-nail-agent-workflow-app-design.md` (bagian 10), rencana ini
 
-- [ ] **Step 1: Jalankan** `scripts/test.sh`, sesudahnya `scripts/make-app.sh`. Expected: 119 tes lulus dan `Jadi: build/Nail.app`.
-- [ ] **Step 2: Jalankan bersamaan** ketiga pemeriksaan dan foto lengkap (`--snapshot build/shots`) dari `build/Nail.app`. Expected: semua keluar dengan 0. Lihat setiap foto yang memuat sidebar.
+- [x] **Step 1: Jalankan** `scripts/test.sh`, sesudahnya `scripts/make-app.sh`. Expected: 119 tes lulus dan `Jadi: build/Nail.app`.
+- [x] **Step 2: Jalankan bersamaan** ketiga pemeriksaan dan foto lengkap (`--snapshot build/shots`) dari `build/Nail.app`. Expected: semua keluar dengan 0. Lihat setiap foto yang memuat sidebar.
 - [ ] **Step 3: Buka `build/Nail.app` dan coba di jendela yang tampil**
   - Saat baru dibuka, tidak ada nama menu yang menempel.
   - Kursor di atas setiap ikon memunculkan namanya; Tab memunculkannya juga.
   - Tutup jendela utama, tekan ⌘, : jendela kembali dengan Setting terbuka.
   - Ubah batas menjadi 5 dan matikan cegah tidur, tutup app dengan ⌘Q, buka lagi: nilainya tetap. Kembalikan ke nilai semula.
 - [ ] **Step 4: Rekam gerakannya** dari jendela yang tampil: menu ke menu, menu ke pekerjaan, dan masuk ke Setting. Periksa per bingkai bahwa penanda mengalir melewati tepi kapsul tanpa hilang atau terpotong. Kalau putus di antara kolom, perbaiki sebelum lanjut.
-- [ ] **Step 5: Catat di spec utama** bahwa sidebar sekarang dua kolom, dengan tautan ke rancangan ini. Centang rencana ini dan tulis penyimpangan kalau ada.
+- [x] **Step 5: Catat di spec utama** bahwa sidebar sekarang dua kolom, dengan tautan ke rancangan ini. Centang rencana ini dan tulis penyimpangan kalau ada.
 - [ ] **Step 6: Commit** `git commit -m "Record the two-column sidebar in the design"`
+
+**Catatan**
+
+- `NailLogo` berada di berkasnya sendiri, `Kit/NailLogo.swift`, bukan di `NailMark.swift`.
+- Permukaan logo lebih terang daripada `Theme.base` yang tertulis di rencana, karena huruf N terlalu samar.
+- Angka di ikon Butuh Anda dibuat lebih kecil.
+- Pantulan penanda dibatasi 8 poin melewati tujuan (`LiquidSpan.bounce`). Tanpa batas, lompatan dari Dashboard ke Setting menggepengkan penanda dan membawanya keluar kapsul. Ujung belakang penanda sekarang juga memantul lebih pendek pada lompatan di atas kira-kira 100 poin.
+- Langkah 1 dan 2 dijalankan dari salinan bersih sumber, bukan dari `build/Nail.app`, dan `scripts/make-app.sh` tidak dijalankan di folder ini.
+- Pemeriksaan di jendela sungguhan dan rekaman gerakan (langkah 3 dan 4) masih diselesaikan oleh pengendali sesi, karena macOS menolak perekaman layar.
