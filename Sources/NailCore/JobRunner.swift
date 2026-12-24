@@ -146,7 +146,13 @@ public final class JobRunner: Identifiable {
     }
 
     public func changeAgent(_ agent: AgentID, stageID: String) {
-        apply(.agentChanged(stageID: stageID, agent))
+        send(.agentChanged(stageID: stageID, agent))
+    }
+
+    /// Menyimpan alur milik pekerjaan ini. `Job` menolak perubahan pada tahap yang
+    /// sudah mulai, jadi layar mengubah salinan dan menampilkan alasan penolakannya.
+    public func editWorkflow(_ workflow: Workflow) throws(WorkflowEditError) {
+        try job.editWorkflow(workflow)
     }
 
     /// Untuk tes dan demo: menunggu sampai tidak ada yang berjalan.

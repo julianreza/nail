@@ -199,14 +199,33 @@ public struct Job: Identifiable, Codable, Sendable {
 
         case .ticketRetried(let ticketID):
             guard let i = ticketIndex(ticketID) else { return [] }
+            let wasCancelled: Bool
             switch tickets[i].status {
-            case .needsOwner, .waitingQuota: break
-            default: return []
+            case .needsOwner, .waitingQuota:
+                wasCancelled = false
+            case .cancelled:
+                wasCancelled = true
+            default:
+                return []
             }
+            // Setelah tes gabungan berjalan, ticket yang dibatalkan tetap dibatalkan.
+            if wasCancelled, combinedTests != nil { return [] }
             let target = tickets[i].currentStageID ?? workflow.stages.first { $0.kind == .work }?.id
             guard let target, let stage = workflow.stage(target) else { return [] }
             tickets[i].attempts = [:]
             tickets[i].hasRetriedConflict = false
+            if wasCancelled {
+                // Ticket yang dependensinya belum selesai kembali antre, bukan langsung jalan.
+                let ready = tickets[i].dependsOn.allSatisfy { id in
+                    tickets.first { $0.id == id }?.status == .merged
+                }
+                guard ready else {
+                    tickets[i].status = .queued
+                    tickets[i].currentStageID = nil
+                    tickets[i].reachedStages = []
+                    return []
+                }
+            }
             return schedule(i, at: stage)
 
         case .ticketCancelled(let ticketID):

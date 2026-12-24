@@ -50,10 +50,19 @@ public enum DemoData {
         }
     }
 
+    /// Agent palsu untuk Claude, Codex, dan Hermes. Pekerjaan baru memakai ketiganya,
+    /// supaya ganti agent bisa dicoba tanpa kuota.
+    public static func adapters(speed: Double) -> [AgentID: any AgentAdapter] {
+        let script = script(speed: speed)
+        return Dictionary(uniqueKeysWithValues: AgentID.allCases.map { agent in
+            (agent, FakeAdapter(id: agent, script: script) as any AgentAdapter)
+        })
+    }
+
     /// Empat pekerjaan contoh untuk layar demo.
     @MainActor
     public static func runners(speed: Double) -> [JobRunner] {
-        let adapter: [AgentID: any AgentAdapter] = [.claude: FakeAdapter(script: script(speed: speed))]
+        let adapter = adapters(speed: speed)
         let slots = AgentSlots()
         let operations = FakeOperations()
 

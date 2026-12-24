@@ -452,3 +452,23 @@ private func waitFor(_ condition: @MainActor () -> Bool) async {
     #expect(runner.job.stageStatus["ticket"] == .waitingOwner)
     #expect(runner.job.tickets.map(\.id) == ["T01"])
 }
+
+// MARK: - Mengubah alur pekerjaan
+
+/// Layar "Ubah alur" menyimpan lewat JobRunner, dan mesin menolak perubahan pada
+/// tahap yang sudah mulai dengan error yang bisa dijelaskan ke pemilik.
+@MainActor @Test func runnerSavesWorkflowEditsAndRefusesStartedStages() throws {
+    let runner = JobRunner(job: featureJob(), adapters: [:],
+                           slots: AgentSlots(), operations: FakeOperations())
+    runner.send(.start)
+
+    var copy = runner.job.workflow
+    copy.stages[2].name = "Spesifikasi"
+    try runner.editWorkflow(copy)
+    #expect(runner.job.stage("spec")?.name == "Spesifikasi")
+
+    copy.stages.removeFirst()
+    #expect(throws: WorkflowEditError.changesStartedStage("brainstorm")) {
+        try runner.editWorkflow(copy)
+    }
+}

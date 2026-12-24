@@ -253,3 +253,35 @@ private func pass(_ id: String, _ j: inout Job) -> [JobEffect] {
     #expect(j.tickets.map(\.id) == ["T01"])
     #expect(j.tickets[0].status == .queued && j.tickets[0].currentStageID == "develop")
 }
+
+// MARK: - Perbaikan mesin, putaran ketiga
+
+/// Semua ticket yang dibatalkan tidak boleh membuat pekerjaan macet: ticket boleh
+/// diulang, tetapi ticket yang dependensinya belum selesai harus menunggu.
+@Test func retryingACancelledTicketWaitsForItsDependency() {
+    var (j, _) = withTickets([Ticket(id: "T01", title: "a"),
+                              Ticket(id: "T02", title: "b", dependsOn: ["T01"])])
+    _ = j.apply(.ticketCancelled(ticketID: "T01"))
+    _ = j.apply(.ticketCancelled(ticketID: "T02"))
+    #expect(j.tickets.allSatisfy { $0.status == .cancelled })
+
+    // T02 belum jalan sebelum T01 selesai lagi.
+    #expect(j.apply(.ticketRetried(ticketID: "T02")).isEmpty)
+    #expect(j.tickets[1].status == .queued)
+    #expect(j.tickets[1].currentStageID == nil)
+
+    #expect(j.apply(.ticketRetried(ticketID: "T01"))
+            == [.runTicketStage(ticketID: "T01", stageID: "develop")])
+    #expect(pass("T01", &j) == [.runTicketStage(ticketID: "T02", stageID: "develop")])
+}
+
+/// Setelah tes gabungan berjalan, ticket yang dibatalkan tidak bisa diulang lagi.
+@Test func retryOfCancelledTicketStopsAfterCombinedTests() {
+    var (j, _) = withTickets([Ticket(id: "T01", title: "a"),
+                              Ticket(id: "T02", title: "b")])
+    _ = j.apply(.ticketCancelled(ticketID: "T02"))
+    #expect(pass("T01", &j) == [.runCombinedTests])
+    _ = j.apply(.combinedTestsFinished(.init(passed: true, summary: "12 tes lulus")))
+    #expect(j.apply(.ticketRetried(ticketID: "T02")).isEmpty)
+    #expect(j.tickets[1].status == .cancelled)
+}
