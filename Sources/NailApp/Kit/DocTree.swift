@@ -4,6 +4,8 @@ import SwiftUI
 struct DocTree: View {
     let nodes: [DocNode]
     @Binding var selection: String?
+    /// Id dokumen yang sudah selesai, ditandai centang di kanannya.
+    var done: Set<String> = []
 
     @State private var collapsed: Set<String> = []
 
@@ -60,6 +62,13 @@ struct DocTree: View {
                     .foregroundStyle(isFolder ? Theme.secondary : Theme.secondary)
                 Text(node.name).font(.nail(14, selected ? .semibold : .medium))
                 Spacer(minLength: 8)
+                if let children = node.children, !children.isEmpty {
+                    Text("\(children.count)").font(.nail(13)).foregroundStyle(Theme.secondary)
+                } else if done.contains(node.id) {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.secondary)
+                }
             }
             .foregroundStyle(Theme.text)
             .padding(.leading, CGFloat(depth) * 16 + 14)
