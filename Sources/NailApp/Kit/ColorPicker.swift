@@ -3,10 +3,10 @@ import SwiftUI
 /// Pemilih warna: satu kotak gradasi, satu contoh warna, dan beberapa warna siap pakai.
 struct KitColorPicker: View {
     @Binding var selection: UInt32
-    var presets: [UInt32] = [0xEE7350, 0x2F6B4F, 0x2B2A2D, 0x635F5B, 0xF1EFEC, 0x48A0C8]
+    var presets: [UInt32] = [0x2FB3A8, 0x2F6B4F, 0x2B2A2D, 0x635F5B, 0xF1EFEC, 0x48A0C8]
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hue: Double = 0.05
+    @State private var hue: Double = 0.486
     @State private var brightness: Double = 0.9
 
     var body: some View {

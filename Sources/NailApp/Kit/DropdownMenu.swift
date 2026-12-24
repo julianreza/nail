@@ -76,7 +76,7 @@ struct KitDropdownMenu: View {
                             Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))
                         }
                     }
-                    .foregroundStyle(item.destructive ? Theme.coralText : Theme.text)
+                    .foregroundStyle(item.destructive ? Theme.danger : Theme.text)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())

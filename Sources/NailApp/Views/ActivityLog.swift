@@ -111,8 +111,8 @@ struct ActivityLog: View {
         } else {
             let (symbol, color): (String, Color) = switch record.outcome {
             case .succeeded: ("checkmark", Theme.success)
-            case .checkFailed: ("arrow.uturn.backward", Theme.coralText)
-            case .failed: ("exclamationmark", Theme.coralText)
+            case .checkFailed: ("arrow.uturn.backward", Theme.danger)
+            case .failed: ("exclamationmark", Theme.danger)
             case .cancelled: ("stop.fill", Theme.secondary)
             case nil: ("bell.fill", Theme.coralText)
             }
@@ -138,7 +138,7 @@ struct ActivityLog: View {
     private func resultColor(_ record: RunRecord) -> Color {
         switch record.outcome {
         case .succeeded, .cancelled: Theme.secondary
-        case .checkFailed, .failed: Theme.coralText
+        case .checkFailed, .failed: Theme.danger
         case nil: openWaits[record.id] == nil ? Theme.secondary : Theme.coralText
         }
     }

@@ -97,7 +97,7 @@ struct TryOutView: View {
                 if !tests.0 {
                     Text("Perbaiki dulu lewat catatan di samping, atau terima hasilnya dengan Puas.")
                         .font(.nail(13))
-                        .foregroundStyle(Theme.coralText)
+                        .foregroundStyle(Theme.danger)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } else {

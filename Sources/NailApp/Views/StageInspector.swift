@@ -155,7 +155,7 @@ struct StageInspector: View {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "exclamationmark")
                         .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Theme.coralText)
+                        .foregroundStyle(Theme.danger)
                         .frame(width: 16)
                     Text(issue.message)
                         .font(.nail(13))

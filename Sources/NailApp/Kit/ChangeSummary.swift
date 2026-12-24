@@ -43,14 +43,14 @@ struct ChangeSummary: View {
                         Circle().fill(Theme.base).frame(width: 28, height: 28)
                         Image(systemName: row.symbol)
                             .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(row.isGood ? Theme.success : Theme.coralText)
+                            .foregroundStyle(row.isGood ? Theme.success : Theme.danger)
                     }
                     .surface(Circle(), .sunken, amount: 0.6)
                     Text(row.label).font(.nail(14))
                     Spacer(minLength: 12)
                     Text(row.change)
                         .font(.nail(14, .bold))
-                        .foregroundStyle(row.isGood ? Theme.success : Theme.coralText)
+                        .foregroundStyle(row.isGood ? Theme.success : Theme.danger)
                 }
                 .frame(minHeight: 46)
             }

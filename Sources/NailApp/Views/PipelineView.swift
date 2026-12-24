@@ -124,7 +124,7 @@ struct PipelineView: View {
             }
             .overlay(alignment: .bottomTrailing) {
                 if let mark = mark(item.status) {
-                    corner(mark, needsLook: !isPassed(item) || item.status == .needsReview)
+                    corner(mark, fill: cornerColor(item))
                         .offset(x: 6, y: 6)
                 }
             }
@@ -154,14 +154,19 @@ struct PipelineView: View {
     }
 
     /// Tanda status di sudut ubin, dengan tepi sewarna latar supaya terpisah dari ubinnya.
-    private func corner(_ symbol: String, needsLook: Bool) -> some View {
+    private func corner(_ symbol: String, fill: Color) -> some View {
         Image(systemName: symbol)
             .font(.system(size: 8, weight: .bold))
             .foregroundStyle(Theme.base)
             .frame(width: 18, height: 18)
-            .background(needsLook ? Theme.coralText : Theme.secondary, in: Circle())
+            .background(fill, in: Circle())
             .padding(2)
             .background(Theme.base, in: Circle())
+    }
+
+    private func cornerColor(_ item: PipelineItem) -> Color {
+        if case .failed = item.status { return Theme.danger }
+        return !isPassed(item) || item.status == .needsReview ? Theme.coralText : Theme.secondary
     }
 
     private func mark(_ status: StageStatus) -> String? {

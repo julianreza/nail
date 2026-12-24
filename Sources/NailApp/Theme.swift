@@ -14,12 +14,15 @@ enum Theme {
     static let knob = dynamic(0xF1EFEC, 0x303034)
     static let text = dynamic(0x2B2A2D, 0xECEAE6)
     static let secondary = dynamic(0x635F5B, 0xABA8A3)
-    static let coral = Color(hex: 0xEE7350)
-    static let coralText = dynamic(0xA93C19, 0xF79A7E)
+    /// Warna aksen: hijau laut. Namanya tetap `coral` dari warna pertamanya, yang diganti
+    /// pemilik pada 25 Desember 2026.
+    static let coral = Color(hex: 0x2FB3A8)
+    static let coralText = dynamic(0x0B625B, 0x6AD3C9)
     static let onCoral = Color(hex: 0x2B2A2D)
-    static let success = dynamic(0x2F6B4F, 0x8FCBAE)
+    /// Hijau zaitun, supaya "selesai" tidak tertukar dengan aksen hijau laut.
+    static let success = dynamic(0x4F6814, 0xBFD36B)
     static let reading = dynamic(0xF8F7F5, 0x1F1F22)
-    static let highlight = dynamic(0xF6E3DA, 0x4A332B)
+    static let highlight = dynamic(0xD5EBE7, 0x23433F)
     static let skeleton = dynamic(0xDEDAD5, 0x3A3A3F)
     static let skeletonGlint = dynamic(0xF4F2EF, 0x4C4C53)
     static let skeletonText = dynamic(0xC9BDB3, 0x6E6A66)
@@ -28,8 +31,9 @@ enum Theme {
     static let scrim = Color.black.opacity(0.32)
     static let dimmed = Color(hex: 0x2B2A2D).opacity(0.5)
 
-    /// Coral untuk yang aktif atau butuh pemilik; dipakai bersama `coralText`.
-    static var danger: Color { coralText }
+    /// Merah bata, hanya untuk yang gagal, salah, perlu perbaikan, atau menghapus. Yang aktif atau
+    /// menunggu pemilik memakai `coral` dan `coralText`.
+    static let danger = dynamic(0xA3352A, 0xF08A7C)
 
     // MARK: Ukuran
 

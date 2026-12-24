@@ -32,7 +32,7 @@ struct Layer: View {
             let fit = CGAffineTransform(translationX: 512 - 51.5 * scale, y: 512 - 48.5 * scale).scaledBy(x: scale, y: scale)
             if drop {
                 let d = NailMark.dropSize, c = NailMark.drop
-                ctx.fill(Path(ellipseIn: CGRect(x: c.x - d / 2, y: c.y - d / 2, width: d, height: d)).applying(fit), with: .color(color(0xEE7350)))
+                ctx.fill(Path(ellipseIn: CGRect(x: c.x - d / 2, y: c.y - d / 2, width: d, height: d)).applying(fit), with: .color(color(0x2FB3A8)))
             } else {
                 ctx.fill(NailMark.letter.applying(fit), with: .color(color(look.face)))
             }

@@ -21,7 +21,7 @@ struct KitOTPInput: View {
             if let message {
                 Text(message)
                     .font(.nail(13))
-                    .foregroundStyle(isInvalid ? Theme.coralText : Theme.secondary)
+                    .foregroundStyle(isInvalid ? Theme.danger : Theme.secondary)
             }
         }
         .accessibilityElement(children: .contain)

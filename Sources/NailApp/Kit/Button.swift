@@ -76,7 +76,7 @@ struct KitButtonStyle: ButtonStyle {
             case .primary: return Theme.onCoral
             case .secondary: return Theme.text
             case .ghost: return hovered ? Theme.text : Theme.secondary
-            case .destructive: return Theme.coralText
+            case .destructive: return Theme.danger
             }
         }
     }

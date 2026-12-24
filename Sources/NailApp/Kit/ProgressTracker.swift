@@ -81,7 +81,7 @@ struct ProgressTracker: View {
                 Circle().fill(Theme.base).frame(width: 26, height: 26)
                 Image(systemName: state == .failed ? "exclamationmark" : "bell.fill")
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Theme.coralText)
+                    .foregroundStyle(state == .failed ? Theme.danger : Theme.coralText)
             }
             .surface(Circle(), .sunken, amount: 0.6)
         case .notStarted:

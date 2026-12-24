@@ -163,7 +163,7 @@ struct WorkflowEditorView: View {
             HStack(spacing: 8) {
                 Image(systemName: "exclamationmark")
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Theme.coralText)
+                    .foregroundStyle(Theme.danger)
                 Text("\(issues.count) isu harus dibereskan sebelum alur disimpan.")
                     .font(.nail(13, .semibold))
             }
@@ -416,7 +416,7 @@ struct JobWorkflowEditor: View {
                 if let error {
                     Text(error)
                         .font(.nail(13))
-                        .foregroundStyle(Theme.coralText)
+                        .foregroundStyle(Theme.danger)
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .surface(RoundedRectangle(cornerRadius: 18, style: .continuous), .sunken, amount: 0.8)
@@ -425,7 +425,7 @@ struct JobWorkflowEditor: View {
                 if !draft.issues.isEmpty {
                     Text(draft.issues.map(\.message).joined(separator: " "))
                         .font(.nail(13))
-                        .foregroundStyle(Theme.coralText)
+                        .foregroundStyle(Theme.danger)
                 }
                 WorkflowCanvas(draft: $draft, selectedStageID: $selectedStageID)
                 StageInspector(

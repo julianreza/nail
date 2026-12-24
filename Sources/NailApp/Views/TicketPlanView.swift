@@ -57,7 +57,7 @@ struct TicketPlanView: View {
         return HStack(alignment: .top, spacing: 12) {
             Image(systemName: blocks ? "exclamationmark" : "info.circle")
                 .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(blocks ? Theme.coralText : Theme.secondary)
+                .foregroundStyle(blocks ? Theme.danger : Theme.secondary)
                 .frame(width: 20)
             Text(issue.message)
                 .font(.nail(13))

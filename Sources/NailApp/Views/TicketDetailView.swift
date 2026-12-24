@@ -118,7 +118,7 @@ struct TicketDetailView: View {
                 HStack(alignment: .top, spacing: 12) {
                     Image(systemName: "exclamationmark")
                         .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Theme.coralText)
+                        .foregroundStyle(Theme.danger)
                         .frame(width: 18)
                     Text(finding)
                         .font(.nail(14))

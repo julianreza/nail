@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension View {
-    /// Pembuka saat Nail baru dijalankan: tetes coral menghantam permukaan dan membanjiri
+    /// Pembuka saat Nail baru dijalankan: tetes hijau laut menghantam permukaan dan membanjiri
     /// jendela, logo N muncul dari dalamnya, banjirnya tersedot menjadi tetes di ujung huruf,
     /// lalu huruf itu pecah menjadi kartu-kartu layar pertama. Klik di mana saja melewatinya.
     func splash(_ enabled: Bool) -> some View { modifier(Splash(playing: enabled && !Splash.played)) }
@@ -93,8 +93,8 @@ struct Splash: ViewModifier {
 
     // MARK: Gambar
 
-    /// Sisi coral yang gelap dan terang, untuk riak dan huruf di atas banjir.
-    private static let deep = Color(hex: 0xB9482A), glow = Color(hex: 0xFFB59B)
+    /// Sisi banjir yang gelap dan terang, untuk riak dan huruf di atas banjir.
+    private static let deep = Color(hex: 0x1A7C74), glow = Color(hex: 0x9CE8E0)
 
     /// Logo pada satu ukuran; `scale` adalah besar satu satuan kotak 100 × 100-nya.
     private struct Letter {
@@ -149,7 +149,7 @@ struct Splash: ViewModifier {
 
         if t < dry {
             flood(ctx, t, mid: mid, home: Letter(center: mid, scale: 3.5).place(NailMark.drop), reach: reach)
-            // Permukaan coralnya sendiri ikut beriak.
+            // Permukaan banjirnya sendiri ikut beriak.
             var surface = ctx
             surface.opacity = min(Liquid.smooth(full - 0.22, full, t), 1 - Liquid.smooth(drain + 0.12, drain + 0.36, t))
             if surface.opacity > 0 {
@@ -207,7 +207,7 @@ struct Splash: ViewModifier {
         }
     }
 
-    /// Satu tetes coral. Makin tinggi (`height` 0 sampai 1), makin jauh bayangannya.
+    /// Satu tetes berwarna aksen. Makin tinggi (`height` 0 sampai 1), makin jauh bayangannya.
     private static func coral(_ context: GraphicsContext, _ p: CGPoint, _ d: CGFloat, wide: CGFloat = 1, height: Double = 0) {
         guard d > 1 else { return }
         var ctx = context
@@ -267,7 +267,7 @@ struct Splash: ViewModifier {
     private static func draw(_ letter: Letter, _ t: Double, in context: GraphicsContext) {
         // Bentuk tajam hanya saat hurufnya diam; selebihnya cair.
         let crisp = Liquid.smooth(1.16, 1.34, t) * (1 - Liquid.smooth(leave, leave + 0.12, t))
-        // Di atas banjir bayangannya coral; sesudah surut kembali ke warna permukaan.
+        // Di atas banjir bayangannya ikut warna banjir; sesudah surut kembali ke warna permukaan.
         let wet = 1 - Liquid.smooth(drain + 0.25, drain + 0.45, t)
         let shade = Theme.shade.mix(with: deep, by: wet)
         var ctx = context
@@ -298,7 +298,7 @@ struct Splash: ViewModifier {
     }
 
     /// Huruf pecah: tiap kartu lahir dari ujung huruf terdekat, yang dekat lebih dulu,
-    /// dan butiran coral terlempar ke luar jendela.
+    /// dan butiran banjirnya terlempar ke luar jendela.
     private static func shatter(_ ctx: GraphicsContext, _ letter: Letter, _ cards: [MeltCard], _ t: Double, wide: Double) {
         let c = letter.center, thick = letter.thick, nodes = letter.nodes
         let shapes = cards.map { card in

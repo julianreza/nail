@@ -6,7 +6,7 @@ struct DataPage: View {
     @State private var date = Date()
     @State private var code = "1234"
     @State private var time = "07.00"
-    @State private var color: UInt32 = 0xEE7350
+    @State private var color: UInt32 = 0x2FB3A8
     @State private var notice: KitNotice? = KitNotice(id: "n1", title: "T03 butuh izin Anda",
                                                       detail: "Pembayaran QRIS, Claude", action: "Jawab")
     @State private var tags = ["toko", "penting"]

@@ -346,7 +346,7 @@ private struct JobDraftSheet: View {
                 if !draft.issues.isEmpty {
                     Text(draft.issues.map(\.message).joined(separator: " "))
                         .font(.nail(13))
-                        .foregroundStyle(Theme.coralText)
+                        .foregroundStyle(Theme.danger)
                 }
                 WorkflowCanvas(draft: $draft, selectedStageID: $selectedStageID)
                 StageInspector(

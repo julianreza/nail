@@ -9,9 +9,10 @@ struct ColorSwatches: View {
         ("Bayangan", "#CDC8C1", Theme.shade),
         ("Teks", "#2B2A2D", Theme.text),
         ("Teks kedua", "#635F5B", Theme.secondary),
-        ("Coral", "#EE7350", Theme.coral),
-        ("Teks coral", "#A93C19", Theme.coralText),
-        ("Lulus", "#2F6B4F", Theme.success),
+        ("Hijau laut", "#2FB3A8", Theme.coral),
+        ("Teks hijau laut", "#0B625B", Theme.coralText),
+        ("Gagal", "#A3352A", Theme.danger),
+        ("Lulus", "#4F6814", Theme.success),
         ("Baca", "#F8F7F5", Theme.reading),
     ]
 

@@ -49,7 +49,7 @@ struct KitGallery: View {
                 Text("Komponen Nail")
                     .font(.system(size: 28, weight: .bold))
                     .tracking(-0.03)
-                Text("Timbul bisa ditekan, cekung adalah wadah, coral untuk yang aktif atau butuh Anda")
+                Text("Timbul bisa ditekan, cekung adalah wadah, hijau laut untuk yang aktif atau butuh Anda")
                     .font(.nail(14)).foregroundStyle(Theme.secondary)
             }
             KitSegmented(selection: $page, options: KitPage.allCases.map { KitOption($0.rawValue, $0.title) }, label: "Halaman")
@@ -309,7 +309,7 @@ struct DasarPage: View {
                     }
                     KitFormField("Model", detail: "Nama tidak dikenal",
                                  help: "Kosong berarti model bawaan agent.", isInvalid: true) {
-                        Text("Ketik nama model lagi").font(.nail(13)).foregroundStyle(Theme.coralText)
+                        Text("Ketik nama model lagi").font(.nail(13)).foregroundStyle(Theme.danger)
                     }
                 }
 

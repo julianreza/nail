@@ -47,7 +47,7 @@ struct KitTextField: View {
             if let message {
                 Text(message)
                     .font(.nail(13))
-                    .foregroundStyle(isInvalid ? Theme.coralText : Theme.secondary)
+                    .foregroundStyle(isInvalid ? Theme.danger : Theme.secondary)
             }
         }
         .accessibilityElement(children: .contain)
@@ -130,7 +130,7 @@ struct KitFormField<Content: View>: View {
                 if let detail { Text(detail).font(.nail(12)).foregroundStyle(Theme.secondary) }
             }
             if let help {
-                Text(help).font(.nail(13)).foregroundStyle(isInvalid ? Theme.coralText : Theme.secondary)
+                Text(help).font(.nail(13)).foregroundStyle(isInvalid ? Theme.danger : Theme.secondary)
             }
             content
         }

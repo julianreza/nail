@@ -49,7 +49,8 @@ struct Badge: View {
     private var foreground: Color {
         switch tone {
         case .neutral: Theme.secondary
-        case .running, .danger: Theme.coralText
+        case .running: Theme.coralText
+        case .danger: Theme.danger
         case .waiting: Theme.onCoral
         case .success: Theme.success
         }

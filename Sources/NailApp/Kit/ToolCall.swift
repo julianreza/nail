@@ -29,7 +29,7 @@ struct ToolCallCard: View {
                     }
                     Spacer(minLength: 12)
                     if let note {
-                        Text(note).font(.nail(12)).foregroundStyle(state == .failed ? Theme.coralText : Theme.secondary)
+                        Text(note).font(.nail(12)).foregroundStyle(state == .failed ? Theme.danger : Theme.secondary)
                     }
                     if output != nil {
                         Image(systemName: "chevron.down")
@@ -76,7 +76,7 @@ struct ToolCallCard: View {
             case .failed:
                 Image(systemName: "exclamationmark")
                     .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(Theme.coralText)
+                    .foregroundStyle(Theme.danger)
             }
         }
         .frame(width: 20)
