@@ -15,6 +15,7 @@ struct TicketRow: View {
     let onRetry: () -> Void
 
     @FocusState private var focused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 14) {
@@ -37,7 +38,7 @@ struct TicketRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .focusable()
+            .focusable(interactions: .activate)
             .focused($focused)
             .kitFocusRing(focused, RoundedRectangle(cornerRadius: Theme.rowRadius, style: .continuous))
             .accessibilityLabel("\(ticket.id) \(ticket.title), \(ticket.statusLabel(in: job.workflow))")
@@ -52,6 +53,8 @@ struct TicketRow: View {
         }
         .padding(.horizontal, 8)
         .frame(minHeight: 68)
+        .contentTransition(.opacity)
+        .animation(Theme.ease(reduceMotion), value: ticket.status)
     }
 
     private var agentMark: some View {

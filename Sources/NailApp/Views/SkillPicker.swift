@@ -46,7 +46,7 @@ struct SkillPicker: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .focusable()
+        .focusable(interactions: .activate)
         .accessibilityLabel("Skill tahap: \(current?.name ?? skill)")
         .accessibilityHint("Buka daftar skill yang cocok untuk jenis tahap ini")
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {

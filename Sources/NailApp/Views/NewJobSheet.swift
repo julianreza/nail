@@ -230,6 +230,9 @@ struct NewJobSheet: View {
                     .disabled(startBlocker != nil)
                     .help(startBlocker ?? "Mulai pekerjaan ini sekarang")
                     .accessibilityLabel("Mulai pekerjaan")
+                    KitButton("Jadwalkan", symbol: "calendar") { scheduleLater() }
+                        .disabled(startBlocker != nil)
+                        .help(startBlocker ?? "Simpan pekerjaan ini dan pilih jam mulainya")
                     if let blocker = startBlocker {
                         Text(blocker)
                             .font(.nail(12))
@@ -256,6 +259,12 @@ struct NewJobSheet: View {
         guard startBlocker == nil else { return }
         model.startJob(project: model.newJobProject, title: title(from: model.newJobText),
                        request: model.newJobText, workflow: jobWorkflow)
+    }
+
+    private func scheduleLater() {
+        guard startBlocker == nil else { return }
+        model.prepareSchedule(project: model.newJobProject, title: title(from: model.newJobText),
+                              request: model.newJobText, workflow: jobWorkflow)
     }
 
     private func title(from request: String) -> String {

@@ -8,8 +8,9 @@ import SwiftUI
 /// Ubinnya datar, bukan timbul, karena rel hanya menunjukkan status dan tidak bisa
 /// ditekan (spec bagian 10).
 ///
-/// Titik ticket yang pindah tahap bergeser dengan animasi 450 ms; dengan Reduce Motion
-/// titiknya langsung pindah. Rel yang lebih lebar dari jendela bisa digeser, dan tahap
+/// Titik ticket yang pindah tahap bergeser dengan animasi 450 ms. Di dalam waktu yang sama
+/// garisnya terisi dan warna coral mengalir dari tahap lama ke tahap berikutnya. Dengan Reduce Motion
+/// semuanya langsung pindah. Rel yang lebih lebar dari jendela bisa digeser, dan tahap
 /// aktif selalu ditampilkan lebih dulu.
 struct PipelineView: View {
     let items: [PipelineItem]
@@ -22,6 +23,8 @@ struct PipelineView: View {
     /// Jalur yang dipakai titik ticket untuk bergeser.
     @Namespace private var rail
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Tata letak pertama langsung melompat ke tahap aktif; perpindahan sesudahnya digeser.
+    @State private var settled = false
 
     private static let barInset: CGFloat = 12
     /// Kolom paling sempit: 10 tahap masih muat di jendela 1440, lebih dari itu relnya
@@ -34,6 +37,8 @@ struct PipelineView: View {
     private static let lineGap: CGFloat = 10
     /// Lebar satu titik ticket beserta jaraknya, untuk menghitung berapa yang muat.
     private static let dotPitch: CGFloat = 44
+    /// Jeda sebelum tahap berikutnya menyala.
+    private static let handoff = 0.18
 
     var body: some View {
         GeometryReader { geometry in
@@ -47,6 +52,9 @@ struct PipelineView: View {
                                 .id(item.id)
                         }
                     }
+                    .liquidMarker(.horizontal) { $0.fill(Theme.coral) }
+                    // Di belakang coral, supaya garisnya tertutup saat coral mengalir.
+                    .background(alignment: .topLeading) { lines(column: (width - Self.barInset * 2) / count) }
                     .padding(.horizontal, Self.barInset)
                     .frame(width: width)
                     .animation(Theme.travel(reduceMotion), value: items)
@@ -56,7 +64,10 @@ struct PipelineView: View {
                 // kali tahap aktifnya berpindah.
                 .task(id: focusID) {
                     await Task.yield()
-                    proxy.scrollTo(focusID, anchor: .center)
+                    withAnimation(settled ? Theme.travel(reduceMotion) : nil) {
+                        proxy.scrollTo(focusID, anchor: .center)
+                    }
+                    settled = true
                 }
             }
         }
@@ -71,12 +82,8 @@ struct PipelineView: View {
         let isActive = item.id == activeID
         return VStack(spacing: 8) {
             tile(item, active: isActive)
-                .background {
-                    if item.id != items.last?.id {
-                        line(filled: isPassed(item), length: width - Self.tileSize - Self.lineGap * 2)
-                            .offset(x: width / 2)
-                    }
-                }
+                // Tahap berikutnya baru menyala setelah garisnya hampir penuh.
+                .animation(Theme.relay(reduceMotion, after: isActive ? Self.handoff : 0), value: isActive)
             VStack(spacing: 2) {
                 Text(item.name)
                     .font(.nail(13, weight(item, active: isActive)))
@@ -106,7 +113,8 @@ struct PipelineView: View {
             .font(.system(size: 17, weight: .medium))
             .foregroundStyle(active ? Theme.onCoral : (waiting ? Theme.secondary : Theme.text))
             .frame(width: Self.tileSize, height: Self.tileSize)
-            .background(active ? Theme.coral : (waiting ? Theme.base : Theme.knob), in: Self.tileShape)
+            .markerSpot(item.id, active, radius: 13)
+            .background(active ? Color.clear : (waiting ? Theme.base : Theme.knob), in: Self.tileShape)
             .overlay {
                 if !active {
                     Self.tileShape.strokeBorder(
@@ -122,6 +130,17 @@ struct PipelineView: View {
             }
     }
 
+    private func lines(column width: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            ForEach(items.dropLast()) { item in
+                line(filled: isPassed(item), length: width - Self.tileSize - Self.lineGap * 2)
+                    .frame(width: width, height: Self.tileSize)
+                    .offset(x: width / 2)
+            }
+        }
+        .padding(.top, 4)
+    }
+
     /// Garis ke tahap berikutnya; terisi dari kiri saat tahapnya lewat.
     private func line(filled: Bool, length: CGFloat) -> some View {
         Capsule()
@@ -129,6 +148,7 @@ struct PipelineView: View {
             .overlay {
                 Capsule().fill(Theme.secondary)
                     .scaleEffect(x: filled ? 1 : 0, anchor: .leading)
+                    .animation(Theme.relay(reduceMotion), value: filled)
             }
             .frame(width: max(0, length), height: 2)
     }
@@ -238,10 +258,15 @@ struct PipelineView: View {
         return active?.id ?? items.last?.id ?? ""
     }
 
-    /// Simbol tahap. Alur bawaan memakai simbol dari desain; tahap lain memakai simbol
-    /// jenis tahapnya.
     private func symbol(_ item: PipelineItem) -> String {
-        switch item.id {
+        stages.first { $0.id == item.id }?.symbol ?? "play"
+    }
+}
+
+extension Stage {
+    /// Alur bawaan memakai simbol dari desain; tahap lain memakai simbol jenisnya.
+    var symbol: String {
+        switch id {
         case "brainstorm", "grill": "bubble.left.and.bubble.right"
         case "spec", "desain-ui", "cari-penyebab", "catat": "doc.text"
         case "ticket": "list.bullet.rectangle"
@@ -249,18 +274,15 @@ struct PipelineView: View {
         case "test": "flask"
         case "review": "eye"
         case "coba": "play"
-        default: kindSymbol(stages.first { $0.id == item.id }?.kind)
-        }
-    }
-
-    private func kindSymbol(_ kind: StageKind?) -> String {
-        switch kind {
-        case .conversation: "bubble.left.and.bubble.right"
-        case .document: "doc.text"
-        case .ticketSplit: "list.bullet.rectangle"
-        case .work: "chevron.left.forwardslash.chevron.right"
-        case .check: "flask"
-        case .tryOut, nil: "play"
+        default:
+            switch kind {
+            case .conversation: "bubble.left.and.bubble.right"
+            case .document: "doc.text"
+            case .ticketSplit: "list.bullet.rectangle"
+            case .work: "chevron.left.forwardslash.chevron.right"
+            case .check: "flask"
+            case .tryOut: "play"
+            }
         }
     }
 }

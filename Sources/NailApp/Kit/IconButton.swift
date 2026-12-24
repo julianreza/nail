@@ -33,16 +33,16 @@ struct IconButton: View {
                 .font(.system(size: size >= 44 ? 16 : 14, weight: .semibold))
                 .foregroundStyle(foreground)
                 .frame(width: size, height: size)
-                .surface(Circle(), depth, amount: 0.8, fill: look == .raised && isEnabled ? Theme.base : .clear)
-                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
-        .focusable()
+        .buttonStyle(KitPressStyle(shape: Circle(), depth: depth, amount: 0.8,
+                                   fill: look == .raised && isEnabled ? Theme.base : .clear))
+        .focusable(interactions: .activate)
         .focused($focused)
         .kitFocusRing(focused, Circle())
         .help(help)
         .accessibilityLabel(help)
         .animation(Theme.hover(reduceMotion), value: hovered)
+        .animation(Theme.hover(reduceMotion), value: isOn)
         .onHover { hovered = $0 }
     }
 

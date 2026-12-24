@@ -17,6 +17,7 @@ struct JobView: View {
 
     @State private var openDocuments: Bool?
     @State private var showsWorkflowEditor = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var job: Job { runner.job }
     private var documentsOpen: Bool { openDocuments ?? (windowWidth >= Self.inspectorWidth) }
@@ -34,13 +35,16 @@ struct JobView: View {
         VStack(alignment: .leading, spacing: 22) {
             header
             PipelineView(items: pipeline(for: job), stages: job.workflow.stages)
+                // Pekerjaan lain berarti rel lain: tanpa ini T01 tampak berpindah tahap
+                // saat pemilik hanya memilih pekerjaan lain di sidebar.
+                .id(job.id)
             decisionBar
             // The body scrolls like the design page, so a 12-stage workflow with 20
             // tickets is not silently clipped in a short window.
-            ScrollView {
+            ShadowScrollView {
                 content
                     .frame(maxWidth: .infinity, alignment: .topLeading)
-                    .padding(.bottom, 2)
+                    .fadesIn(on: mode)
             }
             .frame(maxHeight: .infinity)
         }
@@ -132,7 +136,7 @@ struct JobView: View {
                     .help("Ubah salinan alur untuk pekerjaan ini")
                     IconButton(systemImage: "slider.horizontal.3",
                                help: documentsOpen ? "Tutup panel Dokumen" : "Buka panel Dokumen") {
-                        openDocuments = !documentsOpen
+                        withAnimation(Theme.ease(reduceMotion)) { openDocuments = !documentsOpen }
                     }
                 }
             }
@@ -173,12 +177,33 @@ struct JobView: View {
         case .ticket, .tryOut:
             EmptyView()
         default:
-            if let decision = runner.ownerDecision {
+            if !job.hasStarted {
+                notStartedRow
+            } else if let decision = runner.ownerDecision {
                 decisionRow(decision)
             } else if let prompt = job.stagePrompt {
                 promptRow(prompt)
             }
         }
+    }
+
+    private var notStartedRow: some View {
+        let time = model.scheduledTime(jobID: job.id)
+        return HStack(spacing: 16) {
+            Text(time.map { "Dimulai otomatis \(Clock.dayAndTime($0))." } ?? "Pekerjaan ini belum dimulai.")
+                .font(.nail(14))
+                .foregroundStyle(Theme.secondary)
+            Spacer(minLength: 16)
+            KitButton(time == nil ? "Jadwalkan" : "Ubah jadwal", symbol: "calendar") {
+                model.schedulePicks = [AppModel.scheduleKey(job.id, nil)]
+                model.select(.schedule)
+            }
+            KitButton("Mulai sekarang", role: .primary, symbol: "play.fill") {
+                runner.send(.start)
+                model.runDueSchedules()
+            }
+        }
+        .accessibilityElement(children: .contain)
     }
 
     private func decisionRow(_ decision: JobDecision) -> some View {
@@ -296,6 +321,8 @@ struct JobView: View {
                 }
                 ticketList
             }
+            // Kartu izin menggeser daftar ticket dengan halus saat muncul dan dijawab.
+            .animation(Theme.ease(reduceMotion), value: runner.permissions.map(\.id))
             .frame(maxWidth: .infinity, alignment: .topLeading)
             if documentsOpen {
                 DocumentPanel(job: job, preferred: preferredDocument)
@@ -316,7 +343,7 @@ struct JobView: View {
             }
             .frame(minHeight: 28)
             if job.tickets.isEmpty {
-                Text("Ticket muncul setelah tahap Ticket disetujui.")
+                Text(job.hasStarted ? "Ticket muncul setelah tahap Ticket disetujui." : "Ticket muncul setelah pekerjaan dimulai.")
                     .font(.nail(13))
                     .foregroundStyle(Theme.secondary)
                     .padding(.vertical, 8)

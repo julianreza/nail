@@ -5,6 +5,7 @@ struct KitColorPicker: View {
     @Binding var selection: UInt32
     var presets: [UInt32] = [0xEE7350, 0x2F6B4F, 0x2B2A2D, 0x635F5B, 0xF1EFEC, 0x48A0C8]
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hue: Double = 0.05
     @State private var brightness: Double = 0.9
 
@@ -23,7 +24,7 @@ struct KitColorPicker: View {
             KitFlow(spacing: 12, rowSpacing: 12) {
                 ForEach(presets, id: \.self) { value in
                     Button {
-                        withAnimation(Theme.ease(false)) { selection = value }
+                        withAnimation(Theme.ease(reduceMotion)) { selection = value }
                     } label: {
                         Color.clear
                             .frame(width: 34, height: 34)

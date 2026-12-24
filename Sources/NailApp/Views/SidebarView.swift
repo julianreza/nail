@@ -1,7 +1,7 @@
 import NailCore
 import SwiftUI
 
-/// Kolom kiri: pencarian, "Butuh Anda", pekerjaan per project, dan menu lain.
+/// Kolom kiri: pencarian, Dashboard, "Butuh Anda", pekerjaan per project, dan menu lain.
 ///
 /// Hanya daftar pekerjaan yang digulir; pencarian, "Butuh Anda", menu, dan tombol
 /// Pekerjaan baru tetap terlihat di jendela 640. Layar yang belum dibuat ditampilkan
@@ -11,6 +11,7 @@ struct SidebarView: View {
     @Binding var query: String
 
     @FocusState private var attentionFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Lebar kolom kiri, sama seperti desain di jendela 1440.
     static let width: CGFloat = 294
@@ -18,14 +19,21 @@ struct SidebarView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             search
-            attentionRow
+            VStack(spacing: 10) {
+                menuButton(symbol: "square.grid.2x2", title: "Dashboard", selected: model.selection == .dashboard) {
+                    model.select(.dashboard)
+                }
+                attentionRow
+            }
             jobsScroll
             menu
             newJob
         }
+        .liquidMarker(.vertical) { Surface(shape: $0, depth: .sunken, amount: 1) }
         .padding(.horizontal, 18)
         .padding(.top, 44)
         .padding(.bottom, 24)
+        .animation(Theme.hover(reduceMotion), value: model.selection)
         .frame(width: Self.width, alignment: .topLeading)
         .frame(maxHeight: .infinity, alignment: .top)
         .accessibilityElement(children: .contain)
@@ -44,10 +52,16 @@ struct SidebarView: View {
                 .textFieldStyle(.plain)
                 .font(.nail(14))
                 .accessibilityLabel("Cari pekerjaan atau ticket")
-            Text("⌘K")
-                .font(.nail(12))
-                .foregroundStyle(Theme.secondary)
-                .accessibilityHidden(true)
+            Button { model.showsPalette = true } label: {
+                Text("⌘K")
+                    .font(.nail(12))
+                    .foregroundStyle(Theme.secondary)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Pencarian cepat (⌘K)")
+            .accessibilityLabel("Pencarian cepat")
         }
         .padding(.horizontal, 16)
         .frame(height: 44)
@@ -74,11 +88,11 @@ struct SidebarView: View {
             .foregroundStyle(Theme.text)
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-            .surface(Capsule(), isAttentionSelected ? .sunken : .raised, amount: 1)
-            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
-        .focusable()
+        .buttonStyle(KitPressStyle(shape: Capsule(), depth: isAttentionSelected ? .flat : .raised, fill: isAttentionSelected ? .clear : Theme.base))
+        .markerSpot("butuh", isAttentionSelected, radius: 24)
+        .meltCard(24)
+        .focusable(interactions: .activate)
         .focused($attentionFocused)
         .kitFocusRing(attentionFocused, Capsule())
         .accessibilityLabel("Butuh Anda, \(model.attention.count) menunggu")
@@ -94,12 +108,13 @@ struct SidebarView: View {
 
     /// Hanya daftar ini yang digulir, supaya menu dan tombol di bawahnya tidak terpotong.
     private var jobsScroll: some View {
-        ScrollView {
+        // Barisnya tidak timbul; ruangnya cukup untuk cincin fokus.
+        ShadowScrollView(room: 4) {
             jobs
-                .padding(.vertical, 2)
         }
         .scrollIndicators(.automatic)
         .frame(maxHeight: .infinity, alignment: .top)
+        .clipsMarker()
         .accessibilityLabel("Pekerjaan")
     }
 
@@ -147,8 +162,12 @@ struct SidebarView: View {
                        selected: model.selection == .workflows) {
                 model.select(.workflows)
             }
-            soonRow(symbol: "calendar", title: "Jadwal")
-            soonRow(symbol: "clock", title: "Linimasa")
+            menuButton(symbol: "calendar", title: "Jadwal", selected: model.selection == .schedule) {
+                model.select(.schedule)
+            }
+            menuButton(symbol: "clock", title: "Linimasa", selected: model.selection == .timeline) {
+                model.select(.timeline)
+            }
         }
     }
 
@@ -164,11 +183,10 @@ struct SidebarView: View {
             .foregroundStyle(Theme.text)
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 48)
-            .surface(Capsule(), .raised, amount: 0.9)
-            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
-        .focusable()
+        .buttonStyle(KitPressStyle(shape: Capsule(), amount: 0.9))
+        .meltCard(24)
+        .focusable(interactions: .activate)
         .accessibilityLabel("Pekerjaan baru")
         .help("Buat pekerjaan baru (⌘N)")
     }
@@ -186,11 +204,11 @@ struct SidebarView: View {
             .foregroundStyle(Theme.text)
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .surface(Capsule(), selected ? .sunken : .flat, amount: 0.9)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .focusable()
+        .markerSpot(title, selected, radius: 22)
+        .focusable(interactions: .activate)
         .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
@@ -208,7 +226,6 @@ struct SidebarView: View {
         .foregroundStyle(Theme.secondary)
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .surface(Capsule(), .flat)
         .accessibilityLabel("\(title), segera")
         .help("Segera")
         .disabled(true)
@@ -238,12 +255,11 @@ private struct JobSidebarRow: View {
             .foregroundStyle(Theme.text)
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-            .surface(RoundedRectangle(cornerRadius: 20, style: .continuous),
-                     isSelected ? .sunken : .flat, amount: 1)
             .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
         .buttonStyle(.plain)
-        .focusable()
+        .markerSpot(job.id, isSelected, radius: 20)
+        .focusable(interactions: .activate)
         .focused($focused)
         .kitFocusRing(focused, RoundedRectangle(cornerRadius: 20, style: .continuous))
         .accessibilityLabel("\(job.title), \(job.statusLine)")

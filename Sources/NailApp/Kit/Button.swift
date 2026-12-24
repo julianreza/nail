@@ -35,8 +35,13 @@ struct KitButtonStyle: ButtonStyle {
             .padding(.horizontal, compact ? 14 : 20)
             .frame(minHeight: compact ? Theme.smallControlHeight : Theme.controlHeight)
             .surface(Capsule(), depth, amount: amount, fill: fill)
+            // Timbul dan cekung saling memudar; warna di bawahnya menjaga tombol tetap
+            // pekat di tengah pergantian.
+            .background(fill, in: Capsule())
             .contentShape(Capsule())
+            .jelly(configuration.isPressed)
             .animation(Theme.hover(reduceMotion), value: hovered)
+            .animation(Theme.hover(reduceMotion), value: isActive)
             .onHover { hovered = $0 }
             .allowsHitTesting(isEnabled && !loading)
         }
@@ -77,6 +82,37 @@ struct KitButtonStyle: ButtonStyle {
     }
 }
 
+/// Untuk tombol berbentuk khusus (baris sidebar, tombol ikon): permukaannya masuk saat
+/// ditekan, sama seperti `KitButtonStyle`. Yang datar hanya meredup.
+struct KitPressStyle<S: Shape>: ButtonStyle {
+    let shape: S
+    var depth: Depth = .raised
+    var amount: CGFloat = 1
+    var fill: Color = Theme.base
+
+    func makeBody(configuration: Configuration) -> some View {
+        Look(style: self, configuration: configuration)
+    }
+
+    private struct Look: View {
+        let style: KitPressStyle
+        let configuration: Configuration
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            let pressed = configuration.isPressed
+            configuration.label
+                .opacity(pressed && style.depth == .flat ? 0.6 : 1)
+                .surface(style.shape, pressed && style.depth == .raised ? .sunken : style.depth,
+                         amount: style.amount, fill: style.fill)
+                .background(style.fill, in: style.shape)
+                .contentShape(style.shape)
+                .animation(Theme.hover(reduceMotion), value: pressed)
+                .jelly(pressed)
+        }
+    }
+}
+
 /// Tombol siap pakai dengan garis fokus keyboard.
 struct KitButton: View {
     let title: String
@@ -107,7 +143,7 @@ struct KitButton: View {
             }
         }
         .buttonStyle(KitButtonStyle(role: role, loading: loading, compact: compact))
-        .focusable()
+        .focusable(interactions: .activate)
         .focused($focused)
         .kitFocusRing(focused, Capsule())
         .disabled(loading)

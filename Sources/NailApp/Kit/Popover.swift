@@ -49,6 +49,7 @@ struct KitTooltip<Content: View>: View {
     var forceShown = false
     @ViewBuilder var content: Content
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovered = false
 
     private var shown: Bool { hovered || forceShown }
@@ -68,6 +69,7 @@ struct KitTooltip<Content: View>: View {
                         .transition(.opacity)
                 }
             }
+            .animation(Theme.hover(reduceMotion), value: hovered)
             .onHover { hovered = $0 }
             .accessibilityLabel(text)
     }
@@ -82,6 +84,7 @@ struct KitHoverCard<Content: View>: View {
     var forceShown = false
     @ViewBuilder var content: Content
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovered = false
 
     private var shown: Bool { hovered || forceShown }
@@ -99,5 +102,6 @@ struct KitHoverCard<Content: View>: View {
                     .transition(.opacity)
             }
         }
+        .animation(Theme.hover(reduceMotion), value: hovered)
     }
 }

@@ -104,7 +104,7 @@ struct ConversationView: View {
 
     private var messagesPanel: some View {
         ScrollViewReader { proxy in
-            ScrollView {
+            ShadowScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     if messages.isEmpty {
                         Text(thinking
@@ -125,7 +125,6 @@ struct ConversationView: View {
                     }
                     Color.clear.frame(height: 1).id("bottom")
                 }
-                .padding(.vertical, 4)
             }
             .scrollIndicators(.automatic)
             .frame(height: 330)

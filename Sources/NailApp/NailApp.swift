@@ -48,6 +48,17 @@ enum Main {
             }
             exit(box.code)
         }
+        if arguments.contains("--features-verify") {
+            let box = ExitBox()
+            Task { @MainActor in
+                box.code = await DemoRun.verifyFeatures()
+                box.done = true
+            }
+            while !box.done {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            }
+            exit(box.code)
+        }
         // Bukan async: SwiftUI harus menjalankan app dengan RunLoop biasa, supaya Task
         // dari pekerjaan contoh benar-benar dieksekusi seperti di app yang dibuka pemilik.
         NailApp.main()
@@ -71,11 +82,21 @@ enum Main {
 
 struct NailApp: App {
     /// Pekerjaan contoh berjalan sendiri dengan jeda, supaya rel dan tombolnya bisa dicoba.
-    @State private var model = AppModel.demo(speed: 1)
+    @State private var model: AppModel
+
+    init() {
+        // 2,4 detik per langkah: lebih lama dari gerakan rel (450 ms), jadi setiap
+        // perpindahan tahap sempat terlihat dan tidak terpotong yang berikutnya.
+        let model = AppModel.demo(speed: 6)
+        // Pemilik mulai dari gambaran seluruhnya, bukan dari satu pekerjaan.
+        model.select(.dashboard)
+        _model = State(initialValue: model)
+        model.startAppDuties()
+    }
 
     var body: some Scene {
         Window("Nail", id: "utama") {
-            RootView(model: model)
+            RootView(model: model, splash: true)
                 .frame(minWidth: 1000, minHeight: 640)
                 // `--demo-log` mencetak gerak ticket dari app yang benar-benar berjalan.
                 .task { await DemoRun.watch(model) }
@@ -86,6 +107,9 @@ struct NailApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("Pekerjaan Baru…") { model.beginNewJob() }
                     .keyboardShortcut("n", modifiers: [.command])
+                Button("Pencarian Cepat…") { model.showsPalette.toggle() }
+                    .keyboardShortcut("k", modifiers: [.command])
+                    .disabled(model.showsNewJob || model.openDocument != nil)
             }
             CommandGroup(replacing: .appInfo) { AboutCommand() }
             // Galeri komponen tetap bisa dibuka, sekarang dari menu Jendela.
@@ -99,6 +123,30 @@ struct NailApp: App {
 
         Window("Tentang Nail", id: "tentang") {
             NoticesView().frame(minWidth: 520, minHeight: 420)
+        }
+
+        MenuBarExtra {
+            MenuBarContent(model: model)
+        } label: {
+            let count = model.attention.count
+            Image(systemName: count > 0 ? "bell.badge" : "bell")
+            if count > 0 { Text("\(count)") }
+        }
+        .menuBarExtraStyle(.window)
+    }
+}
+
+/// Menghubungkan isi menu bar dengan jendela utama.
+private struct MenuBarContent: View {
+    let model: AppModel
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        MenuBarView(model: model) {
+            dismiss()
+            openWindow(id: "utama")
+            NSApp.activate()
         }
     }
 }
@@ -150,6 +198,13 @@ struct NoticesView: View {
         }
         return "Pemberitahuan lisensi tidak ditemukan."
     }
+}
+
+/// Jendela uji di luar layar yang mengaku aktif, supaya tombol keyboard diproses seperti
+/// di jendela yang dipakai tanpa merebut fokus dari app lain.
+private final class VerifyWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var canBecomeKey: Bool { true }
 }
 
 /// Pemeriksaan alur tanpa jendela: menjalankan pekerjaan contoh sampai digabung, sambil
@@ -272,6 +327,86 @@ enum DemoRun {
               ? "Periksa: pekerjaan baru sampai digabung dan tahap sisipan ikut berjalan."
               : "Periksa: belum lengkap, fase \(runner.job.phase.rawValue), sisipan \(reached).")
         return runner.job.phase == .merged && reached ? 0 : 1
+    }
+
+    /// Mencoba pencarian cepat dengan tombol keyboard sungguhan di jendela, lalu jadwal,
+    /// toast, dan ringkasan kembali dengan waktu buatan.
+    static func verifyFeatures() async -> Int32 {
+        var failures = 0
+        func check(_ name: String, _ passed: Bool) {
+            print("\(passed ? "LULUS" : "GAGAL") \(name)")
+            if !passed { failures += 1 }
+        }
+        NSApplication.shared.setActivationPolicy(.accessory)
+        let model = AppModel.demo(speed: 0)
+        let window = VerifyWindow(contentRect: CGRect(x: -20000, y: 0, width: 1440, height: 900),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: RootView(model: model))
+        window.makeKeyAndOrderFront(nil)
+        window.becomeKey()
+        func press(_ characters: String, _ code: UInt16) async {
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                if let event = NSEvent.keyEvent(
+                    with: type, location: .zero,
+                    // Keyboard asli menandai tombol panah begini.
+                    modifierFlags: (123...126).contains(code) ? [.numericPad, .function] : [],
+                    timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, characters: characters,
+                    charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) {
+                    window.sendEvent(event)
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(120))
+        }
+        func openPalette() async {
+            model.showsPalette = true
+            _ = await wait { window.firstResponder is NSTextView }
+            try? await Task.sleep(for: .milliseconds(150))
+        }
+        _ = await wait { model.attention.count == 3 }
+
+        await openPalette()
+        check("isian pencarian langsung fokus", window.firstResponder is NSTextView)
+        for letter in "buka" { await press(String(letter), 0) }
+        await press("\u{F701}", 125) // turun ke Buka Linimasa
+        await press("\r", 36)
+        check("ketik, panah turun, Return membuka Linimasa", model.selection == .timeline && !model.showsPalette)
+        await openPalette()
+        for letter in "buka" { await press(String(letter), 0) }
+        await press("\u{F700}", 126) // naik dari atas ke paling bawah
+        await press("\r", 36)
+        check("panah naik berputar ke Jadwal", model.selection == .schedule)
+        await openPalette()
+        await press("\u{1B}", 53)
+        check("Esc menutup tanpa pindah layar", !model.showsPalette && model.selection == .schedule)
+
+        model.prepareSchedule(project: "toko", title: "Promo", request: "Promo", workflow: Workflow.builtIns[2])
+        let job = model.runners[model.runners.count - 1]
+        check("pekerjaan terjadwal belum dimulai dan sudah terpilih",
+              !job.job.hasStarted && model.schedulables.map(\.id) == Array(model.schedulePicks))
+        let at = Date().addingTimeInterval(600)
+        model.schedule(model.schedulables, at: at)
+        check("Mac ditahan tetap bangun", model.sleepBlocker != nil)
+        model.runDueSchedules(now: at.addingTimeInterval(-1))
+        check("belum waktunya, belum jalan", !job.job.hasStarted && model.scheduled.count == 1)
+        model.cancelSchedule(model.scheduled[0])
+        check("jadwal dibatalkan, Mac boleh tidur", model.scheduled.isEmpty && model.sleepBlocker == nil)
+        model.toasts.last?.action()
+        check("Urungkan mengembalikan jadwal", model.scheduled.count == 1)
+
+        model.leave(at: Date().addingTimeInterval(-300))
+        model.runDueSchedules(now: at.addingTimeInterval(1))
+        check("waktunya tiba, pekerjaan dimulai", job.job.hasStarted && model.scheduled.isEmpty)
+        let finished = await wait { job.job.phase == .readyToMerge }
+        model.comeBack()
+        check("pekerjaan terjadwal selesai sendiri", finished)
+        check("ringkasan memuat hasilnya", model.away != nil && model.awayItems.contains { $0.detail.hasPrefix("Promo") })
+        _ = await wait { model.runDueSchedules(); return model.sleepBlocker == nil }
+        check("Mac boleh tidur setelah selesai", model.sleepBlocker == nil)
+        check("toast paling banyak tiga", model.toasts.count <= 3)
+        window.close()
+        return failures == 0 ? 0 : 1
     }
 
     /// Mencetak keadaan ticket dari app yang sedang berjalan, lalu menutup app.

@@ -67,6 +67,26 @@ enum Snapshots {
                      view: AnyView(screen(documentApproval))),
         SnapshotCase("butuh-anda-padat", 1000, 640,
                      view: AnyView(screen(attentionCrowded))),
+        SnapshotCase("pencarian", 1440, 900, settle: 2, view: AnyView(screen(paletteDemo))),
+        SnapshotCase("cari-lap", 720, 620, view: AnyView(
+            CommandPalette(entries: AppModel.demo(speed: 0).paletteEntries, query: "lap") {}
+                .padding(40).background(Theme.base).foregroundStyle(Theme.text))),
+        SnapshotCase("dashboard", 1440, 900, settle: 3, view: AnyView(screen(dashboardDemo))),
+        SnapshotCase("dashboard-sempit", 1000, 640, settle: 3, view: AnyView(screen(dashboardDemo))),
+        SnapshotCase("dashboard-minggu", 1160, 1100, settle: 3, view: AnyView(
+            DashboardScreen(model: AppModel.demo(speed: 0), windowWidth: 1160, span: .week)
+                .background(Theme.base).foregroundStyle(Theme.text))),
+        SnapshotCase("dashboard-kosong", 1440, 900, view: AnyView(screen(AppModel(selection: .dashboard)))),
+        SnapshotCase("linimasa", 1440, 900, settle: 3, view: AnyView(screen(timelineDemo))),
+        SnapshotCase("linimasa-sempit", 1000, 640, settle: 3, view: AnyView(screen(timelineDemo))),
+        SnapshotCase("linimasa-minggu", 1160, 600, settle: 3, view: AnyView(
+            TimelineScreen(model: AppModel.demo(speed: 0), span: .week)
+                .background(Theme.base).foregroundStyle(Theme.text))),
+        SnapshotCase("jadwal", 1440, 900, view: AnyView(screen(scheduleDemo))),
+        SnapshotCase("jadwal-kosong", 1000, 640, view: AnyView(screen(emptySchedule))),
+        SnapshotCase("belum-dimulai", 1440, 900, view: AnyView(screen(notStarted))),
+        SnapshotCase("log-aktivitas", 1440, 900, settle: 2, view: AnyView(screen(activityDemo))),
+        SnapshotCase("menu-bar", 340, 0, settle: 2, view: AnyView(MenuBarView(model: menuBarDemo))),
     ]
 
     /// The rail with every stage status, and the rail of a finished job.
@@ -158,6 +178,63 @@ enum Snapshots {
         let model = AppModel(runners: runners)
         model.select(.attention)
         return model
+    }
+
+    private static var paletteDemo: AppModel {
+        let model = AppModel.demo(speed: 0)
+        model.showsPalette = true
+        return model
+    }
+
+    private static var dashboardDemo: AppModel {
+        let model = AppModel.demo(speed: 0)
+        model.select(.dashboard)
+        return model
+    }
+
+    private static var timelineDemo: AppModel {
+        let model = AppModel.demo(speed: 0)
+        model.away = DateInterval(start: Date().addingTimeInterval(-3000), end: Date().addingTimeInterval(60))
+        model.select(.timeline)
+        return model
+    }
+
+    /// Dua pekerjaan yang belum dimulai; satu sudah punya jadwal.
+    private static var scheduleDemo: AppModel {
+        let model = AppModel.demo(speed: 0)
+        for title in ["Promo akhir tahun", "Kirim ulang struk"] {
+            model.prepareSchedule(project: "toko", title: title, request: title, workflow: Workflow.builtIns[2])
+        }
+        let first = model.schedulables.prefix(1)
+        let picks = model.schedulePicks
+        model.schedule(Array(first), at: Date().addingTimeInterval(26 * 3600))
+        model.schedulePicks = picks
+        return model
+    }
+
+    private static var emptySchedule: AppModel {
+        let model = AppModel.demo(speed: 0)
+        model.select(.schedule)
+        return model
+    }
+
+    private static var notStarted: AppModel {
+        let model = scheduleDemo
+        model.toasts = []
+        if let start = model.scheduled.first { model.select(.job(start.jobID)) }
+        return model
+    }
+
+    /// Rinci T02: gagal Review sekali, lalu lulus. T03 menunggu izin.
+    private static var activityDemo: AppModel {
+        let model = AppModel.demo(speed: 0)
+        model.select(.ticket(job: model.runners[0].id, id: "T02"))
+        return model
+    }
+
+    /// Jeda panjang, supaya agentnya masih bekerja saat difoto.
+    private static var menuBarDemo: AppModel {
+        AppModel(runners: DemoData.runners(speed: 30))
     }
 
     private static func screen(_ model: AppModel) -> some View {

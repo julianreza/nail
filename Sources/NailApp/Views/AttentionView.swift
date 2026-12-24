@@ -128,6 +128,7 @@ private struct AttentionInbox: View {
         .padding(.vertical, 20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .surface(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .meltCard(Theme.cardRadius)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(title), \(items.count) menunggu")
     }

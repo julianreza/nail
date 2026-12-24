@@ -61,15 +61,26 @@ public enum DemoData {
 
     /// Empat pekerjaan contoh untuk layar demo.
     @MainActor
-    public static func runners(speed: Double) -> [JobRunner] {
+    public static func runners(speed: Double, now: Date = Date()) -> [JobRunner] {
         let adapter = adapters(speed: speed)
         let slots = AgentSlots()
         let operations = FakeOperations()
 
-        let qris = JobRunner(job: qrisJob(), adapters: adapter, slots: slots, operations: operations)
+        func runner(_ job: Job, _ past: [PastRun]) -> JobRunner {
+            JobRunner(job: job, adapters: adapter, slots: slots, operations: operations,
+                      records: past.map { $0.record(in: job, now: now) })
+        }
+
+        let qris = runner(qrisJob(), [
+            PastRun("brainstorm", from: 235, minutes: 22), PastRun("grill", from: 205, minutes: 18),
+            PastRun("spec", from: 170, minutes: 24), PastRun("desain-ui", from: 128, minutes: 15),
+            PastRun("ticket", from: 40, minutes: 12),
+        ])
         qris.send(.approved(stageID: "ticket"))
 
-        let laporan = JobRunner(job: grillJob(), adapters: adapter, slots: slots, operations: operations)
+        let laporan = runner(grillJob(), [
+            PastRun("brainstorm", from: 100, minutes: 20), PastRun("grill", from: 66, minutes: 14),
+        ])
         laporan.seedChats([
             "grill": [
                 ChatMessage(fromOwner: false, text: "Siapa yang boleh menghapus laporan yang sudah dibayar?"),
@@ -80,9 +91,46 @@ public enum DemoData {
             ],
         ], drafts: ["grill": Self.document(for: "grill")])
 
-        let login = JobRunner(job: loginBugJob(), adapters: adapter, slots: slots, operations: operations)
-        let kasir = JobRunner(job: kasirJob(), adapters: adapter, slots: slots, operations: operations)
+        let login = runner(loginBugJob(), [
+            PastRun("cari-penyebab", from: 190, minutes: 16),
+            PastRun("develop", ticket: "T01", from: 160, minutes: 34, waited: 9),
+            PastRun("test", ticket: "T01", from: 125, minutes: 12),
+            PastRun("review", ticket: "T01", from: 112, minutes: 10),
+        ])
+        let kasir = runner(kasirJob(), [
+            // Diulang beberapa hari, supaya grafik harian contoh tidak hanya berisi hari ini.
+            PastRun("brainstorm", from: 5 * 24 * 60 + 150, minutes: 48),
+            PastRun("grill", from: 3 * 24 * 60 + 220, minutes: 135, waited: 25),
+            PastRun("spec", from: 2 * 24 * 60 + 260, minutes: 190, waited: 40),
+            PastRun("brainstorm", from: 24 * 60 + 200, minutes: 30), PastRun("grill", from: 24 * 60 + 160, minutes: 25),
+            PastRun("spec", from: 24 * 60 + 120, minutes: 28),
+        ])
         return [qris, laporan, login, kasir]
+    }
+
+    /// Jalan yang sudah lewat, supaya Linimasa contoh tidak kosong.
+    private struct PastRun {
+        let stageID: String, ticket: String?
+        let from: Double, minutes: Double, waited: Double
+
+        /// `from` adalah menit yang lalu.
+        init(_ stageID: String, ticket: String? = nil, from: Double, minutes: Double, waited: Double = 0) {
+            self.stageID = stageID
+            self.ticket = ticket
+            self.from = from
+            self.minutes = minutes
+            self.waited = waited
+        }
+
+        func record(in job: Job, now: Date) -> RunRecord {
+            let start = now.addingTimeInterval(-from * 60)
+            let stage = job.stage(stageID)
+            return RunRecord(
+                jobID: job.id, ticketID: ticket, stageID: stageID, stageName: stage?.name ?? stageID,
+                agent: stage?.agent ?? .claude, start: start, end: start.addingTimeInterval(minutes * 60),
+                waits: waited > 0 ? [DateInterval(start: start.addingTimeInterval(minutes * 30), duration: waited * 60)] : [],
+                outcome: .succeeded)
+        }
     }
 
     // MARK: - Pekerjaan contoh

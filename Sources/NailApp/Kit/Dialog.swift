@@ -11,6 +11,8 @@ struct KitDialog: View {
     var onPrimary: () -> Void = {}
     var onSecondary: () -> Void = {}
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         ZStack {
             if isPresented {
@@ -20,6 +22,7 @@ struct KitDialog: View {
                     .transition(.opacity)
             }
         }
+        .animation(Theme.ease(reduceMotion), value: isPresented)
     }
 
     private var panel: some View {

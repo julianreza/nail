@@ -33,10 +33,8 @@ struct KitGallery: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             header
-            ScrollView {
+            ShadowScrollView {
                 KitPageView(page: page)
-                    .padding(.vertical, 4)
-                    .padding(.trailing, 8)
             }
         }
         .padding(28)

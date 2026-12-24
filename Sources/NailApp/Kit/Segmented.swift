@@ -9,6 +9,8 @@ struct KitSegmented<Value: Hashable>: View {
     let id: (Value) -> String
     let decode: (String) -> Value?
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         HStack(spacing: 4) {
             ForEach(options) { option in
@@ -26,14 +28,16 @@ struct KitSegmented<Value: Hashable>: View {
                     .foregroundStyle(on ? Theme.text : Theme.secondary)
                     .padding(.horizontal, 20)
                     .frame(minHeight: 42)
-                    .surface(Capsule(), on ? .raised : .flat, amount: 0.7, fill: on ? Theme.knob : .clear)
                     .contentShape(Capsule())
+                    .markerSpot(option.id, on, radius: 21)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(option.name)
                 .accessibilityAddTraits(on ? [.isSelected] : [])
             }
         }
+        .liquidMarker(.horizontal) { Surface(shape: $0, depth: .raised, amount: 0.7, fill: Theme.knob) }
+        .animation(Theme.ease(reduceMotion), value: id(selection))
         .padding(5)
         .frame(maxWidth: .infinity, alignment: .leading)
         .surface(Capsule(), .sunken, amount: 1.1)

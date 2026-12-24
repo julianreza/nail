@@ -37,8 +37,12 @@ struct KitSwitch: View {
     private var track: some View {
         ZStack(alignment: isOn ? .trailing : .leading) {
             Well(shape: Capsule(), width: 72, height: 40, amount: 0.9)
+            LiquidMarker(target: .init(id: isOn, rect: CGRect(x: isOn ? 37 : 5, y: 5, width: 30, height: 30)), axis: .horizontal, radius: 15) {
+                Surface(shape: $0, depth: .raised, amount: 0.8, fill: Theme.knob)
+            }
+            .frame(width: 72, height: 40)
             ZStack {
-                Well(shape: Circle(), width: 30, depth: .raised, amount: 0.8, fill: Theme.knob)
+                Color.clear.frame(width: 30, height: 30)
                 if isOn {
                     Image(systemName: "checkmark")
                         .font(.system(size: 12, weight: .bold))
@@ -56,6 +60,8 @@ struct KitToggleGroup: View {
     let options: [KitOption]
     @Binding var selection: Set<String>
     var label: String?
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 12) {
@@ -80,6 +86,7 @@ struct KitToggleGroup: View {
                 .accessibilityValue(on ? "nyala" : "mati")
             }
         }
+        .animation(Theme.ease(reduceMotion), value: selection)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label ?? "Pilihan")
     }

@@ -14,9 +14,12 @@ final class AppModel {
     enum Selection: Hashable {
         case job(UUID)
         case ticket(job: UUID, id: String)
+        case dashboard
         case attention
         case workflows
         case agents
+        case timeline
+        case schedule
     }
 
     var runners: [JobRunner]
@@ -43,6 +46,26 @@ final class AppModel {
     var newJobText = ""
     var newJobProject = ""
     var newJobWorkflowID: String?
+
+    // Pencarian cepat (AppFeatures.swift).
+    var showsPalette = false
+    var openDocument: OpenDocument?
+    /// Alur yang diminta dibuka; layar Alur mengosongkannya setelah dipakai.
+    var requestedWorkflowID: String?
+
+    var toasts: [KitToast] = []
+
+    /// Rentang kepergian terakhir yang ringkasannya belum ditutup.
+    var away: DateInterval?
+    @ObservationIgnored var leftAt: Date?
+    @ObservationIgnored var attentionWhenLeft: Set<String> = []
+
+    var scheduled: [ScheduledStart] = []
+    /// Pilihan di layar Jadwal, menurut `Schedulable.id`.
+    var schedulePicks: Set<String> = []
+    var keepsAwake = true
+    @ObservationIgnored var startedBySchedule: Set<UUID> = []
+    @ObservationIgnored var sleepBlocker: (any NSObjectProtocol)?
 
     struct ComposerKey: Hashable {
         let jobID: UUID
@@ -73,7 +96,7 @@ final class AppModel {
     var selected: JobRunner? {
         switch selection {
         case .job(let id), .ticket(let id, _): runners.first { $0.id == id }
-        case .attention, .workflows, .agents, nil: nil
+        case .dashboard, .attention, .workflows, .agents, .timeline, .schedule, nil: nil
         }
     }
 
@@ -157,12 +180,24 @@ final class AppModel {
     /// Membuat pekerjaan dengan agent palsu untuk semua agent, memakai slot milik app.
     @discardableResult
     func startJob(project: String, title: String, request: String, workflow: Workflow) -> JobRunner {
+        let runner = addJob(project: project, title: title, request: request, workflow: workflow)
+        select(.job(runner.id))
+        runner.send(.start)
+        return runner
+    }
+
+    /// Membuat pekerjaan tanpa memulainya, lalu membuka Jadwal dengan pekerjaan itu terpilih.
+    func prepareSchedule(project: String, title: String, request: String, workflow: Workflow) {
+        let runner = addJob(project: project, title: title, request: request, workflow: workflow)
+        schedulePicks = [Self.scheduleKey(runner.id, nil)]
+        select(.schedule)
+    }
+
+    private func addJob(project: String, title: String, request: String, workflow: Workflow) -> JobRunner {
         let job = Job(project: project, title: title, request: request, workflow: workflow)
         let runner = JobRunner(job: job, adapters: adapters, slots: slots, operations: FakeOperations())
         runners.append(runner)
-        select(.job(runner.id))
         showsNewJob = false
-        runner.send(.start)
         return runner
     }
 
@@ -173,10 +208,15 @@ final class AppModel {
         } else {
             workflows.append(workflow)
         }
+        toast("Alur \(workflow.name) disimpan")
     }
 
     func deleteWorkflow(_ id: String) {
-        workflows.removeAll { $0.id == id }
+        guard let index = workflows.firstIndex(where: { $0.id == id }) else { return }
+        let removed = workflows.remove(at: index)
+        toast("Alur \(removed.name) dihapus", symbol: "trash", actionTitle: "Urungkan") {
+            self.workflows.insert(removed, at: min(index, self.workflows.count))
+        }
     }
 
     /// Pekerjaan dikelompokkan menurut project, urut kemunculannya. `query` menyaring
@@ -256,6 +296,7 @@ final class AppModel {
     /// Tombol Hentikan pada satu ticket: ticket berhenti dan ditandai Dibatalkan.
     func stop(_ ticketID: String, on runner: JobRunner) {
         runner.send(.ticketCancelled(ticketID: ticketID))
+        toast("\(ticketID) dihentikan", symbol: "stop.fill")
     }
 
     /// Tombol "Jadikan ticket" pada layar Coba. Catatan kosong diabaikan.
@@ -358,6 +399,7 @@ extension Job {
     var statusLine: String {
         if phase == .merged || phase == .completed { return "Selesai" }
         if phase == .readyToMerge { return "Siap digabung" }
+        if !hasStarted { return "Belum dimulai" }
         let items = pipeline(for: self)
         let active = items.first { item in
             switch item.status {

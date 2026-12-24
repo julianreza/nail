@@ -93,8 +93,8 @@ struct TicketDetailView: View {
 
     @ViewBuilder
     private var activityCard: some View {
-        let lines = runner.activity[ticket.id] ?? []
-        if lines.isEmpty {
+        let records = runner.records.filter { $0.ticketID == ticket.id }
+        if records.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Aktivitas").font(.nail(16, .bold))
                 Text("Belum ada aktivitas dari agent.")
@@ -103,12 +103,7 @@ struct TicketDetailView: View {
             }
             .kitCard(padding: 22, radius: Theme.sectionRadius)
         } else {
-            ToolCallGroup(label: "Aktivitas · \(lines.count) langkah") {
-                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                    ToolCallCard(name: line, summary: "Aktivitas agent", state: .done)
-                }
-            }
-            .accessibilityLabel("Aktivitas agent, \(lines.count) langkah")
+            ActivityLog(records: records, entries: runner.log[ticket.id] ?? [], openWaits: runner.openWaits)
         }
     }
 

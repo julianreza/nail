@@ -50,6 +50,9 @@ public struct Job: Identifiable, Codable, Sendable {
 
     public func stage(_ id: String) -> Stage? { workflow.stage(id) }
 
+    /// `false` untuk pekerjaan yang dibuat tetapi belum dimulai, mis. yang dijadwalkan.
+    public var hasStarted: Bool { !stageStatus.isEmpty || !tickets.isEmpty }
+
     public mutating func apply(_ event: JobEvent) -> [JobEffect] {
         switch event {
         case .start:

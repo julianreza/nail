@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Halaman "Jadwal, data, dan kabar" pada galeri.
 struct DataPage: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var date = Date()
     @State private var code = "1234"
     @State private var time = "07.00"
@@ -75,7 +76,7 @@ struct DataPage: View {
                 KitSection(title: "Notification Stack") {
                     VStack(alignment: .leading, spacing: 28) {
                         KitNotificationStack(notices: [notice].compactMap { $0 }) { _ in
-                            withAnimation { notice = nil }
+                            withAnimation(Theme.ease(reduceMotion)) { notice = nil }
                         }
                         KitNotificationStack(notices: [])
                     }

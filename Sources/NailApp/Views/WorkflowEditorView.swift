@@ -62,6 +62,11 @@ struct WorkflowEditorView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear { selectedStageID = selectedStageID ?? draft.workflow.stages.first?.id }
+        .onChange(of: model.requestedWorkflowID, initial: true) { _, id in
+            guard let id else { return }
+            requestSwitch(to: id)
+            model.requestedWorkflowID = nil
+        }
         .onChange(of: draft.workflow, initial: true) { _, _ in
             selectedStageID = selectedStageID ?? draft.workflow.stages.first?.id
         }
@@ -290,7 +295,7 @@ struct WorkflowCanvas: View {
             .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
         .buttonStyle(.plain)
-        .focusable()
+        .focusable(interactions: .activate)
         .accessibilityLabel(accessibilityText(stage, issues: issues, selected: selected))
         .accessibilityHint("Pilih tahap ini untuk diatur")
         .draggable(stage.id)

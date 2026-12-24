@@ -8,6 +8,8 @@ struct KitCheckbox: View {
     /// Sebagian isinya terpilih; kotaknya menampilkan garis.
     var mixed = false
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         Button {
             isOn.toggle()
@@ -41,5 +43,6 @@ struct KitCheckbox: View {
                     .foregroundStyle(Theme.onCoral)
             }
         }
+        .animation(Theme.hover(reduceMotion), value: isOn)
     }
 }

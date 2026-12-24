@@ -39,7 +39,7 @@ struct KitSelect<Value: Hashable>: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .focusable()
+            .focusable(interactions: .activate)
             .focused($focused)
             .kitFocusRing(focused, Capsule())
             .popover(isPresented: $open, arrowEdge: .bottom) {

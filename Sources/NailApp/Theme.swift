@@ -39,6 +39,8 @@ enum Theme {
     static let controlHeight: CGFloat = 44
     static let smallControlHeight: CGFloat = 36
     static let fieldHeight: CGFloat = 48
+    /// Jarak yang dijangkau bayangan luar kartu; dipakai `ShadowScrollView`.
+    static let shadowRoom: CGFloat = 20
 
     // MARK: Gerakan
 
@@ -52,6 +54,11 @@ enum Theme {
     /// Gerakan masuk yang lebih lambat, untuk satu-satunya animasi besar (rel alur).
     static func travel(_ reduceMotion: Bool) -> Animation? {
         reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.45)
+    }
+    /// Satu langkah estafet di dalam `travel`: dimulai setelah `delay` dan tetap selesai
+    /// bersama gerakan 450 ms-nya.
+    static func relay(_ reduceMotion: Bool, after delay: Double = 0) -> Animation? {
+        reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.45 - delay).delay(delay)
     }
 
     // MARK: Agent
@@ -110,6 +117,40 @@ extension AgentID {
         case .codex: "hexagon"
         case .hermes: "bird"
         }
+    }
+}
+
+// MARK: - Pergantian isi
+
+extension View {
+    /// Isi baru memudar masuk sambil naik sedikit setiap kali `key` berubah.
+    ///
+    /// Identitas isinya tidak diganti, jadi teks yang sedang diketik dan panel yang
+    /// dibuka pemilik tidak hilang.
+    func fadesIn(on key: some Equatable) -> some View { modifier(FadeIn(key: key)) }
+}
+
+private struct FadeIn<Key: Equatable>: ViewModifier {
+    let key: Key
+    @State private var shown = 1.0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown)
+            .offset(y: (1 - shown) * 20)
+            .onChange(of: key) {
+                guard !reduceMotion else { return }
+                // Dua langkah: hilang seketika, lalu muncul di giliran berikutnya. Kalau
+                // disatukan, SwiftUI bergerak dari keadaan lama yang sudah penuh, jadi
+                // di layar isinya langsung melompat.
+                var instant = Transaction()
+                instant.disablesAnimations = true
+                withTransaction(instant) { shown = 0 }
+                Task { @MainActor in
+                    withAnimation(Theme.ease) { shown = 1 }
+                }
+            }
     }
 }
 
@@ -183,6 +224,7 @@ extension View {
     func kitCard(padding: CGFloat = 20, radius: CGFloat = Theme.cardRadius) -> some View {
         self.padding(padding).frame(maxWidth: .infinity, alignment: .leading)
             .surface(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .meltCard(radius)
     }
 
     /// Garis fokus keyboard: coral 2 pt, 3 pt di luar bentuknya (spec bagian 10).
@@ -190,11 +232,29 @@ extension View {
     /// Jendela luar layar memberi fokus ke kontrol pertama, jadi foto layar tidak
     /// menampilkan cincin fokus otomatis; galeri menampilkan status itu dengan `force`.
     func kitFocusRing(_ on: Bool, _ shape: some InsettableShape, force: Bool = false) -> some View {
-        overlay {
+        // Cincin fokus bawaan macOS dimatikan supaya tidak bertumpuk dengan yang coral.
+        focusEffectDisabled().overlay {
             shape
                 .strokeBorder(Theme.coral, lineWidth: 2)
                 .padding(-3)
                 .opacity(force || (on && !Capture.isOffscreen) ? 1 : 0)
         }
+    }
+}
+
+/// Gulir tegak yang tidak memotong bayangan luar.
+///
+/// `ScrollView` memotong isinya tepat di tepinya, jadi bayangan kartu berubah menjadi
+/// garis kotak. Isinya diberi ruang, lalu gulirnya ditarik keluar sebesar ruang itu,
+/// sehingga tata letaknya tetap sama.
+struct ShadowScrollView<Content: View>: View {
+    var room = Theme.shadowRoom
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        ScrollView {
+            content.padding(room)
+        }
+        .padding(-room)
     }
 }
