@@ -61,9 +61,8 @@ public enum DemoData {
 
     /// Empat pekerjaan contoh untuk layar demo.
     @MainActor
-    public static func runners(speed: Double, now: Date = Date()) -> [JobRunner] {
+    public static func runners(speed: Double, slots: AgentSlots = AgentSlots(), now: Date = Date()) -> [JobRunner] {
         let adapter = adapters(speed: speed)
-        let slots = AgentSlots()
         let operations = FakeOperations()
 
         func runner(_ job: Job, _ past: [PastRun]) -> JobRunner {

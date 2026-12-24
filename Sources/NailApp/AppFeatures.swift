@@ -270,7 +270,6 @@ extension AppModel {
             } else if let stage = runner.job.activeStage {
                 rerun(stage.id, on: runner)
             }
-            startedBySchedule.insert(start.jobID)
             toast("\(runner.job.title) dimulai sesuai jadwal", symbol: "play.fill", actionTitle: "Buka") {
                 self.select(.job(start.jobID))
             }
@@ -278,16 +277,12 @@ extension AppModel {
         updateSleep()
     }
 
-    /// Menahan Mac tetap bangun hanya selama ada jadwal, atau hasil jadwal yang masih bekerja.
+    /// Menahan Mac tetap bangun hanya selama ada jadwal, atau agent yang masih bekerja.
     func updateSleep() {
-        let working = runners.contains { runner in
-            startedBySchedule.contains(runner.id)
-                && runner.records.contains { $0.end == nil && runner.openWaits[$0.id] == nil }
-        }
-        let needed = keepsAwake && (!scheduled.isEmpty || working)
+        let needed = settings.keepsAwake && (!scheduled.isEmpty || !liveRuns.isEmpty)
         if needed, sleepBlocker == nil {
             sleepBlocker = ProcessInfo.processInfo.beginActivity(
-                options: .idleSystemSleepDisabled, reason: "Pekerjaan Nail terjadwal")
+                options: .idleSystemSleepDisabled, reason: "Agent Nail bekerja atau terjadwal")
         } else if !needed, let blocker = sleepBlocker {
             ProcessInfo.processInfo.endActivity(blocker)
             sleepBlocker = nil

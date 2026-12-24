@@ -139,9 +139,9 @@ struct ScheduleScreen: View {
                 .frame(minHeight: 56)
             }
             KitSeparator()
-            KitSwitch("Cegah Mac tidur", detail: "Sampai pekerjaan terjadwal selesai", isOn: Binding(
-                get: { model.keepsAwake },
-                set: { model.keepsAwake = $0; model.updateSleep() }))
+            KitSwitch("Cegah Mac tidur", detail: "Selama agent bekerja atau ada jadwal", isOn: Binding(
+                get: { model.settings.keepsAwake },
+                set: { model.setKeepsAwake($0) }))
             Text("Jadwal berlaku selama Nail terbuka.").font(.nail(12)).foregroundStyle(Theme.secondary)
         }
         .kitCard(padding: 22, radius: Theme.sectionRadius)

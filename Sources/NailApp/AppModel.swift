@@ -30,8 +30,7 @@ final class AppModel {
     @ObservationIgnored var discardEditor: (() -> Void)?
     var pendingSelection: Selection?
     var showsDiscardPrompt = false
-    /// Batas agent bersamaan untuk pekerjaan yang dibuat app.
-    /// Pekerjaan contoh datang dari `DemoData`, yang membuat batasnya sendiri di NailCore.
+    /// Batas agent bersamaan, satu untuk semua pekerjaan, termasuk pekerjaan contoh.
     let slots: AgentSlots
     /// Agent palsu untuk pekerjaan yang dibuat dari layar Pekerjaan baru.
     let adapters: [AgentID: any AgentAdapter]
@@ -63,9 +62,11 @@ final class AppModel {
     var scheduled: [ScheduledStart] = []
     /// Pilihan di layar Jadwal, menurut `Schedulable.id`.
     var schedulePicks: Set<String> = []
-    var keepsAwake = true
-    @ObservationIgnored var startedBySchedule: Set<UUID> = []
     @ObservationIgnored var sleepBlocker: (any NSObjectProtocol)?
+
+    private(set) var settings: AppSettings
+    /// `nil` berarti setelan tidak dibaca dan tidak disimpan, untuk foto dan pemeriksaan.
+    @ObservationIgnored private let defaults: UserDefaults?
 
     struct ComposerKey: Hashable {
         let jobID: UUID
@@ -74,17 +75,23 @@ final class AppModel {
 
     init(runners: [JobRunner] = [], workflows: [Workflow] = Workflow.builtIns,
          selection: Selection? = nil, slots: AgentSlots = AgentSlots(),
-         adapters: [AgentID: any AgentAdapter] = DemoData.adapters(speed: 0)) {
+         adapters: [AgentID: any AgentAdapter] = DemoData.adapters(speed: 0),
+         settings: AppSettings = AppSettings(), defaults: UserDefaults? = nil) {
         self.runners = runners
         self.workflows = workflows
         self.selection = selection ?? runners.first.map { Selection.job($0.id) }
         self.slots = slots
         self.adapters = adapters
+        self.settings = settings
+        self.defaults = defaults
     }
 
     /// Pekerjaan contoh dari NailCore, supaya layar bisa dinilai tanpa kuota.
-    static func demo(speed: Double) -> AppModel {
-        AppModel(runners: DemoData.runners(speed: speed), adapters: DemoData.adapters(speed: speed))
+    static func demo(speed: Double, defaults: UserDefaults? = nil) -> AppModel {
+        let settings = defaults.map { AppSettings(from: $0) } ?? AppSettings()
+        let slots = AgentSlots(limit: settings.agentLimit)
+        return AppModel(runners: DemoData.runners(speed: speed, slots: slots), slots: slots,
+                        adapters: DemoData.adapters(speed: speed), settings: settings, defaults: defaults)
     }
 
     // MARK: - Membaca
@@ -147,6 +154,21 @@ final class AppModel {
         } else {
             select(.job(attention.jobID))
         }
+    }
+
+    // MARK: - Setelan
+
+    func setAgentLimit(_ limit: Int) {
+        settings.agentLimit = limit
+        if let defaults { settings.save(to: defaults) }
+        // Dibaca saat Task berjalan, supaya tekanan cepat tidak berakhir di angka lama.
+        Task { await slots.setLimit(settings.agentLimit) }
+    }
+
+    func setKeepsAwake(_ on: Bool) {
+        settings.keepsAwake = on
+        if let defaults { settings.save(to: defaults) }
+        updateSleep()
     }
 
     // MARK: - Teks yang belum dikirim

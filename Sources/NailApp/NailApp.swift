@@ -87,7 +87,8 @@ struct NailApp: App {
     init() {
         // 2,4 detik per langkah: lebih lama dari gerakan rel (450 ms), jadi setiap
         // perpindahan tahap sempat terlihat dan tidak terpotong yang berikutnya.
-        let model = AppModel.demo(speed: 6)
+        // `--demo-log` adalah pemeriksaan, jadi tidak menyentuh setelan pemilik.
+        let model = AppModel.demo(speed: 6, defaults: DemoRun.logSeconds > 0 ? nil : .standard)
         // Pemilik mulai dari gambaran seluruhnya, bukan dari satu pekerjaan.
         model.select(.dashboard)
         _model = State(initialValue: model)
@@ -405,6 +406,25 @@ enum DemoRun {
         _ = await wait { model.runDueSchedules(); return model.sleepBlocker == nil }
         check("Mac boleh tidur setelah selesai", model.sleepBlocker == nil)
         check("toast paling banyak tiga", model.toasts.count <= 3)
+        // Nama berupa path: berkasnya jatuh di folder sementara, bukan di ~/Library/Preferences.
+        let suite = FileManager.default.temporaryDirectory.appending(path: "nail-periksa-\(UUID().uuidString)").path
+        let store = UserDefaults(suiteName: suite)!
+        defer {
+            store.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(atPath: suite + ".plist")
+        }
+        let busy = AppModel.demo(speed: 30, defaults: store)
+        _ = await wait { !busy.liveRuns.isEmpty }
+        busy.updateSleep()
+        check("agent bekerja menahan Mac tanpa jadwal", busy.sleepBlocker != nil)
+        busy.setKeepsAwake(false)
+        check("sakelar mati melepas Mac", busy.sleepBlocker == nil)
+        for limit in 1...12 { busy.setAgentLimit(limit) }
+        try? await Task.sleep(for: .milliseconds(100))
+        let applied = await busy.slots.limit
+        check("batas yang ditekan cepat berakhir di angka terakhir", applied == 8 && busy.settings.agentLimit == 8)
+        check("setelan kembali setelah app dibuka lagi",
+              AppModel.demo(speed: 0, defaults: store).settings == AppSettings(agentLimit: 8, keepsAwake: false))
         window.close()
         return failures == 0 ? 0 : 1
     }

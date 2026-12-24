@@ -472,3 +472,32 @@ private func waitFor(_ condition: @MainActor () -> Bool) async {
         try runner.editWorkflow(copy)
     }
 }
+
+@MainActor @Test func raisingTheLimitStartsQueuedDemoWork() async throws {
+    let slots = AgentSlots(limit: 1)
+    try await slots.acquire()
+    let runners = DemoData.runners(speed: 0, slots: slots)
+    func progressed() -> Bool {
+        !runners[0].permissions.isEmpty || runners[0].job.tickets.contains { $0.status == .merged }
+    }
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(!progressed())
+    await slots.setLimit(2)
+    await waitFor { progressed() }
+    #expect(progressed())
+}
+
+@Test func loweringTheLimitQueuesTheNextAgent() async throws {
+    let slots = AgentSlots(limit: 2)
+    try await slots.acquire()
+    try await slots.acquire()
+    await slots.setLimit(1)
+    let started = Flag(false)
+    let next = Task { try await slots.acquire(); started.value = true }
+    await slots.release()
+    try await Task.sleep(for: .milliseconds(30))
+    #expect(!started.value)
+    await slots.release()
+    try await next.value
+    #expect(started.value)
+}

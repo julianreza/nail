@@ -4,9 +4,13 @@ import Testing
 
 /// Tempat simpan sementara; dihapus setelah tes.
 private func withDefaults(_ body: (UserDefaults) -> Void) {
-    let name = "nail-tes-\(UUID().uuidString)"
+    // Nama berupa path: berkasnya jatuh di folder sementara, bukan di ~/Library/Preferences.
+    let name = FileManager.default.temporaryDirectory.appending(path: "nail-tes-\(UUID().uuidString)").path
     let defaults = UserDefaults(suiteName: name)!
-    defer { defaults.removePersistentDomain(forName: name) }
+    defer {
+        defaults.removePersistentDomain(forName: name)
+        try? FileManager.default.removeItem(atPath: name + ".plist")
+    }
     body(defaults)
 }
 
