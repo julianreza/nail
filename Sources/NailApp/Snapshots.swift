@@ -84,6 +84,10 @@ enum Snapshots {
                 .background(Theme.base).foregroundStyle(Theme.text))),
         SnapshotCase("jadwal", 1440, 900, view: AnyView(screen(scheduleDemo))),
         SnapshotCase("jadwal-kosong", 1000, 640, view: AnyView(screen(emptySchedule))),
+        SnapshotCase("strip-nama", 320, 640, view: AnyView(
+            SidebarView(model: dashboardDemo, query: .constant(""), showsNames: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.base).foregroundStyle(Theme.text))),
         SnapshotCase("setting", 1440, 900, view: AnyView(screen(settingsDemo))),
         SnapshotCase("setting-sempit", 1000, 640, view: AnyView(screen(settingsDemo))),
         SnapshotCase("belum-dimulai", 1440, 900, view: AnyView(screen(notStarted))),

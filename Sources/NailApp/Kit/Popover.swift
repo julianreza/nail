@@ -47,6 +47,8 @@ struct KitTooltip<Content: View>: View {
     let text: String
     /// Galeri menampilkannya terus supaya bentuknya bisa dinilai.
     var forceShown = false
+    /// Sisi tempat keterangannya muncul; `nil` berarti di atas.
+    var edge: HorizontalEdge?
     @ViewBuilder var content: Content
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -54,9 +56,17 @@ struct KitTooltip<Content: View>: View {
 
     private var shown: Bool { hovered || forceShown }
 
+    private var alignment: Alignment {
+        switch edge {
+        case .leading: .leading
+        case .trailing: .trailing
+        case nil: .top
+        }
+    }
+
     var body: some View {
         content
-            .overlay(alignment: .top) {
+            .overlay(alignment: alignment) {
                 if shown {
                     Text(text)
                         .font(.nail(13))
@@ -65,11 +75,14 @@ struct KitTooltip<Content: View>: View {
                         .padding(.vertical, 8)
                         .background(Theme.text, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         .fixedSize()
-                        .offset(y: -44)
+                        // Selebar 0 di tepi isinya, jadi teksnya meluap ke luar dari tepi itu.
+                        .frame(width: edge == nil ? nil : 0, alignment: edge == .leading ? .trailing : .leading)
+                        .offset(x: edge == nil ? 0 : (edge == .leading ? -10 : 10), y: edge == nil ? -44 : 0)
+                        .allowsHitTesting(false)
                         .transition(.opacity)
                 }
             }
-            .animation(Theme.hover(reduceMotion), value: hovered)
+            .animation(Theme.hover(reduceMotion), value: shown)
             .onHover { hovered = $0 }
             .accessibilityLabel(text)
     }

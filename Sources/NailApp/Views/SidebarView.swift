@@ -1,41 +1,51 @@
 import NailCore
 import SwiftUI
 
-/// Kolom kiri: pencarian, Dashboard, "Butuh Anda", pekerjaan per project, dan menu lain.
+/// Bagian kiri jendela: strip menu di dalam kapsul timbul, lalu kolom pekerjaan.
 ///
-/// Hanya daftar pekerjaan yang digulir; pencarian, "Butuh Anda", menu, dan tombol
-/// Pekerjaan baru tetap terlihat di jendela 640. Layar yang belum dibuat ditampilkan
-/// nonaktif dengan keterangan "Segera", jadi tidak ada tombol yang tidak bereaksi.
+/// Hanya daftar pekerjaan yang digulir; menu, pencarian, dan tombol Pekerjaan baru tetap
+/// terlihat di jendela 640. Satu penanda dipakai kedua kolom, jadi bisa mengalir dari
+/// ikon menu ke pekerjaan.
 struct SidebarView: View {
     let model: AppModel
     @Binding var query: String
+    /// Foto layar menampilkan semua nama menu sekaligus.
+    var showsNames = false
 
-    @FocusState private var attentionFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Lebar kolom kiri, sama seperti desain di jendela 1440.
-    static let width: CGFloat = 294
+    /// Lebar strip dan kolom pekerjaan bersama, termasuk jaraknya.
+    static let width: CGFloat = 312
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            search
-            VStack(spacing: 10) {
-                menuButton(symbol: "square.grid.2x2", title: "Dashboard", selected: model.selection == .dashboard) {
-                    model.select(.dashboard)
-                }
-                attentionRow
-            }
-            jobsScroll
-            menu
-            newJob
+        HStack(alignment: .top, spacing: 14) {
+            // Di atas kolom pekerjaan, supaya nama menunya tidak tertutup.
+            MenuStrip(model: model, showsNames: showsNames).zIndex(1)
+            jobColumn
         }
         .liquidMarker(.vertical) { Surface(shape: $0, depth: .sunken, amount: 1) }
-        .padding(.horizontal, 18)
+        // Sesudah penanda, jadi di belakangnya; kalau tidak, penandanya tertutup kapsul.
+        .background(alignment: .leading) {
+            Surface(shape: Capsule())
+                .frame(width: MenuStrip.width)
+                .meltCard(28)
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 18)
         .padding(.top, 44)
         .padding(.bottom, 24)
         .animation(Theme.hover(reduceMotion), value: model.selection)
         .frame(width: Self.width, alignment: .topLeading)
         .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private var jobColumn: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            search
+            jobsScroll
+            newJob
+        }
+        .frame(width: 210)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Daftar pekerjaan")
     }
@@ -66,42 +76,6 @@ struct SidebarView: View {
         .padding(.horizontal, 16)
         .frame(height: 44)
         .surface(Capsule(), .sunken, amount: 1)
-    }
-
-    // MARK: - Butuh Anda
-
-    /// Baris ini membuka kotak semua keputusan dari semua project.
-    private var attentionRow: some View {
-        Button {
-            model.showAttention()
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "bell")
-                    .font(.system(size: 15, weight: .semibold))
-                    .frame(width: 18)
-                Text("Butuh Anda").font(.nail(14, .bold))
-                Spacer(minLength: 8)
-                if model.attention.count > 0 {
-                    CountBadge(count: model.attention.count)
-                }
-            }
-            .foregroundStyle(Theme.text)
-            .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-        }
-        .buttonStyle(KitPressStyle(shape: Capsule(), depth: isAttentionSelected ? .flat : .raised, fill: isAttentionSelected ? .clear : Theme.base))
-        .markerSpot("butuh", isAttentionSelected, radius: 24)
-        .meltCard(24)
-        .focusable(interactions: .activate)
-        .focused($attentionFocused)
-        .kitFocusRing(attentionFocused, Capsule())
-        .accessibilityLabel("Butuh Anda, \(model.attention.count) menunggu")
-        .accessibilityAddTraits(isAttentionSelected ? [.isSelected] : [])
-        .help("Semua keputusan dari semua project")
-    }
-
-    private var isAttentionSelected: Bool {
-        model.selection == .attention
     }
 
     // MARK: - Pekerjaan
@@ -153,24 +127,6 @@ struct SidebarView: View {
         }
     }
 
-    // MARK: - Menu
-
-    private var menu: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            soonRow(symbol: "doc.text", title: "Dokumen")
-            menuButton(symbol: "arrow.triangle.branch", title: "Alur",
-                       selected: model.selection == .workflows) {
-                model.select(.workflows)
-            }
-            menuButton(symbol: "calendar", title: "Jadwal", selected: model.selection == .schedule) {
-                model.select(.schedule)
-            }
-            menuButton(symbol: "clock", title: "Linimasa", selected: model.selection == .timeline) {
-                model.select(.timeline)
-            }
-        }
-    }
-
     private var newJob: some View {
         Button {
             model.beginNewJob()
@@ -189,46 +145,6 @@ struct SidebarView: View {
         .focusable(interactions: .activate)
         .accessibilityLabel("Pekerjaan baru")
         .help("Buat pekerjaan baru (⌘N)")
-    }
-
-    /// Baris menu yang sudah punya layar, mis. Alur.
-    private func menuButton(symbol: String, title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: symbol)
-                    .font(.system(size: 15, weight: .semibold))
-                    .frame(width: 18)
-                Text(title).font(.nail(14, selected ? .bold : .semibold))
-                Spacer(minLength: 8)
-            }
-            .foregroundStyle(Theme.text)
-            .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .markerSpot(title, selected, radius: 22)
-        .focusable(interactions: .activate)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(selected ? [.isSelected] : [])
-    }
-
-    /// Baris menu yang layarnya belum ada. Selalu dengan keterangan "Segera".
-    private func soonRow(symbol: String, title: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .semibold))
-                .frame(width: 18)
-            Text(title).font(.nail(14, .semibold))
-            Spacer(minLength: 8)
-            Text("Segera").font(.nail(12)).foregroundStyle(Theme.secondary)
-        }
-        .foregroundStyle(Theme.secondary)
-        .padding(.horizontal, 16)
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .accessibilityLabel("\(title), segera")
-        .help("Segera")
-        .disabled(true)
     }
 }
 
