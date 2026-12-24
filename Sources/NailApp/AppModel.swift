@@ -8,9 +8,6 @@ import Observation
 @MainActor @Observable
 final class AppModel {
     /// Apa yang sedang dibuka.
-    ///
-    /// `ticket` dan `workflows` dibuat sekarang karena disebut rencana, tetapi
-    /// baru dipakai Task 9 sampai 11; Task 8 baru memilih pekerjaan.
     enum Selection: Hashable {
         case job(UUID)
         case ticket(job: UUID, id: String)

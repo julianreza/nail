@@ -405,7 +405,7 @@ enum DemoRun {
         model.select(.dashboard)
         model.showsPalette = true
         model.openSettings()
-        check("⌘, menutup pencarian dan membuka Setting", model.selection == .settings && !model.showsPalette)
+        check("openSettings() menutup pencarian dan membuka Setting", model.selection == .settings && !model.showsPalette)
         let editing = AppModel(selection: .workflows)
         editing.editorHasUnsaved = { true }
         editing.openSettings()

@@ -44,7 +44,7 @@ struct SettingsScreen: View {
             Text("Cara kerja").font(.nail(16, .bold))
             KitNumberInput(label: "Agent bersamaan", value: Binding(
                 get: { model.settings.agentLimit },
-                set: { model.setAgentLimit($0) }), range: AgentSlots.range, detail: "1 sampai 8, sisanya antre")
+                set: { model.setAgentLimit($0) }), range: AgentSlots.range, detail: "\(AgentSlots.range.lowerBound) sampai \(AgentSlots.range.upperBound), sisanya antre")
             KitSeparator()
             KitSwitch("Cegah Mac tidur", detail: "Selama agent bekerja atau ada jadwal", isOn: Binding(
                 get: { model.settings.keepsAwake },
