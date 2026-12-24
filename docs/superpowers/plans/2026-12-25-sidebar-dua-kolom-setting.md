@@ -288,7 +288,7 @@ check("alur belum disimpan ditanya dulu", editing.selection == .workflows && edi
   - Ubah batas menjadi 5 dan matikan cegah tidur, tutup app dengan ⌘Q, buka lagi: nilainya tetap. Kembalikan ke nilai semula.
 - [ ] **Step 4: Rekam gerakannya** dari jendela yang tampil: menu ke menu, menu ke pekerjaan, dan masuk ke Setting. Periksa per bingkai bahwa penanda mengalir melewati tepi kapsul tanpa hilang atau terpotong. Kalau putus di antara kolom, perbaiki sebelum lanjut.
 - [x] **Step 5: Catat di spec utama** bahwa sidebar sekarang dua kolom, dengan tautan ke rancangan ini. Centang rencana ini dan tulis penyimpangan kalau ada.
-- [ ] **Step 6: Commit** `git commit -m "Record the two-column sidebar in the design"`
+- [x] **Step 6: Commit** `git commit -m "Record the two-column sidebar in the design"`
 
 **Catatan**
 
@@ -296,5 +296,6 @@ check("alur belum disimpan ditanya dulu", editing.selection == .workflows && edi
 - Permukaan logo lebih terang daripada `Theme.base` yang tertulis di rencana, karena huruf N terlalu samar.
 - Angka di ikon Butuh Anda dibuat lebih kecil.
 - Pantulan penanda dibatasi 8 poin melewati tujuan (`LiquidSpan.bounce`). Tanpa batas, lompatan dari Dashboard ke Setting menggepengkan penanda dan membawanya keluar kapsul. Ujung belakang penanda sekarang juga memantul lebih pendek pada lompatan di atas kira-kira 100 poin.
-- Langkah 1 dan 2 dijalankan dari salinan bersih sumber, bukan dari `build/Nail.app`, dan `scripts/make-app.sh` tidak dijalankan di folder ini.
-- Pemeriksaan di jendela sungguhan dan rekaman gerakan (langkah 3 dan 4) masih diselesaikan oleh pengendali sesi, karena macOS menolak perekaman layar.
+- Langkah 1 dan 2 dijalankan dari salinan bersih kode akhir (`27b3189`) yang dibangun sebagai "Nail Uji", bukan dari `build/Nail.app`, supaya app dan setelan pemilik tidak tersentuh. Ketiga pemeriksaan dan 72 foto keluar dengan 0; foto layar yang memuat sidebar sudah dilihat dalam terang dan gelap.
+- Langkah 3 selesai sebagian di jendela "Nail Uji". Terbukti: tidak ada nama menu yang menempel saat dibuka, menu "Setting…" membuka kembali jendela yang tertutup, setelan tetap setelah app dibuka lagi, dan membuka Setting saat alur belum disimpan memunculkan pertanyaan. Belum dicoba: nama menu lewat kursor dan Tab, serta ⌘, dari keyboard.
+- Langkah 4 belum dikerjakan karena macOS menolak perekaman layar. Satu foto dari lompatan Setting ke Alur menunjukkan penanda tetap di dalam kapsul.
