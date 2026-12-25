@@ -33,7 +33,7 @@ public struct Job: Identifiable, Codable, Sendable {
     /// Status tahap yang bukan per ticket. Tahap per ticket dibaca dari ticket.
     public private(set) var stageStatus: [String: StageStatus]
     /// Id tahap ke isi markdown.
-    public private(set) var documents: [String: String]
+    public internal(set) var documents: [String: String]
     /// Id tahap ke layar desainnya, untuk tahap yang hasilnya bisa dilihat.
     public private(set) var designs: [String: [DesignScreen]] = [:]
     /// Tema pilihan pemilik; nil memakai tema asli dari agent.

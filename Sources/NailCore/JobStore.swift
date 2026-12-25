@@ -4,13 +4,13 @@ import Foundation
 public struct SavedJob: Codable, Sendable {
     var job: Job
     let createdAt: Date
-    let savedAt: Date
-    let chats: [String: [ChatMessage]]
+    var savedAt: Date
+    var chats: [String: [ChatMessage]]
     let drafts: [String: String]
     let questions: [String: [AgentQuestion]]
-    let designComments: [String: [DesignComment]]
-    let ticketComments: [TicketComment]
-    let documentComments: [String: [DocComment]]
+    var designComments: [String: [DesignComment]]
+    var ticketComments: [TicketComment]
+    var documentComments: [String: [DocComment]]
     let sessions: [String: String]
     var records: [RunRecord]
     let files: DocumentFiles
