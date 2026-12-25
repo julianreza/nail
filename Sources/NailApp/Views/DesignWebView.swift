@@ -13,6 +13,8 @@ struct DesignPin: Codable, Equatable {
 /// sendiri berjalan di dunia terpisah yang tidak terlihat oleh halamannya.
 struct DesignWebView: NSViewRepresentable {
     let html: String
+    /// Tema yang ditambahkan di atas desainnya.
+    var css = ""
     /// Lebar layar yang ditiru, dalam piksel CSS.
     let pageWidth: CGFloat
     let picking: Bool
@@ -49,7 +51,7 @@ struct DesignWebView: NSViewRepresentable {
         let coordinator = context.coordinator
         coordinator.onPick = onPick
         view.pageWidth = pageWidth
-        coordinator.show(html: html, picking: picking, pins: pins)
+        coordinator.show(html: html, css: css, picking: picking, pins: pins)
     }
 
     static func dismantleNSView(_ view: DesignPage, coordinator: Coordinator) {
@@ -61,14 +63,16 @@ struct DesignWebView: NSViewRepresentable {
         weak var view: DesignPage?
         var onPick: (String, String) -> Void = { _, _ in }
         private var html: String?
+        private var css = ""
         private var picking = false
         private var pins: [DesignPin] = []
         private var loaded = false
 
-        func show(html: String, picking: Bool, pins: [DesignPin]) {
-            let changed = picking != self.picking || pins != self.pins
+        func show(html: String, css: String, picking: Bool, pins: [DesignPin]) {
+            let changed = css != self.css || picking != self.picking || pins != self.pins
             self.picking = picking
             self.pins = pins
+            self.css = css
             if html != self.html {
                 self.html = html
                 loaded = false
@@ -83,14 +87,15 @@ struct DesignWebView: NSViewRepresentable {
             guard let list = await DesignWebView.offlineRules(), let view, html == self.html else { return }
             view.configuration.userContentController.removeAllContentRuleLists()
             view.configuration.userContentController.add(list)
-            view.loadHTMLString(html, baseURL: nil)
+            // Tema ikut dimuat, supaya warna aslinya tidak sempat berkedip.
+            view.loadHTMLString(css.isEmpty ? html : html + "<style id=\"nail-tema\">\(css)</style>", baseURL: nil)
         }
 
         private func push() {
             guard loaded, let view, let data = try? JSONEncoder().encode(pins),
                   let json = String(data: data, encoding: .utf8) else { return }
-            view.callAsyncJavaScript("window.nail.set(picking, JSON.parse(pins))",
-                                     arguments: ["picking": picking, "pins": json],
+            view.callAsyncJavaScript("window.nail.theme(css); window.nail.set(picking, JSON.parse(pins))",
+                                     arguments: ["css": css, "picking": picking, "pins": json],
                                      in: nil, in: DesignWebView.world) { _ in
                 MainActor.assumeIsolated { view.photographIfOffscreen() }
             }
@@ -158,7 +163,12 @@ struct DesignWebView: NSViewRepresentable {
         marks[i].style.left = Math.max(2, r.left + scrollX - 13) + 'px';
         marks[i].style.top = Math.max(2, r.top + scrollY - 13) + 'px';
       });
-      window.nail = { set(on, list) {
+      let style = document.getElementById('nail-tema');
+      if (!style) {
+        style = document.createElement('style');
+        document.head.append(style);
+      }
+      window.nail = { theme(css) { if (style.textContent !== css) style.textContent = css; }, set(on, list) {
         picking = on; pins = list;
         document.documentElement.style.cursor = on ? 'crosshair' : '';
         if (!on) box.style.display = 'none';

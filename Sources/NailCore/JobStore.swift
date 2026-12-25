@@ -18,6 +18,7 @@ public struct SavedJob: Codable, Sendable {
     let active: Set<String>
 
     public var folder: String? { job.folder }
+    public var designs: [DesignScreen] { job.designs[Stage.designID] ?? [] }
 }
 
 /// Status di disk: `projects.json` dan satu file per pekerjaan.

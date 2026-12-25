@@ -36,6 +36,8 @@ public struct Job: Identifiable, Codable, Sendable {
     public private(set) var documents: [String: String]
     /// Id tahap ke layar desainnya, untuk tahap yang hasilnya bisa dilihat.
     public private(set) var designs: [String: [DesignScreen]] = [:]
+    /// Tema pilihan pemilik; nil memakai tema asli dari agent.
+    public private(set) var theme: DesignTheme?
     public private(set) var tickets: [Ticket]
     public private(set) var specPoints: [String]
     public private(set) var combinedTests: CombinedTests?
@@ -64,6 +66,20 @@ public struct Job: Identifiable, Codable, Sendable {
         folder != nil && workflow.stages.contains { $0.kind == .ticketSplit && stageStatus[$0.id] == .waitingOwner }
     }
 
+    /// Desain yang disimpan sebelum ada tema ikut disiapkan saat pekerjaannya dibuka lagi.
+    mutating func prepareDesign() {
+        if let screens = designs[Stage.designID] { designs[Stage.designID] = DesignTheme.prepared(screens) }
+    }
+
+    /// Tema bisa diubah selama desainnya menunggu pemilik. Di project nyata juga setelah disetujui,
+    /// asalkan tidak ada tahap yang sedang berjalan.
+    public var canRestyle: Bool {
+        guard designs[Stage.designID] != nil, let status = stageStatus[Stage.designID] else { return false }
+        if status == .waitingOwner { return true }
+        return folder != nil && (status == .done || status == .needsReview) && !stageStatus.values.contains(.running)
+            && tickets.allSatisfy(\.reachedStages.isEmpty)
+    }
+
     public mutating func apply(_ event: JobEvent) -> [JobEffect] {
         switch event {
         case .start:
@@ -79,13 +95,23 @@ public struct Job: Identifiable, Codable, Sendable {
 
         case .designReady(let id, let text, let screens):
             guard stageStatus[id] == .running else { return [] }
+            let screens = DesignTheme.prepared(screens)
             designs[id] = screens.isEmpty ? nil : screens
-            return apply(.documentReady(stageID: id, text: text))
+            return apply(.documentReady(stageID: id, text: (theme ?? .original).document(text, screens: screens)))
+
+        case .themeChanged(let new):
+            guard canRestyle, let text = documents[Stage.designID] else { return [] }
+            theme = new == .original ? nil : new
+            let themed = new.document(text, screens: designs[Stage.designID] ?? [])
+            guard themed != text else { return [] }
+            return apply(.documentEdited(stageID: Stage.designID, text: themed))
 
         case .revisionRequested(let id):
             // Yang menjalankan agent adalah JobRunner, karena pesannya berisi komentar pemilik.
             guard let kind = workflow.stage(id)?.kind, kind == .document || kind == .ticketSplit,
-                  stageStatus[id] == .waitingOwner else { return [] }
+                  stageStatus[id] == .waitingOwner || (id == Stage.designID && canRestyle) else { return [] }
+            // Hasil tahap sesudahnya dibuat dari desain yang lama.
+            if stageStatus[id] != .waitingOwner { markForReview(after: id) }
             stageStatus[id] = .running
             return []
 
@@ -125,11 +151,7 @@ public struct Job: Identifiable, Codable, Sendable {
         case .documentEdited(let id, let text):
             guard documents[id] != nil else { return [] }
             documents[id] = text
-            guard let index = workflow.stages.firstIndex(where: { $0.id == id }) else { return [] }
-            for stage in workflow.stages[(index + 1)...]
-            where isFinished(stage.id) || (stage.kind == .ticketSplit && isPlanSaved) {
-                stageStatus[stage.id] = .needsReview
-            }
+            markForReview(after: id)
             return []
 
         case .reviewConfirmed(let id):
@@ -306,6 +328,14 @@ public struct Job: Identifiable, Codable, Sendable {
 extension Job {
     private var allTicketsFinished: Bool {
         !tickets.isEmpty && tickets.allSatisfy(\.status.isFinished) && tickets.contains { $0.status == .merged }
+    }
+
+    private mutating func markForReview(after id: String) {
+        guard let index = workflow.stages.firstIndex(where: { $0.id == id }) else { return }
+        for stage in workflow.stages[(index + 1)...]
+        where isFinished(stage.id) || (stage.kind == .ticketSplit && isPlanSaved) {
+            stageStatus[stage.id] = .needsReview
+        }
     }
 
     private func isFinished(_ stageID: String) -> Bool {

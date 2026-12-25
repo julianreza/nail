@@ -210,7 +210,7 @@ public struct StitchAdapter: AgentAdapter {
 
     private func design(_ request: AgentRequest, log: @Sendable (String) -> Void) async throws -> AgentResult {
         let current = request.designs[request.stage.id] ?? []
-        let commented = current.filter { screen in request.comments.contains { $0.screenID == screen.id } }
+        let commented = current.filter { screen in request.comments.contains { $0.isFor(screen) } }
         let ours = commented.compactMap { screen in Self.reference(screen.id).map { (screen, $0) } }
 
         guard !ours.isEmpty, ours.count == commented.count else {
@@ -230,7 +230,7 @@ public struct StitchAdapter: AgentAdapter {
         for (old, reference) in ours {
             log("Merevisi \(old.name), bisa beberapa menit")
             let output = try await client.edit(project: reference.project, screen: reference.screen,
-                                               prompt: Self.revision(request.comments.filter { $0.screenID == old.id }),
+                                               prompt: Self.revision(request.comments.filter { $0.isFor(old) }),
                                                wide: old.isWide)
             var new: [DesignScreen] = []
             for (index, screen) in output.screens.enumerated() {

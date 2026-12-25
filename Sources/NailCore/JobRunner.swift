@@ -141,6 +141,7 @@ public final class JobRunner: Identifiable {
         for stage in job.workflow.stages where saved.active.contains(stage.id) || job.stageStatus[stage.id] == .running {
             _ = job.apply(.stageFailed(stageID: stage.id, .interrupted))
         }
+        job.prepareDesign()
         self.id = job.id
         self.job = job
         self.records = saved.records.map { record in
@@ -287,6 +288,29 @@ public final class JobRunner: Identifiable {
         return true
     }
 
+    /// Permintaan untuk semua layar, langsung dikirim bersama komentar lain yang belum dikirim.
+    public func requestRestyle(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, job.canRestyle else { return }
+        // Yang gagal terkirim tetap terbuka, jadi menekan lagi tidak menggandakannya.
+        if !openComments(Stage.designID).contains(where: { $0.screenID == DesignComment.everyScreen && $0.text == trimmed }) {
+            designComments[Stage.designID, default: []].append(DesignComment(
+                screenID: DesignComment.everyScreen, path: "", label: "Semua layar", text: trimmed))
+        }
+        requestRevision(stageID: Stage.designID)
+    }
+
+    /// Meminta agent memindahkan nilai desain lama ke variabel, supaya temanya bisa diganti.
+    public func prepareTheme() { requestRestyle(Self.themeRequest) }
+
+    static let themeRequest = "Siapkan tema: pindahkan warna, huruf, dan sudut ke variabel tema yang ditentukan. Tampilan, susunan, dan teksnya tetap sama persis."
+
+    /// Mengganti tema semua layar tanpa agent.
+    public func setTheme(_ theme: DesignTheme) {
+        guard filesAreSettled else { return }
+        apply(.themeChanged(theme))
+    }
+
     public func removeComment(_ id: UUID, stageID: String) {
         guard job.stageStatus[stageID] == .waitingOwner else { return }
         designComments[stageID]?.removeAll { $0.id == id && !$0.resolved }
@@ -333,7 +357,7 @@ public final class JobRunner: Identifiable {
     /// Mengirim semua komentar terbuka sekaligus. Komentarnya baru dianggap selesai setelah
     /// desain barunya datang, jadi revisi yang gagal tidak menghilangkannya.
     public func requestRevision(stageID: String) {
-        guard job.stageStatus[stageID] == .waitingOwner,
+        guard job.stageStatus[stageID] == .waitingOwner || (stageID == Stage.designID && job.canRestyle),
               unsentComments(stageID: stageID) > 0, filesAreSettled else { return }
         apply(.revisionRequested(stageID: stageID))
         startRun(stageID: stageID, ticketID: nil, message: nil)
@@ -450,9 +474,12 @@ public final class JobRunner: Identifiable {
                                subject: "rencana ticket")
         // Tahap yang diulang setelah gagal menjawab pesan pemilik yang belum terjawab.
         let unanswered = talks ? chats[stageID]?.last.flatMap { $0.fromOwner ? $0.text : nil } : nil
+        var documents = job.documents
+        // Tema ditambahkan Nail di atas desainnya, jadi agent merevisi nilai aslinya.
+        if stageID == Stage.designID { documents[stageID] = documents[stageID].map(DesignTheme.withoutSection) }
         let request = AgentRequest(
             jobID: job.id, stage: stage, ticket: ticket, request: job.request,
-            documents: job.documents, designs: job.designs,
+            documents: documents, designs: job.designs,
             sessionID: talks ? sessions[stageID] : nil,
             message: (talks ? transcript(stageID) : nil) ?? message ?? revision ?? unanswered, comments: comments,
             plan: onTickets.isEmpty ? [] : job.tickets, ticketComments: onTickets,

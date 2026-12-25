@@ -6,6 +6,7 @@ public enum JobEvent: Sendable {
     case documentReady(stageID: String, text: String)
     case designReady(stageID: String, text: String, screens: [DesignScreen])
     case revisionRequested(stageID: String)
+    case themeChanged(DesignTheme)
     case conversationAccepted(stageID: String, draft: String)
     case ticketsProposed([Ticket], specPoints: [String])
     case approved(stageID: String)

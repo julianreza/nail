@@ -175,7 +175,8 @@ struct JobView: View {
             guard job.stageStatus[id] == .waitingOwner else { return "Tahap \(name) belum selesai." }
             return "Tahap \(name): \(job.designs[id] == nil ? "dokumen" : "desain") menunggu persetujuan Anda."
         case .finished(let id):
-            return "Tahap \(job.stage(id)?.name ?? id) sudah selesai. Layar ini hanya untuk dibaca."
+            let ending = id == Stage.designID && job.canRestyle ? "Temanya masih bisa diubah." : "Layar ini hanya untuk dibaca."
+            return "Tahap \(job.stage(id)?.name ?? id) sudah selesai. \(ending)"
         case .plan(let id) where job.stageStatus[id] == .running:
             return "\(agent(of: id).name) sedang merevisi rencana ticket."
         case .plan where job.isPlanSaved:

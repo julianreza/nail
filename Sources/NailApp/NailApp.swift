@@ -98,6 +98,12 @@ enum Main {
             Task { exit(await ClaudeCheck.run(in: folder)) }
             RunLoop.main.run()
         }
+        // Menyiapkan tema desain lama: --theme-verify <salinan pekerjaan.json> <folder hasil>.
+        if let flag = arguments.firstIndex(of: "--theme-verify"), arguments.indices.contains(flag + 2) {
+            let files = (URL(fileURLWithPath: arguments[flag + 1]), URL(fileURLWithPath: arguments[flag + 2]))
+            Task { @MainActor in exit(await ThemeCheck.live(job: files.0, output: files.1)) }
+            RunLoop.main.run()
+        }
         // Satu ide sampai rencana ticket dengan Claude asli: --project-verify <folder project> [permintaan].
         if let flag = arguments.firstIndex(of: "--project-verify"), arguments.indices.contains(flag + 1) {
             let folder = URL(fileURLWithPath: arguments[flag + 1])
@@ -496,6 +502,19 @@ enum DemoRun {
         }
         await click(element: ".total")
         check("klik tanpa mode komentar tidak membuat pin", await evaluate(pinCount) == "0")
+
+        // Tema diganti di halaman yang sama, tanpa memuat ulang dan tanpa agent.
+        func background() async -> String? { await evaluate("return getComputedStyle(document.body).backgroundColor") }
+        let original = await background()
+        _ = await evaluate("window.nailMark = 'sama'; return ''")
+        design.setTheme(DesignTheme(backdrop: .dark))
+        try? await Task.sleep(for: .milliseconds(300))
+        check("tema langsung terlihat di kanvas", await background() == "rgb(23, 25, 28)")
+        design.setTheme(.original)
+        try? await Task.sleep(for: .milliseconds(300))
+        let restored = await background()
+        check("tema asli bisa dikembalikan", original != nil && restored == original)
+        check("ganti tema tidak memuat ulang halaman", await evaluate("return window.nailMark ?? 'baru'") == "sama")
         await click(1002, 458)
         await click(element: ".total")
         check("klik elemen dalam mode komentar memasang pin", await evaluate(pinCount) == "1")
@@ -510,7 +529,7 @@ enum DemoRun {
         check("Minta revisi mengirim komentar dan menerima desain baru",
               design.designComments["desain-ui"]?.first?.resolved == true
               && design.job.designs["desain-ui"] == model.runners[0].job.designs["desain-ui"])
-        check("kanvas memuat desain baru tanpa pin lama", await evaluate("return document.querySelector('.action').style.color") == "rgb(28, 28, 26)")
+        check("kanvas memuat desain baru tanpa pin lama", await evaluate("return getComputedStyle(document.querySelector('.action')).color") == "rgb(28, 28, 26)")
         check("pin komentar selesai hilang", await evaluate(pinCount) == "0")
 
         // Peta ticket: pilih kartu, tulis komentar, lalu minta revisi dengan klik sungguhan.

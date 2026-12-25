@@ -18,6 +18,9 @@ public struct DesignScreen: Identifiable, Codable, Hashable, Sendable {
 
 /// Komentar pemilik pada satu elemen di layar desain.
 public struct DesignComment: Identifiable, Codable, Hashable, Sendable {
+    /// `screenID` untuk permintaan yang berlaku di semua layar; komentarnya tidak memiliki pin.
+    public static let everyScreen = ""
+
     public let id: UUID
     public let screenID: String
     /// Selector CSS elemennya, untuk menaruh pin dan menunjukkannya ke agent.
@@ -39,9 +42,16 @@ public struct DesignComment: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
+extension DesignComment {
+    func isFor(_ screen: DesignScreen) -> Bool { screenID == screen.id || screenID == Self.everyScreen }
+}
+
 /// Pesan revisi untuk agent, dikelompokkan per elemen. Nil kalau tidak ada komentar terbuka.
 public func revisionMessage(for comments: [DesignComment], screens: [DesignScreen]) -> String? {
     revisionMessage(for: comments.map { comment in
+        if comment.screenID == DesignComment.everyScreen {
+            return DocComment(section: comment.label, text: comment.text, resolved: comment.resolved)
+        }
         let screen = screens.first { $0.id == comment.screenID }?.name ?? comment.screenID
         return DocComment(section: "\(screen), \(comment.label) (\(comment.path))",
                           text: comment.text, resolved: comment.resolved)

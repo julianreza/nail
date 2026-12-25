@@ -89,6 +89,13 @@ enum ClaudeCommand {
             Isi `screens` dengan layar HTML yang berdiri sendiri: tanpa JavaScript, dan tanpa font, gambar, atau CSS dari luar. \
             `isWide` true untuk layar desktop. Saat merevisi, kirim semua layar, pertahankan id-nya, dan ubah hanya yang dikomentari. \
             Isi `text` dengan catatan desainnya.
+
+            Setiap layar menentukan semua variabel ini di `:root`, dengan nilai yang sama di semua layar:
+            \(DesignTheme.variables.map { "- `\($0.name)`: \($0.use)" }.joined(separator: "\n"))
+            Semua warna, huruf, dan sudut memakai variabel itu lewat `var()`, tanpa nilai langsung. Yang boleh nilai langsung hanya bentuk bulat penuh \
+            dan warna status seperti lunas atau gagal, yang selalu berpasangan: teks di atas latarnya sendiri. Warna turunan dibuat dengan \
+            `color-mix()` dari variabelnya. Pemilik bisa mengganti nilainya, termasuk menjadi latar gelap, dan semua harus tetap terbaca. \
+            Kode QR selalu hitam di atas putih dengan pinggiran putih.
             """
         case .document where stage.id == "spec":
             """

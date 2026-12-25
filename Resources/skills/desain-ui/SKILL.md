@@ -17,6 +17,7 @@ Tujuan tahap ini: pemilik melihat hasilnya sebelum ada kode, supaya salah paham 
 - Pilih ponsel atau desktop menurut cara pemakaiannya. Jangan membuat keduanya untuk layar yang sama kecuali diminta.
 - Isi dengan contoh data yang masuk akal dan bahasa pemilik, bukan teks pengisi.
 - Tombol memakai kata kerja yang menyebut akibatnya, misalnya "Simpan penjualan".
+- Pakai variabel tema untuk semua warna, huruf, dan sudut, karena pemilik bisa menggantinya. Tentukan nilainya dengan sengaja; jangan memakai gaya bawaan yang sama untuk setiap pekerjaan.
 - Teks cukup kontras (minimal 4,5:1), sasaran sentuh minimal 44 px, dan warna tidak menjadi satu-satunya penanda.
 - Hindari hiasan yang tidak membantu: gradasi ungu, emoji sebagai ikon, kartu di dalam kartu, dan garis warna di sisi kartu.
 - Setiap elemen harus punya alasan di spec. Jangan menggambar fitur yang tidak ada di sana.
@@ -28,6 +29,6 @@ Tulis singkat dengan bagian `## Layar`, `## Keadaan`, dan `## Aturan tampilan`.
 - Layar: gunanya, dan poin spec yang ditunjukkannya.
 - Keadaan: kosong, memuat, galat, dan berhasil, beserta teks persisnya.
 - Hal kecil yang tidak disebut spec: putuskan sendiri dan tulis pilihannya di bagian yang sesuai. Jangan meninggalkan daftar pertanyaan, karena pemilik menjawab dengan mengomentari layarnya.
-- Aturan tampilan: nilai warna, huruf, dan jarak yang dipakai, supaya semua layar dibangun dengan nilai yang sama.
+- Aturan tampilan: nilai setiap variabel tema, warna status, ukuran huruf, dan jarak yang dipakai, supaya semua layar dibangun dengan nilai yang sama.
 
 Layarnya adalah gambar rancangan, bukan kode produk. Larangan JavaScript dan sumber dari luar hanya berlaku untuk gambar itu, jadi jangan menuliskannya di catatan sebagai aturan produk.

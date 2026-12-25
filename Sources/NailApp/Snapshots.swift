@@ -89,6 +89,12 @@ enum Snapshots {
         SnapshotCase("project-baru", 1100, 900, settle: 1.2, view: AnyView(NewJobSheet(model: folderForm))),
         SnapshotCase("project-rencana", 1440, 1200, settle: 3, view: AnyView(screen(folderJob(.plan)))),
         SnapshotCase("project-file-berubah", 1000, 900, settle: 3, view: AnyView(screen(folderJob(.conflict)))),
+        SnapshotCase("tema-asli", 1440, 1250, settle: 4, view: AnyView(screen(themed(.original)))),
+        SnapshotCase("tema-malam", 1440, 1250, settle: 4, view: AnyView(screen(themed(DesignTheme.presets[3].theme)))),
+        SnapshotCase("tema-kopi-sempit", 1000, 1900, settle: 4, view: AnyView(screen(themed(DesignTheme.presets[1].theme)))),
+        SnapshotCase("tema-disetujui", 1440, 1250, settle: 4, view: AnyView(screen(approvedDesign))),
+        SnapshotCase("banyak-layar-lebar", 1440, 900, settle: 4, view: AnyView(screen(folderJob(.design)))),
+        SnapshotCase("banyak-layar-sempit", 1000, 900, settle: 4, view: AnyView(screen(folderJob(.design)))),
         SnapshotCase("project-bekerja", 1440, 900, settle: 2, view: AnyView(screen(folderJob(.working)))),
         SnapshotCase("penyusun-alur", 1440, 900,
                      view: AnyView(screen(workflowEditor))),
@@ -237,6 +243,22 @@ enum Snapshots {
         return model
     }
 
+    private static func themed(_ theme: DesignTheme) -> AppModel {
+        let model = demo(selecting: "Kasir di ponsel")
+        model.selected?.setTheme(theme)
+        return model
+    }
+
+    /// Desain project nyata yang sudah disetujui, dibuka lagi untuk mengganti temanya.
+    private static var approvedDesign: AppModel {
+        let model = folderJob(.approved)
+        if let runner = model.selected {
+            runner.setTheme(DesignTheme.presets[2].theme)
+            model.toggleStage(Stage.designID, jobID: runner.id)
+        }
+        return model
+    }
+
     /// A demo job with one finished stage reopened from the rail.
     private static func reopened(_ title: String, _ stageID: String) -> AppModel {
         let model = demo(selecting: title)
@@ -281,7 +303,7 @@ enum Snapshots {
         return model
     }
 
-    private enum FolderState { case plan, conflict, working }
+    private enum FolderState { case plan, conflict, working, design, approved }
 
     /// Pekerjaan nyata tanpa agent, supaya fotonya tidak memakai kuota.
     private static func folderJob(_ state: FolderState) -> AppModel {
@@ -294,7 +316,22 @@ enum Snapshots {
         if state != .working {
             _ = job.apply(.documentReady(stageID: "spec", text: specNote))
             _ = job.apply(.approved(stageID: "spec"))
-            _ = job.apply(.skipped(stageID: "desain-ui"))
+        }
+        if state == .design {
+            // Jumlah dan panjang nama seperti hasil Claude untuk aplikasi yang besar.
+            let names = ["Masuk kasir (PIN)", "Pesanan (kasir)", "Bayar tunai", "Bayar QRIS (menunggu)",
+                         "Transaksi hari ini – batalkan transaksi", "Laporan harian & menu terlaris (pemilik)", "Atur menu", "Atur kasir"]
+            let html = "<body style='font:16px sans-serif;margin:24px'><h1>Pesanan</h1><p>Matcha Latte Rp22.000</p></body>"
+            _ = job.apply(.designReady(stageID: "desain-ui", text: "## Layar\n\nDelapan layar.", screens: names.enumerated().map {
+                DesignScreen(id: "layar-\($0.offset)", name: $0.element, html: html, isWide: true)
+            }))
+        } else if state != .working {
+            if state == .approved {
+                _ = job.apply(.designReady(stageID: "desain-ui", text: "## Layar\n\nDua layar.", screens: DemoDesign.screens(revised: true)))
+                _ = job.apply(.approved(stageID: "desain-ui"))
+            } else {
+                _ = job.apply(.skipped(stageID: "desain-ui"))
+            }
             _ = job.apply(.ticketsProposed([
                 Ticket(id: "T01", title: "Layar catat penjualan", body: "Form dan daftar dengan data tiruan.", doneWhen: ["Form bisa diisi"], isScreen: true),
                 Ticket(id: "T02", title: "Simpan penjualan", body: "Ganti data tiruan dengan data asli.", dependsOn: ["T01"]),

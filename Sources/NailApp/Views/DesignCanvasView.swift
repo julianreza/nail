@@ -17,6 +17,8 @@ struct DesignCanvasView: View {
     @State private var chosenDevice: Device?
     @State private var picking = false
     @State private var width: CGFloat = 900
+    /// Tema yang sedang dicoba di kanvas.
+    @State private var trial: DesignTheme?
 
     struct Element: Equatable {
         let path: String
@@ -52,6 +54,11 @@ struct DesignCanvasView: View {
             set: { model.setText($0, jobID: job.id, stageID: stage.id) }
     }
 
+    private var wish: Binding<String> {
+        Binding { model.text(for: job.id, stageID: "\(stage.id)/gaya") }
+            set: { model.setText($0, jobID: job.id, stageID: "\(stage.id)/gaya") }
+    }
+
     var body: some View {
         let wide = width >= 760
         // AnyLayout menjaga halaman yang sama saat jendelanya dilebarkan atau disempitkan.
@@ -60,14 +67,23 @@ struct DesignCanvasView: View {
         layout {
             canvasCard
             VStack(alignment: .leading, spacing: 22) {
-                if !readOnly || !all.isEmpty { commentsCard }
+                // Isian komentar harus terlihat saat dipakai, jadi kartu Tema yang tinggi turun dulu.
+                let commenting = picking || !open.isEmpty
+                if commenting { commentsCard }
+                if job.canRestyle, stage.id == Stage.designID {
+                    DesignThemeCard(runner: runner, trial: $trial, wish: wish)
+                }
+                if !commenting, !readOnly || !all.isEmpty { commentsCard }
                 if let notes = job.documents[stage.id] { notesCard(notes) }
             }
             .frame(width: wide ? Self.sideWidth : nil)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .onChange(of: waiting) { _, waiting in
-            if !waiting { stopPicking() }
+            if !waiting {
+                stopPicking()
+                trial = nil
+            }
         }
     }
 
@@ -81,10 +97,11 @@ struct DesignCanvasView: View {
     private var canvasCard: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 12) {
-                KitSegmented(
-                    selection: Binding(get: { screen?.id ?? "" }, set: { screenID = $0; picked = nil }),
-                    options: screens.map { KitOption($0.id, $0.name) }, label: "Layar desain")
-                    .fixedSize()
+                // Nama layar datang dari agent, jadi jumlah dan panjangnya tidak bisa ditebak.
+                ViewThatFits(in: .horizontal) {
+                    KitSegmented(selection: shown, options: options, label: "Layar desain").fixedSize()
+                    KitSelect(selection: shown, options: options).accessibilityLabel("Layar desain")
+                }
                 Spacer(minLength: 8)
                 IconButton(systemImage: "iphone", help: "Lebar ponsel", look: .raised, isOn: device == .phone) { chosenDevice = .phone }
                 IconButton(systemImage: "desktopcomputer", help: "Lebar desktop", look: .raised, isOn: device == .desktop) { chosenDevice = .desktop }
@@ -109,6 +126,11 @@ struct DesignCanvasView: View {
         .accessibilityLabel("Kanvas \(stage.name)")
     }
 
+    private var options: [KitOption] { screens.map { KitOption($0.id, $0.name) } }
+    private var shown: Binding<String> {
+        Binding { screen?.id ?? "" } set: { screenID = $0; picked = nil }
+    }
+
     private var hint: String {
         if working { return "\(agentName) sedang merevisi. Desain baru muncul di sini." }
         if !waiting { return "Komentar bisa ditulis saat desain menunggu Anda." }
@@ -119,7 +141,7 @@ struct DesignCanvasView: View {
 
     private func preview(_ screen: DesignScreen) -> some View {
         let shape = RoundedRectangle(cornerRadius: device == .phone ? 30 : 14, style: .continuous)
-        return DesignWebView(html: screen.html, pageWidth: device.pageWidth, picking: picking,
+        return DesignWebView(html: screen.html, css: (trial ?? job.theme ?? .original).css(for: screen), pageWidth: device.pageWidth, picking: picking,
                              pins: pins(on: screen)) { path, label in
             picked = Element(path: path, label: label)
         }

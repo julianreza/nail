@@ -58,6 +58,8 @@ enum ClaudeCheck {
     private static func screens(_ adapter: ClaudeAdapter) async -> Bool {
         let output = await answer(adapter, Stage.designID, documents: ["spec": specText + "\n\nGambar satu layar ponsel saja, sesederhana mungkin."])
         guard case .design(_, let screens)? = output.result else { return report("Desain UI", false, "\(output)") }
+        let missing = screens.flatMap { screen in DesignTheme.variables.map(\.name).filter { !screen.html.contains("\($0):") || !screen.html.contains("var(\($0)") } }
+        print("  variabel tema: \(screens.allSatisfy(DesignTheme.fits) ? "lengkap" : "KURANG"), tidak terpakai: \(missing)")
         return report("Desain UI mengirim layar tanpa skrip",
                       screens.allSatisfy { $0.html.contains("<") && !$0.html.contains("<script") }, screens.map(\.name).joined(separator: ", "))
     }
