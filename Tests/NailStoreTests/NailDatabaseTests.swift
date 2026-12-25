@@ -117,6 +117,58 @@ private let fileName = "nail.sqlite"
         #expect(loaded.folders.map(\.name) == ["b"] && loaded.workflows == nil && loaded.unreadable == 2)
     }
 
+    @Test func savingKeepsDamagedProjectAndWorkflows() throws {
+        let state = try TempFolder()
+        let database = try NailDatabase(directory: state.url)
+        let a = ProjectFolder(name: "a", path: "/a"), b = ProjectFolder(name: "b", path: "/b")
+        let changes = WorkflowChanges(library: [], base: Workflow.builtIns)
+        func copies() throws -> [String] {
+            try FileManager.default.contentsOfDirectory(atPath: state.url.path).filter { $0.hasPrefix("alur-rusak") }.sorted()
+        }
+        func copy(_ name: String) throws -> Data { try Data(contentsOf: state.url.appendingPathComponent(name)) }
+        func damage(_ bytes: Data) throws {
+            try database.queue.write { try $0.execute(sql: "UPDATE workflowChanges SET body = ?", arguments: [bytes]) }
+        }
+
+        try database.save([a, b])
+        try database.save(changes)
+        try database.save(changes)
+        #expect(try copies().isEmpty)
+
+        try database.queue.write { try $0.execute(sql: "UPDATE project SET name = x'ff' WHERE path = '/a'") }
+        let first = Data([0x7b, 0xff, 0x00, 0x01]), second = Data("rusak lagi".utf8)
+        try damage(first)
+        try database.save([b])
+        try database.save(changes)
+        #expect(try database.queue.read { try String.fetchAll($0, sql: "SELECT path FROM project ORDER BY path") }
+            == ["/a", "/b"])
+        #expect(try copies() == ["alur-rusak.json"])
+        #expect(try copy("alur-rusak.json") == first)
+        #expect(try database.load().workflows == changes && database.load().folders == [b])
+
+        try damage(second)
+        try database.save(changes)
+        #expect(try copies() == ["alur-rusak 2.json", "alur-rusak.json"])
+        #expect(try copy("alur-rusak.json") == first && copy("alur-rusak 2.json") == second)
+
+        // Folder dengan path sama menggantikan baris yang rusak.
+        try database.save([a, b])
+        #expect(try database.load().folders == [a, b] && database.load().unreadable == 0)
+    }
+
+    @Test func damagedWorkflowsStayWhenTheCopyFails() throws {
+        let state = try TempFolder()
+        let database = try NailDatabase(directory: state.url)
+        let changes = WorkflowChanges(library: [], base: Workflow.builtIns)
+        try database.save(changes)
+        try database.queue.write { try $0.execute(sql: "UPDATE workflowChanges SET body = 'rusak'") }
+        // Tautan yang menunjuk ke mana-mana tidak bisa ditulisi.
+        try FileManager.default.createSymbolicLink(atPath: state.url.appendingPathComponent("alur-rusak.json").path,
+                                                   withDestinationPath: "/tidak/ada/alur.json")
+        #expect(throws: (any Error).self) { try database.save(changes) }
+        #expect(try database.queue.read { try String.fetchOne($0, sql: "SELECT body FROM workflowChanges") } == "rusak")
+    }
+
     @Test func damagedFileIsLeftAlone() throws {
         let state = try TempFolder()
         let file = state.url.appendingPathComponent(fileName)

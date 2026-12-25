@@ -10,7 +10,9 @@ public final class NailDatabase: Sendable {
         public var jobs: [SavedJob]
         /// Nil kalau belum pernah disimpan.
         public var workflows: WorkflowChanges?
-        /// Data rusak yang dilewati. Barisnya dibiarkan.
+        /// Data rusak yang dilewati saat dibaca. Baris pekerjaan dan project dibiarkan, kecuali project
+        /// yang disimpan lagi dengan path sama. Alur yang rusak diganti saat alur disimpan, setelah
+        /// isinya disalin ke `alur-rusak.json`.
         public var unreadable: Int
     }
 
@@ -21,8 +23,10 @@ public final class NailDatabase: Sendable {
     }
 
     let queue: DatabaseQueue
+    private let directory: URL
 
     public init(directory: URL) throws {
+        self.directory = directory
         // Percakapan dan dokumen pemilik tidak perlu terbaca pengguna lain di Mac ini.
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
@@ -46,15 +50,13 @@ public final class NailDatabase: Sendable {
                 }
             }
             let folders = try Row.fetchAll(db, sql: "SELECT * FROM project ORDER BY position").compactMap { row in
-                read {
-                    ProjectFolder(name: try row.decode(forColumn: "name"), path: try row.decode(forColumn: "path"))
-                }
+                read { try Self.folder(row) }
             }
             let jobs = try Row.fetchAll(db, sql: "SELECT * FROM job ORDER BY createdAt").compactMap { row in
                 read { try Self.job(row, in: db) }
             }
             let workflows = try Row.fetchOne(db, sql: "SELECT body FROM workflowChanges").flatMap { row in
-                read { try JSONDecoder().decode(WorkflowChanges.self, from: row.decode(forColumn: "body")) }
+                read { try Self.workflows(row) }
             }
             return State(folders: folders, jobs: jobs,
                          workflows: workflows, unreadable: unreadable)
@@ -74,6 +76,7 @@ public final class NailDatabase: Sendable {
         encoder.outputFormatting = .sortedKeys
         let body = try encoder.encode(workflows)
         try queue.write { db in
+            try keepDamagedWorkflows(in: db)
             try db.execute(sql: """
                 INSERT INTO workflowChanges (id, body) VALUES (1, ?)
                 ON CONFLICT DO UPDATE SET body = excluded.body
@@ -81,7 +84,29 @@ public final class NailDatabase: Sendable {
         }
     }
 
+    /// Alur tersimpan yang tidak bisa dibaca adalah satu-satunya salinan buatan pemilik, jadi isinya
+    /// disalin dulu sebelum diganti. Salinan lama tidak pernah ditimpa.
+    private func keepDamagedWorkflows(in db: Database) throws {
+        guard let row = try Row.fetchOne(db, sql: "SELECT body, CAST(body AS BLOB) AS bytes FROM workflowChanges"),
+              (try? Self.workflows(row)) == nil else { return }
+        var copy = directory.appendingPathComponent("alur-rusak.json")
+        var number = 2
+        while FileManager.default.fileExists(atPath: copy.path) {
+            copy = directory.appendingPathComponent("alur-rusak \(number).json")
+            number += 1
+        }
+        try (row.decode(forColumn: "bytes") as Data).write(to: copy, options: .withoutOverwriting)
+    }
+
     // MARK: - Baris
+
+    private static func folder(_ row: Row) throws -> ProjectFolder {
+        ProjectFolder(name: try row.decode(forColumn: "name"), path: try row.decode(forColumn: "path"))
+    }
+
+    private static func workflows(_ row: Row) throws -> WorkflowChanges {
+        try JSONDecoder().decode(WorkflowChanges.self, from: row.decode(forColumn: "body"))
+    }
 
     /// Satu baris yang akan disimpan, per nama kolom.
     private typealias Values = [String: DatabaseValue]
@@ -133,13 +158,15 @@ public final class NailDatabase: Sendable {
             ["path": folder.path.databaseValue,
              "name": folder.name.databaseValue,
              "position": position.databaseValue]
-        }, in: db)
+        }, keeping: { (try? folder($0)) == nil }, in: db)
     }
 
     /// Menyamakan baris `table` (semuanya, atau milik `owner` saja) dengan `rows`: hanya yang isinya
-    /// berbeda yang ditulis, dan yang tidak ada lagi dihapus. `key` membedakan baris di dalamnya.
+    /// berbeda yang ditulis, dan yang tidak ada lagi dihapus, kecuali yang dipertahankan `keeping`.
+    /// `key` membedakan baris di dalamnya.
     private static func sync(_ table: String, key: String, owner: (column: String, value: DatabaseValue)? = nil,
-                             rows: [Values], in db: Database) throws {
+                             rows: [Values], keeping: (Row) -> Bool = { _ in false },
+                             in db: Database) throws {
         let scope = owner.map { "\($0.column.quotedDatabaseIdentifier) = ?" } ?? "1"
         let scopeValues = owner.map { [$0.value] } ?? []
         var old: [DatabaseValue: Row] = [:]
@@ -158,7 +185,7 @@ public final class NailDatabase: Sendable {
                 ON CONFLICT DO UPDATE SET \(columns.map { "\($0) = excluded.\($0)" }.joined(separator: ", "))
                 """, arguments: StatementArguments(Array(values.values)))
         }
-        for gone in old.keys {
+        for (gone, row) in old where !keeping(row) {
             try db.execute(sql: """
                 DELETE FROM \(table.quotedDatabaseIdentifier) WHERE \(scope) AND \(key.quotedDatabaseIdentifier) = ?
                 """, arguments: StatementArguments(scopeValues + [gone]))
