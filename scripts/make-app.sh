@@ -12,6 +12,7 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/NailApp" "$app/Contents/MacOS/NailApp"
 cp THIRD_PARTY_NOTICES.md "$app/Contents/Resources/"
+cp -R Resources/skills "$app/Contents/Resources/skills"
 # Ikon terang dan gelap; gambarnya dibuat oleh scripts/make-icon.swift.
 xcrun actool "$PWD/Resources/Nail.icon" --compile "$PWD/$app/Contents/Resources" --app-icon Nail \
   --platform macosx --minimum-deployment-target 26.0 --output-partial-info-plist "$PWD/build/icon.plist" \

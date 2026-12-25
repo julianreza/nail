@@ -6,11 +6,15 @@ extension AppModel {
     /// Tempat status pekerjaan disimpan di Mac ini. Memakai id app, karena app lain bisa juga bernama Nail.
     static let storeFolder = URL.applicationSupportDirectory.appending(path: "com.julianreza.nail", directoryHint: .isDirectory)
 
+    /// Skill di dalam bundel app, atau di repo saat dijalankan dari `.build`.
+    nonisolated static let skills = SkillLibrary(directory:
+        Bundle.main.url(forResource: "skills", withExtension: nil) ?? URL(filePath: "Resources/skills"))
+
     /// Claude Code yang terpasang, dan Stitch untuk Desain UI. Dokumennya bukan contoh, jadi Stitch ikut membacanya.
     nonisolated static func folderAgents(_ folder: URL) -> [AgentID: any AgentAdapter] {
         [.claude: ClaudeAdapter(directory: folder, locate: { await ClaudeProgram.shared.locate() }, rules: {
             try? String(contentsOf: folder.appending(path: "docs/ai/RULES.md"), encoding: .utf8)
-        }),
+        }, skill: { skills.text($0) }),
          .stitch: StitchAdapter(client: StitchClient(key: { await StitchKey.read() }), readsDocuments: true) {
              try await DesignLocalizer.localize($0)
          }]

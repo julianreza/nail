@@ -98,10 +98,11 @@ enum Main {
             Task { exit(await ClaudeCheck.run(in: folder)) }
             RunLoop.main.run()
         }
-        // Satu ide sampai rencana ticket dengan Claude asli: --project-verify <folder project>.
+        // Satu ide sampai rencana ticket dengan Claude asli: --project-verify <folder project> [permintaan].
         if let flag = arguments.firstIndex(of: "--project-verify"), arguments.indices.contains(flag + 1) {
             let folder = URL(fileURLWithPath: arguments[flag + 1])
-            Task { @MainActor in exit(await ProjectCheck.live(in: folder)) }
+            let request = arguments.indices.contains(flag + 2) ? arguments[flag + 2] : nil
+            Task { @MainActor in exit(await ProjectCheck.live(in: folder, request: request)) }
             RunLoop.main.run()
         }
         // Bukan async: SwiftUI harus menjalankan app dengan RunLoop biasa, supaya Task
@@ -402,6 +403,10 @@ enum DemoRun {
         }
         NSApplication.shared.setActivationPolicy(.accessory)
         let model = AppModel.demo(speed: 0)
+        // Titik kliknya dihitung dengan sidebar terbuka, apa pun pilihan pemilik di Mac ini.
+        var overrides = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+        overrides["sidebarExpanded"] = true
+        UserDefaults.standard.setVolatileDomain(overrides, forName: UserDefaults.argumentDomain)
         let window = VerifyWindow(contentRect: CGRect(x: -20000, y: 0, width: 1440, height: 900),
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

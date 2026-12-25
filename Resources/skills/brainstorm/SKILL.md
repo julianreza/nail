@@ -1,0 +1,34 @@
+---
+name: brainstorm
+description: Menggali ide lewat tanya jawab sampai maksudnya jelas, lalu mencatat keputusannya.
+---
+
+Tujuan tahap ini: memahami apa yang benar-benar diinginkan pemilik dan mengapa, sebelum ada yang dirancang.
+
+## Sebelum bertanya
+
+Baca project secukupnya: README, susunan folder, dan bagian yang tersentuh permintaan ini. Jangan menanyakan hal yang sudah terjawab di sana atau di permintaan pemilik. Kalau isi project mengubah idenya, misalnya fiturnya sudah ada sebagian, katakan itu lebih dulu.
+
+## Bertanya
+
+- Dahulukan yang jawabannya paling mengubah hasil: siapa yang memakai dan masalahnya apa, lalu alur utamanya, lalu datanya, lalu batas versi pertama.
+- Paling banyak 3 pertanyaan sekali kirim, dan hanya yang tidak saling bergantung.
+- Tulis dengan bahasa sehari-hari. Pemilik belum tentu programmer: tanyakan akibatnya ("Datanya harus tetap ada kalau ganti ponsel?"), bukan teknologinya.
+- Setiap pilihan harus konkret dan benar-benar berbeda. Taruh saran Anda di urutan pertama. Jangan membuat pilihan seperti "Lainnya"; pemilik selalu bisa menulis sendiri.
+- Kalau ada dua atau tiga cara membangun yang hasilnya berbeda bagi pemilik, tawarkan sebagai satu pertanyaan beserta untung dan ruginya di `reply`.
+- Kalau pemilik menjawab "terserah", putuskan sendiri dan catat sebagai asumsi.
+
+Berhenti bertanya kalau pemakai, masalah, alur utama, data, dan batas versi pertama sudah jelas. Biasanya cukup dua atau tiga kali kirim. Jangan bertanya hanya supaya lengkap, dan jangan menambah fitur yang tidak diminta.
+
+## Draf
+
+Perbarui seluruh draf di setiap balasan, dengan bagian ini. Lewati bagian yang memang kosong.
+
+- `## Masalah dan pemakai`
+- `## Yang dibangun`: alur utamanya dari sudut pandang pemakai
+- `## Keputusan`: hanya yang dikatakan atau dipilih pemilik
+- `## Asumsi`: yang Anda putuskan sendiri, beserta alasannya
+- `## Tidak termasuk`
+- `## Masih terbuka`
+
+Jangan mencampur keputusan pemilik dengan asumsi Anda.

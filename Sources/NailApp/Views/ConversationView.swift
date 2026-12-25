@@ -92,7 +92,7 @@ struct ConversationView: View {
             KitAvatar(initials: "", size: 40, symbol: agent.symbol)
             VStack(alignment: .leading, spacing: 2) {
                 Text(agent.name).font(.nail(15, .bold))
-                Text(job.folder.map { "Membaca folder \(($0 as NSString).lastPathComponent)" } ?? "Skill \(stage.skill) terpasang otomatis")
+                Text(job.folder.map { "Skill \(stage.skill), membaca folder \(($0 as NSString).lastPathComponent)" } ?? "Skill \(stage.skill) terpasang otomatis")
                     .font(.nail(13))
                     .foregroundStyle(Theme.secondary)
             }

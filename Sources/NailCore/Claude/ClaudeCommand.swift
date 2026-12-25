@@ -82,9 +82,7 @@ enum ClaudeCommand {
         case .ticketSplit:
             """
             Pecah spec menjadi ticket. `specPoints` berisi semua nomor poin spec, dan `covers` berisi poin yang dikerjakan ticket itu. \
-            Kalau pekerjaannya memiliki tampilan, buat satu ticket layar per halaman (`isScreen` true) yang bisa dibuka dengan data tiruan \
-            dan tidak menunggu ticket lain yang bukan layar. Ticket sesudahnya membuat datanya sekaligus mengganti data tiruan di layar itu. \
-            Buat ticket sesedikit yang masuk akal, karena setiap ticket dites dan direview sendiri.
+            `isScreen` true untuk ticket yang membuat tampilan dengan data tiruan, dan ticket itu tidak menunggu ticket lain yang bukan layar.
             """
         case .document where stage.id == Stage.designID:
             """
@@ -94,7 +92,7 @@ enum ClaudeCommand {
             """
         case .document where stage.id == "spec":
             """
-            Isi `text` dengan spec Markdown berbagian `## Tujuan`, `## Poin`, dan `## Tidak termasuk`. Setiap poin adalah baris \
+            Isi `text` dengan spec Markdown berbagian `## Tujuan`, `## Poin`, `## Tidak termasuk`, dan `## Asumsi` kalau ada. Setiap poin adalah baris \
             `S1 Judul`, lalu kriteria selesainya sebagai butir `- `.
             """
         default:

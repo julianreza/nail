@@ -16,6 +16,8 @@ enum ProjectCheck {
 
         let model = open()
         let demoJobs = model.runners.count
+        check("skill lima tahap depan ikut terpasang",
+              ["brainstorm", "grill", "spec", "desain-ui", "ticket"].allSatisfy { AppModel.skills.text($0) != nil })
         check("folder rumah ditolak", model.addFolder(FileManager.default.homeDirectoryForCurrentUser) != nil && model.folders.isEmpty)
         check("folder bernama sama dengan project contoh dibedakan",
               model.addFolder(project) == nil && model.newJobProject == "nail (\(root.lastPathComponent))")
@@ -44,7 +46,7 @@ enum ProjectCheck {
     }
 
     /// Dengan Claude asli dan model kecil: satu ide dari Brainstorm sampai rencana ticket.
-    static func live(in project: URL) async -> Int32 {
+    static func live(in project: URL, request: String?) async -> Int32 {
         var failures = 0
         func check(_ name: String, _ passed: Bool) {
             print("\(passed ? "LULUS" : "GAGAL") \(name)")
@@ -59,7 +61,7 @@ enum ProjectCheck {
         for index in workflow.stages.indices { workflow.stages[index].model = "haiku" }
         let start = Date()
         let runner = model.startJob(project: model.newJobProject, title: "Catat penjualan",
-                                    request: "App web sangat sederhana untuk mencatat penjualan toko kecil. Satu halaman, satu pemakai.", workflow: workflow)
+                                    request: request ?? "App web sangat sederhana untuk mencatat penjualan toko kecil. Satu halaman, satu pemakai.", workflow: workflow)
         await drive(runner, model) { print(String(format: "  %3.0f dtk  %@", Date().timeIntervalSince(start), $0)) }
         check("Claude asli sampai rencana ticket", runner.job.isPlanSaved)
         check("rencana ticketnya sah", !checkTicketPlan(runner.job.tickets, specPoints: runner.job.specPoints).contains(where: \.blocksApproval))
@@ -72,18 +74,19 @@ enum ProjectCheck {
         return failures == 0 ? 0 : 1
     }
 
-    /// Menekan tombol keputusan sampai pekerjaannya berhenti sendiri. Pertanyaan pertama dijawab dengan pilihan pertamanya.
+    /// Menekan tombol keputusan sampai pekerjaannya berhenti sendiri. Pertanyaan dijawab dengan pilihan pertamanya.
     private static func drive(_ runner: JobRunner, _ model: AppModel, log: (String) -> Void = { _ in }) async {
-        var answered: Set<String> = []
+        var rounds: [String: Int] = [:]
         for _ in 0..<40 {
             await runner.waitUntilIdle()
-            if let asked = runner.questions["brainstorm"], !answered.contains("brainstorm"),
+            // Agent contoh selalu bertanya lagi, jadi jumlah putarannya dibatasi.
+            if let stageID = runner.job.activeStage?.id, let asked = runner.questions[stageID], rounds[stageID, default: 0] < 4,
                let reply = questionReply(asked, answers: Dictionary(uniqueKeysWithValues: asked.enumerated().compactMap { index, question in
                    question.options.first.map { (index, .option($0)) }
                })) {
-                answered.insert("brainstorm")
-                log("Brainstorm menanyakan \(asked.count) hal, dijawab")
-                runner.say(reply, stageID: "brainstorm")
+                rounds[stageID, default: 0] += 1
+                log("\(stageID): \(asked.map { "\($0.text) [\($0.options.joined(separator: " | "))]" }.joined(separator: " // "))")
+                runner.say(reply, stageID: stageID)
                 continue
             }
             if let prompt = runner.job.stagePrompt { return log(prompt.reason) }
