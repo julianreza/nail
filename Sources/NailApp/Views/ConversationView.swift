@@ -1,8 +1,9 @@
 import NailCore
 import SwiftUI
 
-/// Conversation stage: the chat on the left, the agent's draft on the right, and a
-/// composer that only sends while the agent is not answering.
+/// Conversation stage: the agent's questions on top, its draft below, and the chat folded
+/// at the bottom. A Brainstorm draft shows as an idea board. The composer only sends while
+/// the agent is not answering.
 ///
 /// Return sends, Shift-Return adds a line. The typed text is kept until `say` accepts it,
 /// so a refused message never disappears.
@@ -14,7 +15,8 @@ struct ConversationView: View {
     var readOnly = false
 
     @FocusState private var composerFocused: Bool
-    @State private var listHeight: CGFloat = 0
+    @State private var showsChat = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Teks disimpan di AppModel per pekerjaan dan per tahap, jadi pindah layar tidak
     /// menghilangkannya dan pekerjaan lain tidak mewarisinya.
@@ -56,35 +58,111 @@ struct ConversationView: View {
         job.stage(stage.id)?.agent ?? stage.agent
     }
 
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 28) {
-                chatPanel
-                    .frame(minWidth: 420, maxWidth: .infinity)
-                draftPanel
-                    .frame(width: 360)
-            }
-            VStack(alignment: .leading, spacing: 22) {
-                chatPanel
-                draftPanel
-            }
-        }
+    private var board: IdeaBoard? {
+        stage.skill == "brainstorm" ? draft.flatMap(IdeaBoard.init) : nil
     }
 
-    // MARK: - Chat
-
-    private var chatPanel: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            chatHeader
-            messagesPanel
-            if !questions.isEmpty {
-                QuestionCard(questions: questions, answers: answers, send: sendAnswers)
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            if !readOnly { turnCard }
+            if let board {
+                IdeaBoardView(board: board, correction: correction)
+            } else {
+                draftPanel
             }
-            if !readOnly { composer }
+            chatPanel
+        }
+        .onAppear(perform: showUnsentText)
+        .onChange(of: questions) { _, _ in showUnsentText() }
+    }
+
+    /// Pesan bebas pindah ke percakapan saat ada pertanyaan; teks yang belum dikirim harus tetap terlihat.
+    private func showUnsentText() {
+        if !questions.isEmpty, !agentRunnerText.isEmpty { showsChat = true }
+    }
+
+    // MARK: - Giliran
+
+    /// Satu tempat untuk membalas: pertanyaan agent, atau pesan bebas kalau tidak ada pertanyaan.
+    private var turnCard: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            chatHeader
+            if thinking {
+                ThinkingLoader(phase: messages.isEmpty ? "Agent menyiapkan pertanyaan pertama" : "Agent menulis jawaban")
+            } else if let last = messages.last, !last.fromOwner {
+                Text(last.text)
+                    .font(.nail(14))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 680, alignment: .leading)
+                    .accessibilityLabel("\(agent.name): \(last.text)")
+            }
+            if questions.isEmpty {
+                composer
+            } else {
+                QuestionCard(questions: questions, answers: answers,
+                             marksSuggestion: ["brainstorm", "grill"].contains(stage.skill), send: sendAnswers)
+                    .id(questions)
+            }
         }
         .kitCard(padding: 22, radius: Theme.sectionRadius)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Percakapan tahap \(stage.name)")
+        .accessibilityLabel("Giliran Anda di tahap \(stage.name)")
+    }
+
+    private var correction: IdeaBoardView.Correction? {
+        guard canEdit, !readOnly, !thinking else { return nil }
+        let hasAnswers = questionReply(questions, answers: answers.wrappedValue) != nil
+        return .init(hint: hasAnswers ? "Jawaban yang sudah Anda pilih ikut dikirim." : nil,
+                     draft: correctionText, send: sendCorrection)
+    }
+
+    private func correctionText(_ assumption: String) -> Binding<String> {
+        let key = "\(stage.id)/asumsi/\(assumption)"
+        return Binding { model.text(for: job.id, stageID: key) } set: { model.setText($0, jobID: job.id, stageID: key) }
+    }
+
+    private func sendCorrection(_ assumption: String) -> Bool {
+        let text = correctionText(assumption)
+        guard let reply = correctionReply(to: assumption, correction: text.wrappedValue, questions: questions,
+                                          answers: answers.wrappedValue),
+              runner.say(reply, stageID: stage.id) else { return false }
+        text.wrappedValue = ""
+        model.setAnswers([:], to: [], jobID: job.id, stageID: stage.id)
+        return true
+    }
+
+    // MARK: - Percakapan
+
+    /// Riwayat pesan, dilipat supaya hasilnya yang terlihat dulu.
+    private var chatPanel: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Button {
+                withAnimation(Theme.ease(reduceMotion)) { showsChat.toggle() }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "bubble.left.and.bubble.right").foregroundStyle(Theme.secondary)
+                    Text("Percakapan").font(.nail(16, .bold))
+                    Text("\(messages.count) pesan").font(.nail(13)).foregroundStyle(Theme.secondary)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.secondary)
+                        .rotationEffect(.degrees(showsChat ? 180 : 0))
+                }
+                .frame(minHeight: 28)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Percakapan tahap \(stage.name), \(messages.count) pesan")
+            .accessibilityValue(showsChat ? "terbuka" : "tertutup")
+            if showsChat {
+                messageList
+                if !questions.isEmpty { composer }
+            }
+        }
+        .kitCard(padding: 22, radius: Theme.sectionRadius)
+        .accessibilityElement(children: .contain)
     }
 
     private var chatHeader: some View {
@@ -97,7 +175,7 @@ struct ConversationView: View {
                     .foregroundStyle(Theme.secondary)
             }
             Spacer(minLength: 12)
-            if !readOnly { agentPicker }
+            agentPicker
         }
     }
 
@@ -122,33 +200,8 @@ struct ConversationView: View {
         .accessibilityLabel("Ganti agent tahap \(stage.name)")
     }
 
-    /// Percakapan yang sudah selesai ditampilkan utuh; layarnya yang digulir.
-    @ViewBuilder
-    private var messagesPanel: some View {
-        if readOnly {
-            messageList
-        } else {
-            ScrollViewReader { proxy in
-                ShadowScrollView {
-                    messageList.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
-                }
-                    // Percakapan panjang dibuka di pesan terakhirnya.
-                    .defaultScrollAnchor(.bottom, for: .initialOffset)
-                    .defaultScrollAnchor(.bottom, for: .sizeChanges)
-                    .scrollIndicators(.automatic)
-                    .frame(height: questions.isEmpty ? 330 : min(max(listHeight, 60), 210))
-                    .onChange(of: messages.count) { _, _ in
-                        proxy.scrollTo("bottom", anchor: .bottom)
-                    }
-                    .onChange(of: thinking) { _, _ in
-                        proxy.scrollTo("bottom", anchor: .bottom)
-                    }
-            }
-        }
-    }
-
     private var messageList: some View {
-        LazyVStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 16) {
             if messages.isEmpty {
                 Text(emptyText)
                     .font(.nail(13))
@@ -158,21 +211,11 @@ struct ConversationView: View {
             ForEach(messages) { chat in
                 bubble(chat)
             }
-            if thinking {
-                HStack {
-                    ThinkingLoader(phase: "Agent menulis jawaban")
-                    Spacer(minLength: 0)
-                }
-            }
-            Color.clear.frame(height: 1).id("bottom")
         }
     }
 
     private var emptyText: String {
-        if readOnly { return "Percakapan tahap ini tidak tersimpan." }
-        return thinking
-            ? "Agent menyiapkan pertanyaan pertama."
-            : "Belum ada pesan. Tulis jawaban atau pertanyaan untuk memulai."
+        readOnly ? "Percakapan tahap ini tidak tersimpan." : "Belum ada pesan."
     }
 
     @ViewBuilder
@@ -249,7 +292,7 @@ struct ConversationView: View {
 
     private var placeholder: String {
         if !canEdit { return "Tahap ini tidak sedang menunggu jawaban" }
-        if !questions.isEmpty { return "Atau tulis pesan bebas di sini" }
+        if !questions.isEmpty { return "Tulis pesan bebas; pertanyaan di atas ditutup" }
         if thinking { return "Agent menjawab. Anda bisa mengetik pesan berikutnya" }
         return "Enter mengirim, Shift-Enter baris baru"
     }
@@ -280,13 +323,10 @@ struct ConversationView: View {
                 Text("dari agent").font(.nail(13)).foregroundStyle(Theme.secondary)
             }
             if let draft {
-                ScrollView {
-                    MarkdownText(draft)
-                        .padding(18)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .surface(RoundedRectangle(cornerRadius: 18, style: .continuous), .flat, fill: Theme.reading)
-                }
-                .frame(height: 390)
+                MarkdownText(draft.droppingTitle(stage.name))
+                    .padding(18)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .surface(RoundedRectangle(cornerRadius: 18, style: .continuous), .flat, fill: Theme.reading)
             } else {
                 EmptyState(
                     title: thinking ? "Agent sedang menulis" : "Belum ada draf",

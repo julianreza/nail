@@ -67,6 +67,14 @@ enum Snapshots {
         SnapshotCase("tahap-selesai-kerja", 1440, 900, settle: 2, view: AnyView(screen(reopened("Tombol login mati", "test")))),
         SnapshotCase("percakapan", 1440, 900, view: AnyView(screen(demo(selecting: "Laporan bulanan")))),
         SnapshotCase("pertanyaan", 1440, 1300, view: AnyView(screen(questionDemo))),
+        SnapshotCase("papan-ide-tanpa-pertanyaan", 1440, 1300, settle: 2, view: AnyView(screen(brainstormTalk(answered: true)))),
+        SnapshotCase("papan-ide-menjawab", 1440, 900, settle: 1, view: AnyView(screen(brainstormTalk(answered: false)))),
+        SnapshotCase("papan-ide-koreksi", 960, 760, view: AnyView(IdeaBoardView(
+            board: IdeaBoard(brainstormNote)!,
+            correction: .init(hint: "Jawaban yang sudah Anda pilih ikut dikirim.",
+                              draft: { _ in .constant("Dua toko sejak awal") }, send: { _ in false }),
+            correcting: IdeaBoard(brainstormNote)!.assumptions[0])
+            .padding(32).background(Theme.base).foregroundStyle(Theme.text))),
         SnapshotCase("pertanyaan-sempit", 1000, 1700, view: AnyView(screen(questionDemo))),
         SnapshotCase("spec-poin", 1440, 1200, settle: 3, view: AnyView(screen(specReview))),
         SnapshotCase("spec-poin-sempit", 1000, 1700, settle: 3, view: AnyView(screen(specReview))),
@@ -178,7 +186,7 @@ enum Snapshots {
         ]
         let adapter = FakeAdapter { _ in
             [.init(event: .finished(.conversation(reply: "Tiga hal dulu supaya arahnya jelas.",
-                                                  draft: "# Brainstorm", questions: asked)))]
+                                                  draft: brainstormNote, questions: asked)))]
         }
         let job = Job(project: "toko", title: "Aplikasi kasir", request: "Saya punya ide aplikasi kasir.",
                       workflow: Workflow.builtIns[0])
@@ -188,6 +196,26 @@ enum Snapshots {
         model.setAnswers([0: .option("Kasir"), 2: .own("Dari mesin kasir lama")], to: asked,
                          jobID: runner.id, stageID: "brainstorm")
         return model
+    }
+
+    /// Brainstorm after one reply from the owner: answered without new questions, or still being answered.
+    private static func brainstormTalk(answered: Bool) -> AppModel {
+        let adapter = FakeAdapter { request in
+            [.init(delay: request.message == nil || answered ? .zero : .seconds(600),
+                   event: .finished(.conversation(reply: request.message == nil ? "Siapa yang memakainya?" : "Semua sudah jelas. Anda bisa lanjut.",
+                                                  draft: brainstormNote, questions: [])))]
+        }
+        let job = Job(project: "toko", title: "Aplikasi kasir", request: "Saya punya ide aplikasi kasir.",
+                      workflow: Workflow.builtIns[0])
+        let runner = JobRunner(job: job, adapters: [.claude: adapter], slots: AgentSlots(), operations: FakeOperations())
+        runner.send(.start)
+        Task {
+            while runner.thinking.contains("brainstorm") || runner.drafts["brainstorm"] == nil {
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            runner.say("Kasir.", stageID: "brainstorm")
+        }
+        return AppModel(runners: [runner])
     }
 
     /// A document without numbered points, with a comment on the whole document.
@@ -812,16 +840,29 @@ private extension Snapshots {
         }
     }
 
-    static var brainstormNote: String {
+    nonisolated static var brainstormNote: String {
         """
         # Brainstorm
 
-        ## Masalah
+        ## Masalah dan pemakai
         Pemilik toko mencatat pembayaran manual, jadi rekap harian sering salah.
 
-        ## Arah
+        ## Yang dibangun
+        Kasir membuat QRIS untuk tiap transaksi, dan pemilik melihat rekapnya tanpa menghitung ulang.
+
+        ## Keputusan
         - QRIS dibuat per transaksi.
         - Rekap harian dibuat otomatis dari transaksi.
+
+        ## Asumsi
+        - Satu toko dulu, karena Anda belum menyebut cabang.
+        - Rekap ditutup tengah malam, mengikuti tanggal di kalender.
+
+        ## Tidak termasuk
+        - Stok barang
+
+        ## Masih terbuka
+        - Apakah catatan lama perlu dipindahkan?
         """
     }
 

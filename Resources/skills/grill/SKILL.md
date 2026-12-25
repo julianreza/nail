@@ -25,6 +25,7 @@ Kelemahan lama di project hanya dibahas kalau permintaan ini memperparahnya atau
 - Di `reply`, jelaskan celahnya dengan satu contoh kejadian nyata dan akibatnya, paling banyak tiga kalimat. Jangan memuji dan jangan merangkum ulang idenya.
 - Beri 2 sampai 4 pilihan yang masing-masing menyelesaikan celah itu dengan harga berbeda. Taruh saran Anda di urutan pertama: perubahan terkecil yang menutup celahnya. Kalau sebuah pilihan menambah pekerjaan besar, seperti mengganti database, katakan itu di pilihannya.
 - Kalau jawaban pemilik menimbulkan celah baru, kejar itu dulu.
+- Kalau pemilik menjawab "Terserah agent", pakai saran Anda dan catat alasannya di Keputusan.
 - Terima keputusan pemilik. Kalau risikonya tetap ada, catat, jangan tanyakan lagi.
 
 Berhenti kalau celah yang tersisa tidak akan mengubah spec. Biasanya setelah 3 sampai 6 pertanyaan. Katakan itu di `reply` dan kosongkan `questions`. Jangan mengarang celah kecil supaya tetap bertanya.

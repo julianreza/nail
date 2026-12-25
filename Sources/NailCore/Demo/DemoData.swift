@@ -9,7 +9,8 @@ public enum DemoData {
         return { request in
             switch request.stage.kind {
             case .conversation:
-                let draft = document(for: request.stage.id)
+                let draft = corrected(document(for: request.stage.id),
+                                      by: seen.messages(adding: request.message, to: request.jobID))
                 let reply = request.message.map { "Baik, saya masukkan ke draf: \($0.prefix(60))" }
                     ?? "Saya mulai dari pertanyaan paling dasar."
                 return [.init(delay: pause, event: .activity("Menulis draf \(request.stage.name)")),
@@ -137,6 +138,20 @@ public enum DemoData {
         ])
         kasirPonsel.seedChats(["brainstorm": brainstormChat, "grill": grillChat])
         return [qris, laporan, login, kasir, kasirPonsel]
+    }
+
+    /// Contoh koreksi: asumsi yang dikoreksi hilang, dan bunyi yang benar menjadi keputusan.
+    private static func corrected(_ draft: String, by messages: [String]) -> String {
+        var lines = draft.components(separatedBy: "\n")
+        for message in messages {
+            let first = String(message.prefix { $0 != "\n" })
+            guard let index = lines.firstIndex(where: { $0.hasPrefix("- ") && first.hasPrefix("Koreksi asumsi \"\($0.dropFirst(2))\": ") }),
+                  let end = lines.firstIndex(of: "## Asumsi") else { continue }
+            let text = first.dropFirst("Koreksi asumsi \"\": ".count + lines[index].count - 2)
+            lines.remove(at: index)
+            lines.insert("- \(text)", at: end - 1)
+        }
+        return lines.joined(separator: "\n")
     }
 
     private static func questions(for stageID: String) -> [AgentQuestion] {
@@ -303,12 +318,25 @@ public enum DemoData {
             """
             # Brainstorm
 
-            ## Masalah
+            ## Masalah dan pemakai
             Pemilik toko mencatat pembayaran manual, jadi rekap harian sering salah.
 
-            ## Arah
+            ## Yang dibangun
+            Kasir membuat QRIS untuk tiap transaksi, dan pemilik melihat rekapnya tanpa menghitung ulang.
+
+            ## Keputusan
             - QRIS dibuat per transaksi.
             - Rekap harian dibuat otomatis dari transaksi.
+
+            ## Asumsi
+            - Satu toko dulu, karena Anda belum menyebut cabang.
+            - Rekap ditutup tengah malam, mengikuti tanggal di kalender.
+
+            ## Tidak termasuk
+            - Stok barang
+
+            ## Masih terbuka
+            - Apakah catatan lama perlu dipindahkan?
             """
         case "grill":
             """
@@ -377,11 +405,20 @@ public enum DemoData {
 private final class Seen: @unchecked Sendable {
     private let lock = NSLock()
     private var keys: Set<String> = []
+    private var said: [UUID: [String]] = [:]
 
     /// `true` kalau kunci ini belum pernah dilihat.
     func first(_ key: String) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         return keys.insert(key).inserted
+    }
+
+    /// Semua pesan pemilik di pekerjaan ini, termasuk yang baru.
+    func messages(adding message: String?, to jobID: UUID) -> [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        if let message { said[jobID, default: []].append(message) }
+        return said[jobID] ?? []
     }
 }

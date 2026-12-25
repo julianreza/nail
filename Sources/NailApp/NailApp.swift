@@ -586,20 +586,20 @@ enum DemoRun {
         func picked() -> QuestionAnswer? { model.answers(to: asked, jobID: report.id, stageID: "grill")[0] }
         check("bilah Lanjut mengingatkan pertanyaan yang belum dijawab",
               report.caption(for: .proceed(stageID: "grill")).hasPrefix("Masih ada pertanyaan"))
-        await click(1297, 849)
+        await click(1318, 823)
         check("Kirim jawaban terkunci sebelum ada jawaban", report.questions["grill"]?.count == 1)
-        await click(638, 727)
+        await click(640, 531)
         check("klik pilihan menjawab pertanyaan", picked() == .option("Tetap mencatat, dikirim nanti"))
-        await click(700, 781)
+        await click(700, 759)
         for letter in "kas" { await press(String(letter), 0) }
         check("mengetik sendiri melepas pilihan", picked() == .own("kas"))
-        await click(835, 727)
+        await click(640, 587)
         check("memilih lagi mengganti teks sendiri", picked() == .option("Hanya melihat data"))
         model.select(.dashboard)
         model.select(.job(report.id))
         try? await Task.sleep(for: .seconds(1))
         check("pilihan tidak hilang saat pindah layar", picked() == .option("Hanya melihat data"))
-        await click(1297, 849)
+        await click(1318, 823)
         _ = await wait { !report.thinking.contains("grill") }
         check("Kirim jawaban mengirim pertanyaan beserta jawabannya dan menutup kartu",
               report.chats["grill"]?.last(where: \.fromOwner)?.text == "\(asked[0].text)\nHanya melihat data"
@@ -622,6 +622,35 @@ enum DemoRun {
         check("Minta revisi menghasilkan spec baru",
               report.documentComments["spec"]?.first?.resolved == true && report.job.stageStatus["spec"] == .waitingOwner
               && SpecDocument(report.job.documents["spec"] ?? "")?.points[1].doneWhen.last == "struk")
+
+        // Papan ide: pertanyaan satu per satu, lalu koreksi asumsi yang membawa jawabannya.
+        let idea = model.startJob(project: "toko", title: "Ide kasir", request: "Ide kasir",
+                                  workflow: Workflow.builtIns[0])
+        _ = await wait { idea.questions["brainstorm"] != nil }
+        model.select(.dashboard)
+        try? await Task.sleep(for: .milliseconds(900))
+        model.select(.job(idea.id))
+        try? await Task.sleep(for: .seconds(1))
+        let ideas = idea.questions["brainstorm"] ?? []
+        func chosen() -> [Int: QuestionAnswer] { model.answers(to: ideas, jobID: idea.id, stageID: "brainstorm") }
+        await click(640, 607)
+        await click(1329, 843)
+        await click(640, 719)
+        check("Berikutnya membuka pertanyaan kedua tanpa mengirim",
+              chosen() == [0: .option("Kasir"), 1: .option("Terserah agent")] && idea.questions["brainstorm"] == ideas)
+        let assumed = IdeaBoard(idea.drafts["brainstorm"] ?? "")?.assumptions ?? []
+        await showField()
+        await click(1337, 569)
+        for letter in "dua" { await press(String(letter), 0) }
+        await press("\r", 36)
+        _ = await wait { !idea.thinking.contains("brainstorm") && idea.questions["brainstorm"] == nil }
+        check("Koreksi mengirim asumsi yang benar beserta jawaban yang sudah dipilih",
+              ideas.count == 3 && assumed.count == 2 && idea.chats["brainstorm"]?.last(where: \.fromOwner)?.text == correctionReply(
+                to: assumed[0], correction: "dua", questions: ideas,
+                answers: [0: .option("Kasir"), 1: .option("Terserah agent")]) && chosen().isEmpty)
+        let corrected = IdeaBoard(idea.drafts["brainstorm"] ?? "")
+        check("asumsi yang dikoreksi pindah ke keputusan",
+              corrected?.decisions.last == "dua" && corrected?.assumptions == Array(assumed.dropFirst()))
 
         // Stitch hanya dipakai pekerjaan baru, dan hanya setelah pemilik menyalakannya.
         func designAgent() -> AgentID? { model.workflows.first { $0.id == "fitur-baru" }?.stage(Stage.designID)?.agent }

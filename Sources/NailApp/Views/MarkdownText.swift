@@ -44,7 +44,7 @@ struct MarkdownText: View {
     }
 
     private func inline(_ line: some StringProtocol, size: CGFloat, weight: Font.Weight) -> some View {
-        Text(attributed(line))
+        Text(Self.attributed(line))
             .font(.nail(size, weight))
             .foregroundStyle(Theme.text)
             .textSelection(.enabled)
@@ -52,7 +52,7 @@ struct MarkdownText: View {
     }
 
     /// Teks tebal, miring, dan kode di dalam baris dibaca markdown standar.
-    private func attributed(_ line: some StringProtocol) -> AttributedString {
+    static func attributed(_ line: some StringProtocol) -> AttributedString {
         (try? AttributedString(markdown: String(line))) ?? AttributedString(String(line))
     }
 }

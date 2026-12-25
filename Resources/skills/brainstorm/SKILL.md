@@ -17,6 +17,7 @@ Baca project secukupnya: README, susunan folder, dan bagian yang tersentuh permi
 - Setiap pilihan harus konkret dan benar-benar berbeda. Taruh saran Anda di urutan pertama. Jangan membuat pilihan seperti "Lainnya"; pemilik selalu bisa menulis sendiri.
 - Kalau ada dua atau tiga cara membangun yang hasilnya berbeda bagi pemilik, tawarkan sebagai satu pertanyaan beserta untung dan ruginya di `reply`.
 - Kalau pemilik menjawab "terserah", putuskan sendiri dan catat sebagai asumsi.
+- Kalau pemilik mengoreksi asumsi, pindahkan bunyi yang benar ke Keputusan dan hapus asumsinya. Pertanyaan di "Belum saya jawab" ditanyakan lagi hanya kalau masih perlu.
 
 Berhenti bertanya kalau pemakai, masalah, alur utama, data, dan batas versi pertama sudah jelas. Biasanya cukup dua atau tiga kali kirim. Jangan bertanya hanya supaya lengkap, dan jangan menambah fitur yang tidak diminta.
 

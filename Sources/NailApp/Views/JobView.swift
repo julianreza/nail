@@ -350,6 +350,7 @@ struct JobView: View {
         case .conversation(let id):
             if let stage = job.stage(id) {
                 ConversationView(model: model, runner: runner, stage: stage)
+                    .id([job.id.uuidString, id])
             }
         case .document(let id):
             if let stage = job.stage(id) {

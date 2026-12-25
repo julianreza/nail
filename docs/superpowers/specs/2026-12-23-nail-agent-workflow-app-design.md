@@ -262,6 +262,7 @@ Teks di atas coral selalu `#2B2A2D`. Radius: kartu 28, panel 26, tombol dan isia
     - "Minta revisi" memakai `edit_screens`, satu permintaan per layar yang dikomentari. Stitch membuat layar dengan id baru; layar lama digantikan dan namanya dipertahankan. Tahap yang diulang setelah revisi gagal melanjutkan revisinya.
     - Permintaan tidak diulang otomatis, karena setiap permintaan memakai kuota.
     - Selama agent lain masih contoh, hanya teks permintaan yang dikirim, bukan dokumen contohnya.
+- **Papan ide Brainstorm** (dipilih pemilik 26 Desember 2026): pertanyaan agent tampil satu per satu dengan saran agent dan "Terserah agent", lalu semua jawaban dikirim sekaligus. Di bawahnya, draf tampil sebagai papan: masalah dan pemakai, keputusan pemilik, asumsi agent, yang masih terbuka, dan yang tidak termasuk. Asumsi bisa dikoreksi langsung; jawaban yang sudah dipilih ikut terkirim. Percakapan dilipat di bawah. Grill me memakai pertanyaan dan lipatan yang sama, dengan draf sebagai dokumen. Draf tanpa bagian yang dikenali juga tampil sebagai dokumen.
 - **Layar Spec** (dipilih pemilik 25 Desember 2026): dokumen dengan poin bernomor tampil sebagai daftar poin, dengan tujuan di atas dan "Tidak termasuk" di bawahnya. Memilih poin menampilkan kriteria selesainya dan ticket yang mengerjakannya; poin tanpa ticket ditandai.
   - Agent menulis `## Tujuan`, `## Poin` (baris `S1 Judul`, lalu kriterianya sebagai butir), dan `## Tidak termasuk`. Bagian lain tetap ditampilkan. Dokumen tanpa poin bernomor, atau dengan nomor ganda, memakai tampilan dokumen biasa.
   - Selama menunggu persetujuan, tiap poin dan seluruh dokumen bisa dikomentari, lalu "Minta revisi" mengirim semuanya sekaligus. Dokumen tanpa poin hanya bisa dikomentari secara keseluruhan. Kalau revisinya gagal, dokumen lama dan komentarnya tetap ada.
@@ -295,13 +296,15 @@ Teks di atas coral selalu `#2B2A2D`. Radius: kartu 28, panel 26, tombol dan isia
 
 **Layar tahap percakapan**
 ```
-┌ Project ─┬ Brainstorm ✓ → Grill ● → Spec → Ticket → Dev ───────┐
-│ nail     ├ Agent: Claude ▾   Skill: Grill me ▾ ─┬───────────────┤
-│          │ Siapa yang boleh menghapus           │ 02-grill.md   │
-│          │ laporan yang sudah dibayar?          │ Keputusan     │
-│          │                      Hanya admin.    │ • hapus: admin│
-│          │ [ tulis jawaban...            ]      │ [Lanjut →]    │
-└──────────┴──────────────────────────────────────┴───────────────┘
+┌ Project ─┬ Brainstorm ● → Grill me → Spec → Ticket → Dev ──────┐
+│ nail     ├ Agent: Claude ▾ ──────────────────────── [Lanjut →] ─┤
+│          │ Pertanyaan 1 dari 3                                 │
+│          │ Siapa yang paling sering memakainya?                │
+│          │ [ Kasir ✓ ] [ Pembeli ] [ Terserah agent ]          │
+│          ├ Keputusan Anda ───────────┬ Asumsi agent ───────────┤
+│          │ • QRIS per transaksi      │ • Satu toko [Koreksi]   │
+│          ├ Percakapan, 5 pesan ▾ ────┴─────────────────────────┤
+└──────────┴─────────────────────────────────────────────────────┘
 ```
 
 **Layar penyusun alur**
