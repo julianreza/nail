@@ -15,10 +15,10 @@ extension NailDatabase {
     /// Memasukkan JSON lama di `directory` ke database; yang sudah ada di database menang. Setelah
     /// tersimpan, file yang terbaca dipindah ke `cadangan-json/`. Kalau memindahnya gagal, pemanggilan
     /// berikutnya memindahkan sisanya.
-    /// Nil kalau tidak ada JSON yang bisa dibaca.
+    /// File yang rusak dihitung di setiap pemanggilan. Nil kalau tidak ada yang terbaca maupun yang rusak.
     public func importLegacy(from directory: URL) throws -> ImportResult? {
         let old = JobStore(directory: directory).load()
-        guard !old.readFiles.isEmpty else { return nil }
+        guard !old.readFiles.isEmpty || old.unreadable > 0 else { return nil }
         let added = try queue.write { try Self.add(old, to: $0) }
         try Self.backUp(old.readFiles, in: directory)
         return ImportResult(jobs: added, unreadable: old.unreadable)

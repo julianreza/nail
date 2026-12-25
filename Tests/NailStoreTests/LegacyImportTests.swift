@@ -106,6 +106,47 @@ private func rowCounts(_ database: NailDatabase) throws -> [Int] {
         #expect(try String(contentsOf: broken, encoding: .utf8) == "rusak")
         #expect(exists("projects.json", in: state) && !exists("cadangan-json/projects.json", in: state))
         #expect(!exists("cadangan-json/jobs/x.json", in: state))
+
+        // Dibuka lagi: yang rusak tetap dilaporkan.
+        #expect(try database.importLegacy(from: state.url) == .init(jobs: 0, unreadable: 2))
+        #expect(try database.load().jobs.count == 1)
+    }
+
+    @Test func onlyDamagedFilesAreStillReported() throws {
+        let state = try TempFolder()
+        let broken = state.url.appendingPathComponent("jobs/x.json")
+        try FileManager.default.createDirectory(at: broken.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("rusak".utf8).write(to: broken)
+        let database = try NailDatabase(directory: state.url)
+        #expect(try database.importLegacy(from: state.url) == .init(jobs: 0, unreadable: 1))
+        #expect(exists("jobs/x.json", in: state) && !exists("cadangan-json", in: state))
+    }
+
+    @MainActor @Test func unlistableJobsFolderIsReported() async throws {
+        let state = try TempFolder(), project = try TempFolder()
+        let job = await sampleRunner(folder: project.url).saved
+        try writeJSON(job, path(job), in: state)
+        let jobs = state.url.appendingPathComponent("jobs").path
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: jobs)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: jobs) }
+        let database = try NailDatabase(directory: state.url)
+        #expect(try database.importLegacy(from: state.url) == .init(jobs: 0, unreadable: 1))
+        #expect(!exists("cadangan-json", in: state))
+    }
+
+    /// `active` adalah Set, jadi urutannya di JSON yang dibaca dan yang disusun ulang bisa berbeda.
+    @MainActor @Test func jobWithSeveralActiveStagesMovesOver() async throws {
+        let state = try TempFolder(), project = try TempFolder()
+        let s = await sampleRunner(folder: project.url).saved
+        let job = SavedJob(job: s.job, createdAt: s.createdAt, savedAt: s.savedAt, chats: s.chats, drafts: s.drafts,
+                           questions: s.questions, designComments: s.designComments,
+                           ticketComments: s.ticketComments, documentComments: s.documentComments,
+                           sessions: s.sessions, records: s.records, files: s.files,
+                           active: Set((1...12).map { "tahap-\($0)" }))
+        try writeJSON(job, path(job), in: state)
+        let database = try NailDatabase(directory: state.url)
+        #expect(try database.importLegacy(from: state.url) == .init(jobs: 1, unreadable: 0))
+        #expect(try database.load().jobs.first?.active == job.active)
     }
 
     @MainActor @Test(arguments: [

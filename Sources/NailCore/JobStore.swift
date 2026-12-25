@@ -33,7 +33,7 @@ public struct JobStore: Sendable {
         public var folders: [ProjectFolder]
         /// Urut dari yang dibuat lebih dulu.
         public var jobs: [SavedJob]
-        /// File yang rusak. File itu dibiarkan di tempatnya.
+        /// File rusak, dan folder `jobs` yang tidak bisa dibuka. Semuanya dibiarkan di tempatnya.
         public var unreadable: Int
         /// File yang berhasil dibaca.
         public var readFiles: [URL]
@@ -53,7 +53,10 @@ public struct JobStore: Sendable {
             return nil
         }
         let folders: [ProjectFolder] = read(projects) ?? []
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: jobs.path)) ?? []
+        var names: [String] = []
+        if FileManager.default.fileExists(atPath: jobs.path) {
+            do { names = try FileManager.default.contentsOfDirectory(atPath: jobs.path) } catch { unreadable += 1 }
+        }
         let saved: [SavedJob] = names.filter { $0.hasSuffix(".json") }.sorted()
             .compactMap { read(jobs.appendingPathComponent($0)) }
         return Contents(folders: folders, jobs: saved.sorted { $0.createdAt < $1.createdAt },

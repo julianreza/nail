@@ -255,7 +255,7 @@ extension JobStore {
 // NailStore
 extension NailDatabase {
     public struct ImportResult: Sendable, Equatable { public var jobs: Int, unreadable: Int }
-    /// Nil kalau tidak ada JSON yang bisa dibaca.
+    /// File yang rusak dihitung di setiap pemanggilan. Nil kalau tidak ada yang terbaca maupun yang rusak.
     public func importLegacy(from directory: URL) throws -> ImportResult?
 }
 ```
