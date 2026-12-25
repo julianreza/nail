@@ -98,6 +98,12 @@ enum Main {
             Task { exit(await ClaudeCheck.run(in: folder)) }
             RunLoop.main.run()
         }
+        // Satu ide sampai rencana ticket dengan Claude asli: --project-verify <folder project>.
+        if let flag = arguments.firstIndex(of: "--project-verify"), arguments.indices.contains(flag + 1) {
+            let folder = URL(fileURLWithPath: arguments[flag + 1])
+            Task { @MainActor in exit(await ProjectCheck.live(in: folder)) }
+            RunLoop.main.run()
+        }
         // Bukan async: SwiftUI harus menjalankan app dengan RunLoop biasa, supaya Task
         // dari pekerjaan contoh benar-benar dieksekusi seperti di app yang dibuka pemilik.
         NailApp.main()
@@ -127,7 +133,8 @@ struct NailApp: App {
         // 2,4 detik per langkah: lebih lama dari gerakan rel (450 ms), jadi setiap
         // perpindahan tahap sempat terlihat dan tidak terpotong yang berikutnya.
         // `--demo-log` adalah pemeriksaan, jadi tidak menyentuh setelan pemilik.
-        let model = AppModel.demo(speed: 6, defaults: DemoRun.logSeconds > 0 ? nil : .standard)
+        let model = AppModel.demo(speed: 6, defaults: DemoRun.logSeconds > 0 ? nil : .standard,
+                                  store: DemoRun.logSeconds > 0 ? nil : JobStore(directory: AppModel.storeFolder))
         // Pemilik mulai dari gambaran seluruhnya, bukan dari satu pekerjaan.
         model.select(.dashboard)
         _model = State(initialValue: model)
@@ -693,6 +700,8 @@ enum DemoRun {
         check("batas yang ditekan cepat berakhir di angka terakhir", applied == 8 && busy.settings.agentLimit == 8)
         check("setelan kembali setelah app dibuka lagi",
               AppModel.demo(speed: 0, defaults: store).settings == AppSettings(agentLimit: 8, keepsAwake: false))
+
+        await ProjectCheck.offline(check)
 
         // Lompatan panjang di strip (Dashboard ke Setting) dan sebaliknya.
         let top = CGRect(x: 14, y: 132, width: 44, height: 44), bottom = CGRect(x: 14, y: 826, width: 44, height: 44)

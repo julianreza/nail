@@ -145,6 +145,8 @@ private func collect(_ stream: AsyncStream<AgentEvent>) async -> [AgentEvent] {
     #expect(failure(events(.document, [assistant("rate_limit"), result("limit")])) == .quotaExceeded)
     #expect(failure(events(.document, [#"{"type":"rate_limit_event","rate_limit_info":{"status":"rejected"}}"#, result("limit")])) == .quotaExceeded)
     #expect(failure(events(.document, [#"{"type":"rate_limit_event","rate_limit_info":{"status":"allowed"}}"#, result("Model salah")])) == .other("Model salah"))
+    let lost = #"{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["No conversation"],"startup_failure_reason":"resume_target_not_found"}"#
+    #expect(failure(events(.conversation, [lost], session: "s1")) == .sessionLost)
     // Sesi yang gagal tidak dicatat, supaya giliran berikutnya tidak melanjutkan sesi yang tidak ada.
     let failed = events(.conversation, [result("x")], session: "s1")
     #expect(!failed.contains { if case .session = $0 { true } else { false } })
@@ -187,6 +189,8 @@ private func collect(_ stream: AsyncStream<AgentEvent>) async -> [AgentEvent] {
 @Test func missingClaudeAndCodeStagesFailWithoutAProcess() async throws {
     let nowhere = ClaudeAdapter(directory: FileManager.default.temporaryDirectory, executable: nil)
     #expect(failure(await collect(nowhere.run(request(stage(.document))))) == .notInstalled)
+    let gone = ClaudeAdapter(directory: URL(fileURLWithPath: "/tidak/ada/kasir"), executable: URL(fileURLWithPath: "/bin/sh"))
+    #expect(failure(await collect(gone.run(request(stage(.document))))) == .other("Folder kasir tidak ditemukan."))
     let fake = try FakeClaude("touch jalan.txt")
     defer { fake.remove() }
     #expect(failure(await collect(fake.adapter.run(request(stage(.work))))) != nil)
@@ -217,4 +221,26 @@ private func collect(_ stream: AsyncStream<AgentEvent>) async -> [AgentEvent] {
     defer { fake.remove() }
     #expect(await fake.adapter.health() == AgentHealth(installed: true, version: "2.1.348", loggedIn: true))
     #expect(await ClaudeAdapter(directory: fake.folder, executable: nil).health() == AgentHealth(installed: false, loggedIn: false))
+}
+
+/// Saat app ditutup tidak ada giliran lagi untuk Task lain, jadi prosesnya harus berhenti seketika.
+@MainActor @Test func quittingStopsClaudeWithoutWaiting() async throws {
+    let fake = try FakeClaude("echo $$ > pid.txt; exec sleep 30")
+    defer { fake.remove() }
+    let runner = JobRunner(job: Job(project: "a", title: "a", request: "a", workflow: Workflow.builtIns[3], folder: fake.folder.path),
+                           adapters: [.claude: fake.adapter], slots: AgentSlots(), operations: FakeOperations())
+    runner.send(.start)
+    var pid: Int32?
+    for _ in 0..<200 where pid == nil {
+        try await Task.sleep(for: .milliseconds(10))
+        pid = fake.text("pid.txt").flatMap { Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+    }
+    let running = try #require(pid)
+    runner.stopAll()
+    var alive = true
+    for _ in 0..<100 where alive {
+        usleep(10_000) // Sengaja memblokir main actor, seperti app yang sedang ditutup.
+        alive = kill(running, 0) == 0
+    }
+    #expect(!alive)
 }

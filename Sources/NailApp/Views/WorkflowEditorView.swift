@@ -432,6 +432,7 @@ struct JobWorkflowEditor: View {
                     draft: $draft,
                     stageID: selectedStageID ?? "",
                     issues: draft.issues,
+                    inFolder: runner.job.folder != nil,
                     onMove: moveSelected,
                     onDelete: deleteSelectedStage
                 )
@@ -445,6 +446,11 @@ struct JobWorkflowEditor: View {
     }
 
     private func save() {
+        // Tahap sesudah rencana ticket belum dijalankan, jadi yang diperiksa hanya bagian depannya.
+        if runner.job.folder != nil, let issue = draft.workflow.folderIssue {
+            error = issue
+            return
+        }
         do {
             try runner.editWorkflow(draft.workflow)
             onClose()

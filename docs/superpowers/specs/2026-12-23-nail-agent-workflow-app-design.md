@@ -172,7 +172,7 @@ Lokasi `docs/ai/` adalah **[usulan]** dan bisa diganti per project.
 ## 8. Paralel, git, dan izin
 
 **Git**
-- Tiap pekerjaan yang mengubah kode memiliki branch `nail/<pekerjaan>` dan tiap ticket memiliki branch `nail/<pekerjaan>-T01`. Semuanya dikerjakan di worktree di `~/Library/Application Support/Nail/worktrees/`, sehingga pekerjaan pemilik di folder project tidak terganggu.
+- Tiap pekerjaan yang mengubah kode memiliki branch `nail/<pekerjaan>` dan tiap ticket memiliki branch `nail/<pekerjaan>-T01`. Semuanya dikerjakan di worktree di `~/Library/Application Support/com.julianreza.nail/worktrees/`, sehingga pekerjaan pemilik di folder project tidak terganggu.
 - Di folder project, Nail hanya menulis ke `docs/ai/` tanpa diminta. Hal lain (memindahkan dokumen lama, blok di `AGENTS.md`/`CLAUDE.md`, `git init`, penggabungan akhir) hanya terjadi setelah pemilik menekan tombolnya.
 - Dokumen langsung ditulis ke `docs/ai/` di folder project, jadi seketika terlihat di Finder, editor, dan agent lain. Dokumen tidak pernah masuk ke branch pekerjaan, supaya penggabungan tidak bentrok. Pemilik meng-commit dokumen dengan satu tombol yang hanya menyertakan `docs/ai/` **[usulan]**.
 - Ticket yang lulus semua tahap Cek digabung otomatis ke branch pekerjaan, supaya ticket yang bergantung padanya bisa mulai. Penggabungan ke branch utama selalu menunggu pemilik **[usulan]**.
@@ -220,7 +220,7 @@ AgentAdapter (protocol)
 - **ClaudeAdapter** menjalankan `claude -p` dengan masukan dan keluaran `stream-json`, `--session-id` buatan Nail, `--resume` untuk melanjutkan, `--append-system-prompt-file` untuk skill dan aturan, `--tools` untuk membatasi alat per tahap, `--allowedTools` untuk izin, `--setting-sources` dan `--strict-mcp-config` untuk memisahkan dari pengaturan pribadi (bahwa login langganan tetap terbaca harus dibuktikan paling awal), dan `--permission-prompt-tool` untuk meneruskan permintaan izin ke UI.
 - **CodexAdapter**: hasil pencarian menunjukkan `codex exec --json`, `codex exec resume <id>`, `--output-schema`, dan sandbox read-only sebagai default. **HermesAdapter**: ada mode `-q`, `--resume`, dan `hermes acp`, dengan perilaku berbeda antarversi. Keduanya belum dibaca dari dokumentasi resmi dan wajib diverifikasi di Mac sebelum adapternya dirancang rinci.
 - App Mac tidak mewarisi PATH dari terminal. Lokasi CLI dicari lewat login shell dan bisa diatur manual.
-- Dokumen di `docs/ai/` adalah sumber kebenaran untuk isi. Status proses, id sesi, dan log disimpan di `~/Library/Application Support/Nail/`.
+- Dokumen di `docs/ai/` adalah sumber kebenaran untuk isi. Status proses, id sesi, dan log disimpan di `~/Library/Application Support/com.julianreza.nail/`.
 
 ## 10. Tampilan
 

@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-public struct ChatMessage: Identifiable, Sendable {
+public struct ChatMessage: Identifiable, Codable, Sendable {
     public let id: UUID
     public let fromOwner: Bool
     public var text: String
@@ -86,6 +86,14 @@ public final class JobRunner: Identifiable {
     /// Komentar pemilik per bagian dokumen, per tahap.
     public private(set) var documentComments: [String: [DocComment]] = [:]
 
+    /// Dokumen pekerjaan nyata di folder projectnya.
+    public private(set) var files = DocumentFiles()
+    /// File yang berubah di luar Nail dan menunggu pilihan pemilik.
+    public private(set) var conflicts: [FileConflict] = []
+    /// Alasan dokumen belum tersimpan di folder project.
+    public private(set) var filesError: String?
+
+    private let createdAt: Date
     private let adapters: [AgentID: any AgentAdapter]
     private let slots: AgentSlots
     private let operations: any JobOperations
@@ -122,6 +130,88 @@ public final class JobRunner: Identifiable {
         self.operations = operations
         self.records = records
         self.clock = clock
+        self.createdAt = clock()
+    }
+
+    /// Membuka lagi pekerjaan yang tersimpan. Tahap yang belum selesai saat itu menjadi gagal,
+    /// karena prosesnya ikut berhenti bersama app.
+    public init(saved: SavedJob, adapters: [AgentID: any AgentAdapter], slots: AgentSlots,
+                operations: any JobOperations, clock: @escaping () -> Date = { Date() }) {
+        var job = saved.job
+        for stage in job.workflow.stages where saved.active.contains(stage.id) || job.stageStatus[stage.id] == .running {
+            _ = job.apply(.stageFailed(stageID: stage.id, .interrupted))
+        }
+        self.id = job.id
+        self.job = job
+        self.records = saved.records.map { record in
+            guard record.end == nil else { return record }
+            var closed = record
+            closed.end = max(record.start, saved.savedAt)
+            closed.outcome = .failed
+            return closed
+        }
+        self.createdAt = saved.createdAt
+        self.adapters = adapters
+        self.slots = slots
+        self.operations = operations
+        self.clock = clock
+        chats = saved.chats
+        drafts = saved.drafts
+        questions = saved.questions
+        designComments = saved.designComments
+        ticketComments = saved.ticketComments
+        documentComments = saved.documentComments
+        sessions = saved.sessions
+        files = saved.files
+    }
+
+    /// Isi yang disimpan ke disk.
+    public var saved: SavedJob {
+        SavedJob(job: job, createdAt: createdAt, savedAt: clock(), chats: chats, drafts: drafts, questions: questions,
+                 designComments: designComments, ticketComments: ticketComments, documentComments: documentComments,
+                 sessions: sessions, records: records, files: files, active: thinking)
+    }
+
+    /// Menghentikan semua agent, dipakai saat app ditutup.
+    public func stopAll() { cancelRuns { _ in true } }
+
+    /// Menyamakan dokumen dengan folder project. File yang diubah dari luar masuk ke `conflicts`.
+    public func syncFiles() {
+        guard let folder = job.folder else { return }
+        var next = files
+        var found: [FileConflict] = []
+        var problem: String?
+        do {
+            found = try next.sync(job, in: URL(fileURLWithPath: folder, isDirectory: true))
+        } catch AgentFailure.other(let message) {
+            problem = message
+        } catch {
+            problem = error.localizedDescription
+        }
+        // Hanya yang berubah, supaya pengamatnya tidak dipicu terus.
+        if files != next { files = next }
+        if conflicts != found { conflicts = found }
+        if filesError != problem { filesError = problem }
+    }
+
+    /// `useFile` memakai isi file di disk; selain itu file ditimpa versi Nail. File ticket yang
+    /// dipertahankan hanya dibiarkan, isinya tidak dibaca kembali.
+    public func resolve(_ conflict: FileConflict, useFile: Bool) {
+        if !useFile {
+            files.overwrite(conflict)
+        } else if let stageID = conflict.stageID {
+            guard job.stageStatus[stageID] != .running else { return }
+            apply(.documentEdited(stageID: stageID, text: conflict.disk))
+        } else {
+            files.keep(conflict)
+        }
+        syncFiles()
+    }
+
+    /// Tahap berikutnya membaca dokumen dari Nail, jadi file yang berubah harus dipilih dulu.
+    private var filesAreSettled: Bool {
+        syncFiles()
+        return conflicts.isEmpty
     }
 
     /// Teks aktivitas tanpa pertanyaan, per ticket atau tahap.
@@ -133,6 +223,11 @@ public final class JobRunner: Identifiable {
     }
 
     public func send(_ event: JobEvent) {
+        switch event {
+        case .approved, .conversationAccepted, .skipped, .stageRerun:
+            guard filesAreSettled else { return }
+        default: break
+        }
         // Event yang ditolak Job tidak boleh menghentikan run yang masih berjalan.
         switch event {
         case .skipped(let stageID):
@@ -239,7 +334,7 @@ public final class JobRunner: Identifiable {
     /// desain barunya datang, jadi revisi yang gagal tidak menghilangkannya.
     public func requestRevision(stageID: String) {
         guard job.stageStatus[stageID] == .waitingOwner,
-              unsentComments(stageID: stageID) > 0 else { return }
+              unsentComments(stageID: stageID) > 0, filesAreSettled else { return }
         apply(.revisionRequested(stageID: stageID))
         startRun(stageID: stageID, ticketID: nil, message: nil)
     }
@@ -308,6 +403,7 @@ public final class JobRunner: Identifiable {
     }
 
     private func dispatch(_ effects: [JobEffect]) {
+        syncFiles()
         for effect in effects {
             switch effect {
             case .runStage(let stageID):
@@ -358,11 +454,20 @@ public final class JobRunner: Identifiable {
             jobID: job.id, stage: stage, ticket: ticket, request: job.request,
             documents: job.documents, designs: job.designs,
             sessionID: talks ? sessions[stageID] : nil,
-            message: message ?? revision ?? unanswered, comments: comments,
+            message: (talks ? transcript(stageID) : nil) ?? message ?? revision ?? unanswered, comments: comments,
             plan: onTickets.isEmpty ? [] : job.tickets, ticketComments: onTickets,
             documentComments: onSections)
         let target: RunTarget = ticketID.map { .ticket(ticketID: $0, stageID: stageID) } ?? .stage(stageID: stageID)
         spawn(request, adapter: adapter, target: target)
+    }
+
+    /// Isi chat untuk sesi baru, kalau sesi yang lama hilang.
+    private func transcript(_ stageID: String) -> String? {
+        guard job.folder != nil, sessions[stageID] == nil, let chat = chats[stageID],
+              chat.contains(where: { !$0.fromOwner }) else { return nil }
+        var parts = ["Lanjutkan percakapan ini."] + chat.map { "\($0.fromOwner ? "Pemilik" : "Agent"): \($0.text)" }
+        if let draft = drafts[stageID] { parts.append("Draf terakhir:\n\(draft)") }
+        return parts.joined(separator: "\n\n")
     }
 
     private func spawn(_ request: AgentRequest, adapter: any AgentAdapter, target: RunTarget) {
@@ -495,6 +600,7 @@ public final class JobRunner: Identifiable {
 
     private func failed(_ request: AgentRequest, _ failure: AgentFailure) {
         close(request.runID, .failed)
+        if failure == .sessionLost { sessions[request.stage.id] = nil }
         if let ticket = request.ticket {
             apply(.ticketFailed(ticketID: ticket.id, failure))
         } else {

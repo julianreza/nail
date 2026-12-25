@@ -74,6 +74,14 @@ final class AppModel {
     var schedulePicks: Set<String> = []
     @ObservationIgnored var sleepBlocker: (any NSObjectProtocol)?
 
+    /// Project nyata. Project contoh tidak memiliki folder.
+    var folders: [ProjectFolder] = []
+    /// Nil berarti pekerjaan nyata tidak dibaca dan tidak disimpan, untuk foto dan pemeriksaan.
+    @ObservationIgnored let store: JobStore?
+    @ObservationIgnored let agentsForFolder: (URL) -> [AgentID: any AgentAdapter]
+    @ObservationIgnored var saveFailed = false
+    @ObservationIgnored var isQuitting = false
+
     private(set) var settings: AppSettings
     /// `nil` berarti setelan tidak dibaca dan tidak disimpan, untuk foto dan pemeriksaan.
     @ObservationIgnored private let defaults: UserDefaults?
@@ -91,7 +99,8 @@ final class AppModel {
     init(runners: [JobRunner] = [], workflows: [Workflow] = Workflow.builtIns,
          selection: Selection? = nil, slots: AgentSlots = AgentSlots(),
          adapters: [AgentID: any AgentAdapter] = DemoData.adapters(speed: 0),
-         settings: AppSettings = AppSettings(), defaults: UserDefaults? = nil) {
+         settings: AppSettings = AppSettings(), defaults: UserDefaults? = nil, store: JobStore? = nil,
+         agentsForFolder: @escaping (URL) -> [AgentID: any AgentAdapter] = AppModel.folderAgents) {
         self.runners = runners
         self.workflows = workflows
         self.selection = selection ?? runners.first.map { Selection.job($0.id) }
@@ -99,10 +108,14 @@ final class AppModel {
         self.adapters = adapters
         self.settings = settings
         self.defaults = defaults
+        self.store = store
+        self.agentsForFolder = agentsForFolder
+        restore()
     }
 
     /// Pekerjaan contoh dari NailCore, supaya layar bisa dinilai tanpa kuota.
-    static func demo(speed: Double, defaults: UserDefaults? = nil) -> AppModel {
+    static func demo(speed: Double, defaults: UserDefaults? = nil, store: JobStore? = nil,
+                     agentsForFolder: @escaping (URL) -> [AgentID: any AgentAdapter] = AppModel.folderAgents) -> AppModel {
         let settings = defaults.map { AppSettings(from: $0) } ?? AppSettings()
         let slots = AgentSlots(limit: settings.agentLimit)
         var adapters = DemoData.adapters(speed: speed)
@@ -112,7 +125,8 @@ final class AppModel {
         }
         return AppModel(runners: DemoData.runners(speed: speed, slots: slots),
                         workflows: Workflow.builtIns.map { settings.usesStitch ? $0.designed(by: .stitch) : $0 },
-                        slots: slots, adapters: adapters, settings: settings, defaults: defaults)
+                        slots: slots, adapters: adapters, settings: settings, defaults: defaults,
+                        store: store, agentsForFolder: agentsForFolder)
     }
 
     // MARK: - Membaca
@@ -248,9 +262,9 @@ final class AppModel {
 
     // MARK: - Pekerjaan baru
 
-    /// Project yang sudah ada, ditambah satu nama baru kalau pemilik mengetiknya.
+    /// Project nyata lebih dulu, lalu project contoh.
     var projectNames: [String] {
-        var names: [String] = []
+        var names = folders.map(\.name)
         for runner in runners where !names.contains(runner.job.project) {
             names.append(runner.job.project)
         }
@@ -264,7 +278,7 @@ final class AppModel {
         showsNewJob = true
     }
 
-    /// Membuat pekerjaan dengan agent palsu untuk semua agent, memakai slot milik app.
+    /// Membuat pekerjaan. Project berfolder dikerjakan Claude asli, project contoh oleh agent contoh.
     @discardableResult
     func startJob(project: String, title: String, request: String, workflow: Workflow) -> JobRunner {
         let runner = addJob(project: project, title: title, request: request, workflow: workflow)
@@ -281,9 +295,11 @@ final class AppModel {
     }
 
     private func addJob(project: String, title: String, request: String, workflow: Workflow) -> JobRunner {
-        let job = Job(project: project, title: title, request: request, workflow: workflow)
-        let runner = JobRunner(job: job, adapters: adapters, slots: slots, operations: FakeOperations())
-        runners.append(runner)
+        let folder = folder(named: project)
+        let job = Job(project: project, title: title, request: request, workflow: workflow, folder: folder?.path)
+        let runner = JobRunner(job: job, adapters: folder.map { agentsForFolder($0.url) } ?? adapters,
+                               slots: slots, operations: FakeOperations())
+        insert(runner)
         showsNewJob = false
         return runner
     }
@@ -483,6 +499,7 @@ extension Job {
         if phase == .merged || phase == .completed { return "Selesai" }
         if phase == .readyToMerge { return "Siap digabung" }
         if !hasStarted { return "Belum dimulai" }
+        if isPlanSaved { return "Rencana tersimpan" }
         let items = pipeline(for: self)
         let active = items.first { item in
             switch item.status {
@@ -525,6 +542,8 @@ extension JobRunner {
                 return .proceed(stageID: stage.id)
             case .tryOut:
                 return .satisfied(stageID: stage.id)
+            case .ticketSplit where job.isPlanSaved:
+                continue
             case .document, .ticketSplit:
                 return .approve(stageID: stage.id)
             case .work, .check:

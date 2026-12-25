@@ -2,9 +2,10 @@ import NailCore
 import SwiftUI
 
 /// Pekerjaan baru: tulis permintaan, lihat saran alur 400 ms setelah berhenti
-/// mengetik, ubah tahap untuk pekerjaan ini saja, lalu mulai dengan agent palsu.
+/// mengetik, ubah tahap untuk pekerjaan ini saja, lalu mulai. Project berfolder dikerjakan
+/// Claude asli; project contoh dikerjakan agent contoh.
 ///
-/// Alur buatan dan formulirnya hanya hidup selama app terbuka; penyimpanan belum ada.
+/// Alur buatan dan formulirnya hanya hidup selama app terbuka.
 struct NewJobSheet: View {
     let model: AppModel
 
@@ -13,6 +14,7 @@ struct NewJobSheet: View {
     /// Salinan asli alur terpilih; dipakai untuk menyalakan lagi tahap yang dimatikan.
     @State private var originalWorkflow: Workflow
     @State private var showsStages = false
+    @State private var folderProblem: String?
 
     init(model: AppModel) {
         self.model = model
@@ -30,6 +32,10 @@ struct NewJobSheet: View {
     private var project: Binding<String> {
         Binding(get: { model.newJobProject }, set: { model.newJobProject = $0 })
     }
+
+    private var inFolder: Bool { model.folder(named: model.newJobProject) != nil }
+
+    private func issue(_ workflow: Workflow) -> String? { inFolder ? workflow.folderIssue : nil }
 
     private var selectedWorkflow: Workflow? {
         model.workflows.first { $0.id == model.newJobWorkflowID }
@@ -50,9 +56,9 @@ struct NewJobSheet: View {
         .frame(minWidth: 980, idealWidth: 1100, minHeight: 720)
         .background(Theme.base)
         .foregroundStyle(Theme.text)
-        .task(id: model.newJobText) { await refreshSuggestion() }
+        .task(id: "\(model.newJobProject)\n\(model.newJobText)") { await refreshSuggestion() }
         .sheet(isPresented: $showsStages) {
-            JobDraftSheet(workflow: $jobWorkflow)
+            JobDraftSheet(workflow: $jobWorkflow, inFolder: inFolder)
         }
     }
 
@@ -177,7 +183,7 @@ struct NewJobSheet: View {
     private var alternatives: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Pilih alur lain").font(.nail(13, .semibold)).foregroundStyle(Theme.secondary)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 20)], alignment: .leading, spacing: 16) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 20, alignment: .top)], alignment: .leading, spacing: 16) {
                 ForEach(model.workflows) { workflow in
                     altCard(workflow)
                 }
@@ -187,16 +193,17 @@ struct NewJobSheet: View {
 
     private func altCard(_ workflow: Workflow) -> some View {
         let selected = workflow.id == model.newJobWorkflowID
+        let issue = issue(workflow)
         return Button {
             choose(workflow)
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Text(workflow.name).font(.nail(15, .bold))
-                Text(workflow.purpose)
+                Text(issue ?? workflow.purpose)
                     .font(.nail(13))
                     .foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(selected ? "Dipakai" : "\(workflow.stages.count) tahap")
+                Text(issue != nil ? "Belum tersedia" : selected ? "Dipakai" : "\(workflow.stages.count) tahap")
                     .font(.nail(12, .semibold))
                     .foregroundStyle(selected ? Theme.coralText : Theme.secondary)
             }
@@ -208,19 +215,41 @@ struct NewJobSheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(workflow.name). \(workflow.purpose). \(selected ? "Dipakai" : "")")
+        .disabled(issue != nil)
+        .accessibilityLabel("\(workflow.name). \(issue ?? workflow.purpose). \(selected ? "Dipakai" : "")")
     }
 
     // MARK: - Start
 
     private var startRow: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            startControls
+            Text(folderProblem ?? projectNote)
+                .font(.nail(13))
+                .foregroundStyle(folderProblem == nil ? Theme.secondary : Theme.danger)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var projectNote: String {
+        inFolder ? "Dikerjakan Claude dan memakai kuota langganan Anda. Pekerjaan berhenti di rencana ticket, dan dokumennya disimpan di docs/ai/."
+            : "Project contoh, dikerjakan agent contoh tanpa kuota. Pilih folder untuk memakai Claude."
+    }
+
+    private var startControls: some View {
         HStack(alignment: .bottom, spacing: 22) {
             KitSelect(
                 selection: project,
-                options: model.projectNames.map { KitOption($0, $0) },
+                options: model.projectNames.map { name in
+                    let folder = model.folder(named: name)
+                    return KitOption(name, name, detail: folder.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? "Contoh",
+                                     symbol: folder == nil ? "sparkles" : "folder")
+                },
                 label: "Project"
             )
             .frame(width: 240)
+            KitButton("Pilih folder", symbol: "folder.badge.plus") { folderProblem = model.pickFolder() }
+                .help("Tambah project dari folder di Mac ini")
             VStack(alignment: .leading, spacing: 8) {
                 Text("Mulai").font(.nail(13)).foregroundStyle(Theme.secondary)
                 HStack(spacing: 14) {
@@ -251,6 +280,7 @@ struct NewJobSheet: View {
         if text.isEmpty { return "Tulis dulu apa yang ingin dikerjakan." }
         if model.workflows.isEmpty { return "Belum ada alur yang bisa dipakai." }
         if let issue = jobWorkflow.validate().first { return issue.message }
+        if let issue = issue(jobWorkflow) { return issue }
         if model.newJobProject.trimmingCharacters(in: .whitespaces).isEmpty { return "Pilih project dulu." }
         return nil
     }
@@ -283,6 +313,8 @@ struct NewJobSheet: View {
 
     /// Menunggu 400 ms setelah ketikan terakhir, lalu meminta saran dari NailCore.
     private func refreshSuggestion() async {
+        // Project baru bisa saja tidak mendukung alur yang tadi dipilih.
+        if let selected = selectedWorkflow, issue(selected) != nil { model.newJobWorkflowID = nil }
         let text = model.newJobText
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             suggestion = nil
@@ -290,7 +322,7 @@ struct NewJobSheet: View {
         }
         try? await Task.sleep(for: .milliseconds(400))
         guard !Task.isCancelled else { return }
-        let found = suggestWorkflow(for: text, from: model.workflows)
+        let found = suggestWorkflow(for: text, from: model.workflows.filter { issue($0) == nil })
         suggestion = found
         if model.newJobWorkflowID == nil, let found,
            let workflow = model.workflows.first(where: { $0.id == found.workflowID }) {
@@ -311,13 +343,15 @@ struct NewJobSheet: View {
 /// jadi alur asli di daftar tidak ikut berubah.
 private struct JobDraftSheet: View {
     @Binding var workflow: Workflow
+    let inFolder: Bool
 
     @Environment(\.dismiss) private var dismiss
     @State private var draft: WorkflowDraft
     @State private var selectedStageID: String?
 
-    init(workflow: Binding<Workflow>) {
+    init(workflow: Binding<Workflow>, inFolder: Bool) {
         _workflow = workflow
+        self.inFolder = inFolder
         _draft = State(initialValue: WorkflowDraft(workflow.wrappedValue))
         _selectedStageID = State(initialValue: workflow.wrappedValue.stages.first?.id)
     }
@@ -353,6 +387,7 @@ private struct JobDraftSheet: View {
                     draft: $draft,
                     stageID: selectedStageID ?? "",
                     issues: draft.issues,
+                    inFolder: inFolder,
                     onMove: { moveSelected($0) },
                     onDelete: { deleteSelectedStage() }
                 )

@@ -24,6 +24,9 @@ public struct Job: Identifiable, Codable, Sendable {
     public var project: String
     public var title: String
     public var request: String
+    /// Folder project nyata, atau nil untuk pekerjaan contoh. Pekerjaan nyata berhenti di rencana
+    /// ticket, karena belum ada yang benar-benar mengerjakan ticketnya.
+    public let folder: String?
     /// Salinan alur milik pekerjaan ini; menyunting alur tidak mengubahnya.
     public private(set) var workflow: Workflow
     public private(set) var phase: JobPhase
@@ -37,7 +40,8 @@ public struct Job: Identifiable, Codable, Sendable {
     public private(set) var specPoints: [String]
     public private(set) var combinedTests: CombinedTests?
 
-    public init(project: String, title: String, request: String, workflow: Workflow) {
+    public init(project: String, title: String, request: String, workflow: Workflow, folder: String? = nil) {
+        self.folder = folder
         self.id = UUID()
         self.project = project
         self.title = title
@@ -54,6 +58,11 @@ public struct Job: Identifiable, Codable, Sendable {
 
     /// `false` untuk pekerjaan yang dibuat tetapi belum dimulai, mis. yang dijadwalkan.
     public var hasStarted: Bool { !stageStatus.isEmpty || !tickets.isEmpty }
+
+    /// Rencana ticket pekerjaan nyata sudah ada, dan menunggu Develop tersedia.
+    public var isPlanSaved: Bool {
+        folder != nil && workflow.stages.contains { $0.kind == .ticketSplit && stageStatus[$0.id] == .waitingOwner }
+    }
 
     public mutating func apply(_ event: JobEvent) -> [JobEffect] {
         switch event {
@@ -97,6 +106,7 @@ public struct Job: Identifiable, Codable, Sendable {
         case .approved(let id):
             guard let stage = workflow.stage(id), stageStatus[id] == .waitingOwner,
                   [.document, .ticketSplit, .tryOut].contains(stage.kind) else { return [] }
+            if stage.kind == .ticketSplit, folder != nil { return [] }
             if stage.kind == .ticketSplit,
                checkTicketPlan(tickets, specPoints: specPoints).contains(where: \.blocksApproval) {
                 return []
@@ -116,14 +126,15 @@ public struct Job: Identifiable, Codable, Sendable {
             guard documents[id] != nil else { return [] }
             documents[id] = text
             guard let index = workflow.stages.firstIndex(where: { $0.id == id }) else { return [] }
-            for stage in workflow.stages[(index + 1)...] where isFinished(stage.id) {
+            for stage in workflow.stages[(index + 1)...]
+            where isFinished(stage.id) || (stage.kind == .ticketSplit && isPlanSaved) {
                 stageStatus[stage.id] = .needsReview
             }
             return []
 
         case .reviewConfirmed(let id):
             guard stageStatus[id] == .needsReview else { return [] }
-            stageStatus[id] = .done
+            stageStatus[id] = folder != nil && workflow.stage(id)?.kind == .ticketSplit ? .waitingOwner : .done
             return []
 
         case .stageRerun(let id):
@@ -369,6 +380,7 @@ extension Job {
     }
 
     private mutating func startTickets() -> [JobEffect] {
+        guard folder == nil else { return [] }
         if tickets.isEmpty {
             tickets = [Ticket(id: "T01", title: title, body: workflow.stages.compactMap { documents[$0.id] }.last ?? request)]
         }
@@ -440,6 +452,7 @@ extension AgentFailure {
         case .notLoggedIn: "\(agent.displayName) belum login"
         case .quotaExceeded: "Kuota \(agent.displayName) habis"
         case .interrupted: "Agent berhenti sebelum selesai"
+        case .sessionLost: "Riwayat percakapan ini sudah tidak ada di \(agent.displayName). Ulangi untuk melanjutkan dari isi chat."
         case .other(let detail): detail
         }
     }

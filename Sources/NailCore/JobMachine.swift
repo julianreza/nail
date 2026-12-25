@@ -48,5 +48,7 @@ public enum AgentFailure: Error, Codable, Hashable, Sendable {
     case notLoggedIn
     case quotaExceeded
     case interrupted
+    /// Sesi percakapan yang mau dilanjutkan sudah dihapus agent.
+    case sessionLost
     case other(String)
 }

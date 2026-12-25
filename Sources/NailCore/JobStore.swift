@@ -1,0 +1,64 @@
+import Foundation
+
+/// Semua yang perlu diingat dari satu pekerjaan setelah app ditutup.
+public struct SavedJob: Codable, Sendable {
+    var job: Job
+    let createdAt: Date
+    let savedAt: Date
+    let chats: [String: [ChatMessage]]
+    let drafts: [String: String]
+    let questions: [String: [AgentQuestion]]
+    let designComments: [String: [DesignComment]]
+    let ticketComments: [TicketComment]
+    let documentComments: [String: [DocComment]]
+    let sessions: [String: String]
+    var records: [RunRecord]
+    let files: DocumentFiles
+    /// Tahap yang sedang dikerjakan atau antre saat disimpan.
+    let active: Set<String>
+
+    public var folder: String? { job.folder }
+}
+
+/// Status di disk: `projects.json` dan satu file per pekerjaan.
+public struct JobStore: Sendable {
+    private let directory: URL
+    private var projects: URL { directory.appendingPathComponent("projects.json") }
+    private var jobs: URL { directory.appendingPathComponent("jobs") }
+
+    public init(directory: URL) { self.directory = directory }
+
+    /// `unreadable` menghitung file yang rusak. File itu dibiarkan di tempatnya.
+    public func load() -> (folders: [ProjectFolder], jobs: [SavedJob], unreadable: Int) {
+        var unreadable = 0
+        func read<T: Decodable>(_ url: URL) -> T? {
+            guard let data = FileManager.default.contents(atPath: url.path) else { return nil }
+            if let value = try? JSONDecoder().decode(T.self, from: data) { return value }
+            unreadable += 1
+            return nil
+        }
+        let folders: [ProjectFolder] = read(projects) ?? []
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: jobs.path)) ?? []
+        let saved: [SavedJob] = names.filter { $0.hasSuffix(".json") }.compactMap { read(jobs.appendingPathComponent($0)) }
+        return (folders, saved.sorted { $0.createdAt < $1.createdAt }, unreadable)
+    }
+
+    public func save(_ job: SavedJob) throws {
+        try write(job, to: jobs.appendingPathComponent("\(job.job.id.uuidString).json"))
+    }
+
+    public func save(_ folders: [ProjectFolder]) throws {
+        if let data = FileManager.default.contents(atPath: projects.path),
+           (try? JSONDecoder().decode([ProjectFolder].self, from: data)) == nil {
+            try data.write(to: directory.appendingPathComponent("projects-rusak.json"), options: .atomic)
+        }
+        try write(folders, to: projects)
+    }
+
+    private func write(_ value: some Encodable, to url: URL) throws {
+        // Percakapan dan dokumen pemilik tidak perlu terbaca pengguna lain di Mac ini.
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        try JSONEncoder().encode(value).write(to: url, options: .atomic)
+    }
+}

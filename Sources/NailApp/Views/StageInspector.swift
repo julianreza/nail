@@ -7,6 +7,8 @@ struct StageInspector: View {
     @Binding var draft: WorkflowDraft
     let stageID: String
     var issues: [WorkflowIssue]
+    /// Pekerjaan di project nyata hanya menawarkan agent yang sudah tersambung.
+    var inFolder = false
     var onMove: (Int) -> Void
     var onDelete: () -> Void
 
@@ -87,7 +89,7 @@ struct StageInspector: View {
                     get: { stage.agent },
                     set: { agent in draft.update(stageID) { $0.agent = agent } }
                 ),
-                options: AgentID.choices(forStage: stageID).map { KitOption($0.rawValue, $0.name, symbol: $0.symbol) },
+                options: AgentID.choices(forStage: stageID, inFolder: inFolder).map { KitOption($0.rawValue, $0.name, symbol: $0.symbol) },
                 label: "Agent"
             )
 

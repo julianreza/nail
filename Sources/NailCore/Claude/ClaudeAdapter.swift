@@ -4,17 +4,21 @@ import Foundation
 public struct ClaudeAdapter: AgentAdapter {
     public let id = AgentID.claude
     private let directory: URL
-    private let executable: URL?
+    private let locate: @Sendable () async -> URL?
     private let rules: @Sendable () -> String?
     private let skill: @Sendable (String) -> String?
 
     /// `rules` adalah isi `RULES.md` project; `skill` memberi isi skill menurut id-nya.
-    public init(directory: URL, executable: URL?, rules: @escaping @Sendable () -> String? = { nil },
+    public init(directory: URL, locate: @escaping @Sendable () async -> URL?, rules: @escaping @Sendable () -> String? = { nil },
                 skill: @escaping @Sendable (String) -> String? = { _ in nil }) {
         self.directory = directory
-        self.executable = executable
+        self.locate = locate
         self.rules = rules
         self.skill = skill
+    }
+
+    init(directory: URL, executable: URL?) {
+        self.init(directory: directory, locate: { executable })
     }
 
     /// App yang dibuka dari Finder tidak mewarisi PATH terminal, jadi tempat umum dicoba dulu, lalu login shell.
@@ -33,7 +37,7 @@ public struct ClaudeAdapter: AgentAdapter {
     }
 
     public func health() async -> AgentHealth {
-        guard let executable, let version = await Self.output(of: executable, ["--version"]) else {
+        guard let executable = await locate(), let version = await Self.output(of: executable, ["--version"]) else {
             return AgentHealth(installed: false, loggedIn: false)
         }
         struct Status: Decodable { let loggedIn: Bool }
@@ -52,25 +56,31 @@ public struct ClaudeAdapter: AgentAdapter {
                 continuation.yield(.failed(.other("Claude belum bisa mengerjakan tahap \(request.stage.name) di Nail.")))
                 return continuation.finish()
             }
-            guard let executable else {
-                continuation.yield(.failed(.notInstalled))
+            guard FileManager.default.fileExists(atPath: directory.path) else {
+                continuation.yield(.failed(.other("Folder \(directory.lastPathComponent) tidak ditemukan.")))
                 return continuation.finish()
             }
             let session = request.sessionID ?? UUID().uuidString.lowercased()
             let prompt = ClaudeCommand.prompt(for: request, rules: rules(), skill: skill(request.stage.skill))
-            let child = Child(executable, ClaudeCommand.arguments(for: request, newSession: session), in: directory)
+            let child = Child(ClaudeCommand.arguments(for: request, newSession: session), in: directory)
             continuation.onTermination = { _ in child.stop() }
-            DispatchQueue.global().async {
-                var reader = ClaudeReader(stage: request.stage, session: request.stage.kind == .conversation ? session : nil)
-                do {
-                    let errors = try child.run(input: prompt) { line in
-                        for event in reader.read(line) { continuation.yield(event) }
-                    }
-                    if let last = reader.finish(errorOutput: errors) { continuation.yield(last) }
-                } catch {
-                    continuation.yield(.failed(.other("Claude tidak bisa dijalankan: \(error.localizedDescription)")))
+            Task {
+                guard let executable = await locate() else {
+                    continuation.yield(.failed(.notInstalled))
+                    return continuation.finish()
                 }
-                continuation.finish()
+                DispatchQueue.global().async {
+                    var reader = ClaudeReader(stage: request.stage, session: request.stage.kind == .conversation ? session : nil)
+                    do {
+                        let errors = try child.run(executable, input: prompt) { line in
+                            for event in reader.read(line) { continuation.yield(event) }
+                        }
+                        if let last = reader.finish(errorOutput: errors) { continuation.yield(last) }
+                    } catch {
+                        continuation.yield(.failed(.other("Claude tidak bisa dijalankan: \(error.localizedDescription)")))
+                    }
+                    continuation.finish()
+                }
             }
         }
     }
@@ -79,10 +89,10 @@ public struct ClaudeAdapter: AgentAdapter {
     private static func output(of executable: URL, _ arguments: [String]) async -> String? {
         await withCheckedContinuation { continuation in
             DispatchQueue.global().async {
-                let child = Child(executable, arguments, in: FileManager.default.temporaryDirectory)
+                let child = Child(arguments, in: FileManager.default.temporaryDirectory)
                 DispatchQueue.global().asyncAfter(deadline: .now() + 10) { child.stop() }
                 var lines: [String] = []
-                let ran = (try? child.run(input: "") { lines.append(String(decoding: $0, as: UTF8.self)) }) != nil
+                let ran = (try? child.run(executable, input: "") { lines.append(String(decoding: $0, as: UTF8.self)) }) != nil
                 continuation.resume(returning: ran && child.succeeded ? lines.joined(separator: "\n") : nil)
             }
         }
@@ -96,8 +106,7 @@ private final class Child: @unchecked Sendable {
     private var isStopped = false
     private var hasStarted = false
 
-    init(_ executable: URL, _ arguments: [String], in directory: URL) {
-        process.executableURL = executable
+    init(_ arguments: [String], in directory: URL) {
         process.arguments = arguments
         process.currentDirectoryURL = directory
         process.environment = ClaudeCommand.environment()
@@ -106,7 +115,7 @@ private final class Child: @unchecked Sendable {
     var succeeded: Bool { process.terminationStatus == 0 }
 
     /// Memblokir sampai prosesnya selesai. Mengembalikan isi stderr.
-    func run(input: String, line: (Data) -> Void) throws -> String {
+    func run(_ executable: URL, input: String, line: (Data) -> Void) throws -> String {
         // Lewat file yang langsung dilepas, bukan pipe: menulis ke proses yang sudah mati akan mematikan app (SIGPIPE).
         let folder = FileManager.default.temporaryDirectory
         let inputFile = folder.appendingPathComponent("nail-\(UUID().uuidString)")
@@ -119,6 +128,7 @@ private final class Child: @unchecked Sendable {
             }
         }
         let output = Pipe()
+        process.executableURL = executable
         process.standardInput = try FileHandle(forReadingFrom: inputFile)
         process.standardError = try FileHandle(forWritingTo: errorFile)
         process.standardOutput = output

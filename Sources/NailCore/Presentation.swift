@@ -58,7 +58,8 @@ public func pipeline(for job: Job) -> [PipelineItem] {
     job.workflow.stages.map { stage in
         guard stage.kind.isPerTicket else {
             return PipelineItem(id: stage.id, name: stage.name, agent: stage.agent,
-                                status: job.stageStatus[stage.id] ?? .notStarted)
+                                status: stage.kind == .ticketSplit && job.isPlanSaved
+                                    ? .done : job.stageStatus[stage.id] ?? .notStarted)
         }
         let dots = job.tickets.filter { isAtStage($0) && $0.currentStageID == stage.id }
             .map { TicketItem(id: $0.id, needsOwner: needsOwner($0)) }
@@ -88,6 +89,8 @@ public func attention(in runners: [JobRunner]) -> [Attention] {
                     guard let chats = runner.chats[stage.id],
                           chats.contains(where: { !$0.fromOwner }) else { continue }
                     detail = "Menunggu balasan Anda."
+                case .ticketSplit where job.isPlanSaved:
+                    continue
                 case .tryOut:
                     detail = "Tes gabungan sudah selesai. Coba hasilnya."
                 default:

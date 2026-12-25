@@ -92,7 +92,7 @@ struct ConversationView: View {
             KitAvatar(initials: "", size: 40, symbol: agent.symbol)
             VStack(alignment: .leading, spacing: 2) {
                 Text(agent.name).font(.nail(15, .bold))
-                Text("Skill \(stage.skill) terpasang otomatis")
+                Text(job.folder.map { "Membaca folder \(($0 as NSString).lastPathComponent)" } ?? "Skill \(stage.skill) terpasang otomatis")
                     .font(.nail(13))
                     .foregroundStyle(Theme.secondary)
             }
@@ -111,7 +111,7 @@ struct ConversationView: View {
                     }
                 }
             ),
-            options: AgentID.choices(forStage: stage.id).map { KitOption($0.rawValue, $0.name, symbol: $0.symbol) },
+            options: AgentID.choices(forStage: stage.id, inFolder: job.folder != nil).map { KitOption($0.rawValue, $0.name, symbol: $0.symbol) },
             label: nil
         )
         .frame(width: 156)

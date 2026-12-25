@@ -27,7 +27,8 @@ struct ClaudeReader {
             return []
         case "result":
             isFinished = true
-            guard event.is_error != true else { return [.failed(failure(event.result))] }
+            if event.startup_failure_reason == "resume_target_not_found" { return [.failed(.sessionLost)] }
+            guard event.is_error != true else { return [.failed(failure(event.result ?? event.errors?.first))] }
             guard let result = result(line) else {
                 return [.failed(.other("Claude tidak mengembalikan hasil yang lengkap."))]
             }
@@ -115,6 +116,8 @@ private struct Line: Decodable {
     let rate_limit_info: Limit?
     let is_error: Bool?
     let result: String?
+    let errors: [String]?
+    let startup_failure_reason: String?
 }
 
 private struct Output<T: Decodable>: Decodable { let structured_output: T }

@@ -67,7 +67,7 @@ Diuji sesudahnya, saat membangun `ClaudeAdapter`:
 
 **Dokumen.** Nail menulis `docs/ai/<pekerjaan>/NN-<tahap>.md` dan `tickets/T01-*.md`. Kalau file di disk berubah sejak Nail terakhir menulisnya, Nail tidak menimpanya dan bertanya dulu.
 
-**Penyimpanan.** Status pekerjaan, percakapan, komentar, dan id sesi disimpan di `~/Library/Application Support/Nail/`. Tahap yang sedang berjalan saat app ditutup menjadi "Agent berhenti sebelum selesai" dengan pilihan Ulangi.
+**Penyimpanan.** Status pekerjaan, percakapan, komentar, dan id sesi disimpan di `~/Library/Application Support/com.julianreza.nail/`. Tahap yang sedang berjalan saat app ditutup menjadi "Agent berhenti sebelum selesai" dengan pilihan Ulangi.
 
 **Batas di tahap Ticket.** Pekerjaan nyata berhenti di rencana ticket. Tombol Setujui diganti keterangan "Rencana tersimpan. Develop dengan Claude menyusul." Tanpa batas ini, `FakeOperations` akan menandai ticket sebagai digabung padahal tidak ada kode yang dibuat. Pekerjaan yang berhenti di sini tidak dihitung sebagai "Butuh Anda", dan bisa diteruskan setelah Develop tersedia.
 

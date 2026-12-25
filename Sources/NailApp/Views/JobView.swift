@@ -37,6 +37,7 @@ struct JobView: View {
                 // saat pemilik hanya memilih pekerjaan lain di sidebar.
                 .id(job.id)
             decisionBar
+            if showsFiles { FileConflictCard(runner: runner) }
             // The body scrolls like the design page, so a 12-stage workflow with 20
             // tickets is not silently clipped in a short window.
             ShadowScrollView {
@@ -54,6 +55,11 @@ struct JobView: View {
         .sheet(isPresented: $showsWorkflowEditor) {
             JobWorkflowEditor(runner: runner) { showsWorkflowEditor = false }
         }
+    }
+
+    private var showsFiles: Bool {
+        if case .ticket = mode { return false }
+        return !runner.conflicts.isEmpty || runner.filesError != nil
     }
 
     // MARK: - Which screen
@@ -172,6 +178,8 @@ struct JobView: View {
             return "Tahap \(job.stage(id)?.name ?? id) sudah selesai. Layar ini hanya untuk dibaca."
         case .plan(let id) where job.stageStatus[id] == .running:
             return "\(agent(of: id).name) sedang merevisi rencana ticket."
+        case .plan where job.isPlanSaved:
+            return "Alur \(job.workflow.name), \(job.tickets.count) ticket. Komentari ticketnya untuk minta revisi."
         case .plan(let id) where job.stageStatus[id] != .waitingOwner:
             return "Tahap \(job.stage(id)?.name ?? id) belum selesai."
         case .plan(let id):
@@ -204,6 +212,11 @@ struct JobView: View {
         default:
             if !job.hasStarted {
                 notStartedRow
+            } else if !runner.conflicts.isEmpty {
+                // File yang berubah harus dipilih dulu; kartunya ada di bawah rel.
+                EmptyView()
+            } else if job.isPlanSaved {
+                savedRow
             } else if let decision = runner.ownerDecision {
                 decisionRow(decision)
             } else if let prompt = job.stagePrompt {
@@ -226,6 +239,25 @@ struct JobView: View {
             KitButton("Mulai sekarang", role: .primary, symbol: "play.fill") {
                 runner.send(.start)
                 model.runDueSchedules()
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var savedRow: some View {
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(runner.filesError == nil ? "Rencana tersimpan. Develop dengan Claude menyusul." : "Rencana ada di Nail. Develop dengan Claude menyusul.")
+                    .font(.nail(14))
+                if let folder = runner.files.folder {
+                    Text(folder).font(.nail(12)).textSelection(.enabled)
+                }
+            }
+            .foregroundStyle(Theme.secondary)
+            Spacer(minLength: 16)
+            if runner.files.folder != nil {
+                KitButton("Buka folder", symbol: "folder") { model.revealDocuments(of: runner) }
+                    .help("Buka dokumen pekerjaan ini di Finder")
             }
         }
         .accessibilityElement(children: .contain)
@@ -373,7 +405,9 @@ struct JobView: View {
 
     @ViewBuilder
     private var ticketList: some View {
-        if job.tickets.isEmpty {
+        if let stage = job.activeStage, job.stageStatus[stage.id] == .running {
+            workingCard(stage)
+        } else if job.tickets.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Ticket").font(.nail(16, .bold))
                 Text(job.hasStarted ? "Ticket muncul setelah tahap Ticket disetujui." : "Ticket muncul setelah pekerjaan dimulai.")
@@ -389,6 +423,18 @@ struct JobView: View {
                 // Pekerjaan lain berarti kru lain, jadi tetes yang masih di jalan tidak ikut.
                 .id(job.id)
         }
+    }
+
+    /// Dokumen dari agent asli bisa makan beberapa menit, jadi yang sedang dibacanya ditampilkan.
+    private func workingCard(_ stage: Stage) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ThinkingLoader(phase: "\(stage.agent.name) mengerjakan \(stage.name)")
+            ForEach(Array((runner.activity[stage.id] ?? []).suffix(4).enumerated()), id: \.offset) { _, line in
+                Text(line).font(.nail(13)).foregroundStyle(Theme.secondary).lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .kitCard(padding: 22, radius: Theme.sectionRadius)
     }
 
     /// Saat satu dokumen menunggu persetujuan, panel memilih dokumen itu, bukan yang pertama.

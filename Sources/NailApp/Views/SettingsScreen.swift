@@ -5,6 +5,8 @@ import SwiftUI
 struct SettingsScreen: View {
     let model: AppModel
 
+    @State private var claude: AgentHealth?
+
     /// Di bawah lebar ini kartu bertumpuk.
     private static let cardWidth: CGFloat = 340
 
@@ -35,6 +37,11 @@ struct SettingsScreen: View {
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .task {
+            // Foto layar tidak menjalankan Claude Code pemilik.
+            claude = Capture.isOffscreen ? AgentHealth(installed: true, version: "2.1.348", loggedIn: true)
+                : await AppModel.folderAgents(.temporaryDirectory)[.claude]?.health()
+        }
     }
 
     private var header: some View {
@@ -77,7 +84,13 @@ struct SettingsScreen: View {
 
     private func status(_ agent: AgentID) -> String {
         switch agent {
-        case .claude: "Agent contoh"
+        case .claude:
+            switch claude {
+            case nil: "Memeriksa…"
+            case let health? where !health.installed: "Belum terpasang"
+            case let health? where !health.loggedIn: "Belum login"
+            case let health?: "Siap, versi \(health.version ?? "?")"
+            }
         case .codex, .hermes, .stitch: "Menyusul"
         }
     }
@@ -101,7 +114,7 @@ private struct StitchCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Google Stitch").font(.nail(16, .bold))
-            KitSwitch("Pakai untuk Desain UI", detail: "Permintaan dan komentar desain dikirim ke Google", isOn: Binding(
+            KitSwitch("Pakai untuk Desain UI", detail: "Permintaan, komentar desain, dan dokumen project Anda dikirim ke Google", isOn: Binding(
                 get: { model.settings.usesStitch }, set: { model.setUsesStitch($0) }))
                 .disabled(state == .missing && !model.settings.usesStitch)
             KitSeparator()

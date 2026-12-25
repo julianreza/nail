@@ -309,7 +309,14 @@ extension AppModel {
             MainActor.assumeIsolated { self.leave() }
         }
         center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { self.comeBack() }
+            MainActor.assumeIsolated {
+                self.comeBack()
+                // Pemilik mungkin baru saja mengubah dokumen di editornya.
+                self.syncFiles()
+            }
+        }
+        center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { self.quit() }
         }
     }
 }

@@ -86,6 +86,10 @@ enum Snapshots {
                      view: AnyView(screen(attentionDemo))),
         SnapshotCase("pekerjaan-baru", 1100, 820, settle: 1.2,
                      view: AnyView(NewJobSheet(model: newJobForm))),
+        SnapshotCase("project-baru", 1100, 900, settle: 1.2, view: AnyView(NewJobSheet(model: folderForm))),
+        SnapshotCase("project-rencana", 1440, 1200, settle: 3, view: AnyView(screen(folderJob(.plan)))),
+        SnapshotCase("project-file-berubah", 1000, 900, settle: 3, view: AnyView(screen(folderJob(.conflict)))),
+        SnapshotCase("project-bekerja", 1440, 900, settle: 2, view: AnyView(screen(folderJob(.working)))),
         SnapshotCase("penyusun-alur", 1440, 900,
                      view: AnyView(screen(workflowEditor))),
         SnapshotCase("penyusun-alur-tidak-sah", 1440, 900,
@@ -259,6 +263,52 @@ enum Snapshots {
         let model = AppModel.demo(speed: 0)
         model.newJobText = "Tombol login error waktu diklik dan tidak bisa ditekan lagi"
         model.newJobProject = "nail"
+        return model
+    }
+
+    /// Folder contoh di tempat sementara, dibuat ulang setiap foto.
+    private static func sampleFolder(_ use: String) -> URL {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "nail-foto/\(use)/kasir")
+        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    private static var folderForm: AppModel {
+        let model = AppModel.demo(speed: 0)
+        _ = model.addFolder(sampleFolder("baru"))
+        model.newJobText = "App untuk mencatat penjualan harian di toko"
+        return model
+    }
+
+    private enum FolderState { case plan, conflict, working }
+
+    /// Pekerjaan nyata tanpa agent, supaya fotonya tidak memakai kuota.
+    private static func folderJob(_ state: FolderState) -> AppModel {
+        let folder = sampleFolder("\(state)")
+        var job = Job(project: "kasir", title: "Catat penjualan", request: "Catat penjualan harian.",
+                      workflow: Workflow.builtIns[0], folder: folder.path)
+        _ = job.apply(.start)
+        _ = job.apply(.conversationAccepted(stageID: "brainstorm", draft: brainstormNote))
+        _ = job.apply(.conversationAccepted(stageID: "grill", draft: grillNote))
+        if state != .working {
+            _ = job.apply(.documentReady(stageID: "spec", text: specNote))
+            _ = job.apply(.approved(stageID: "spec"))
+            _ = job.apply(.skipped(stageID: "desain-ui"))
+            _ = job.apply(.ticketsProposed([
+                Ticket(id: "T01", title: "Layar catat penjualan", body: "Form dan daftar dengan data tiruan.", doneWhen: ["Form bisa diisi"], isScreen: true),
+                Ticket(id: "T02", title: "Simpan penjualan", body: "Ganti data tiruan dengan data asli.", dependsOn: ["T01"]),
+                Ticket(id: "T03", title: "Total harian", dependsOn: ["T02"]),
+            ], specPoints: []))
+        }
+        let runner = JobRunner(job: job, adapters: [:], slots: AgentSlots(), operations: FakeOperations())
+        runner.syncFiles()
+        if state == .conflict {
+            try? Data("Diubah di editor".utf8).write(to: folder.appending(path: "docs/ai/catat-penjualan/03-spec.md"))
+            runner.syncFiles()
+        }
+        let model = AppModel(runners: [runner])
+        model.select(.job(runner.id))
         return model
     }
 

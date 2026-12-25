@@ -8,7 +8,7 @@ enum ClaudeCheck {
             print("GAGAL claude tidak ditemukan")
             return 1
         }
-        let adapter = ClaudeAdapter(directory: folder, executable: executable)
+        let adapter = ClaudeAdapter(directory: folder, locate: { executable })
         let health = await adapter.health()
         print("Claude \(health.version ?? "?"), login: \(health.loggedIn)")
 
