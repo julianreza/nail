@@ -1,7 +1,16 @@
 {
   "fill-specializations" : [
-    { "value" : { "solid" : "srgb:0.92157,0.91373,0.89804,1.00000" } },
-    { "appearance" : "dark", "value" : { "solid" : "srgb:0.16471,0.16471,0.17647,1.00000" } }
+    {
+      "value" : {
+        "solid" : "srgb:0.92157,0.91373,0.89804,1.00000"
+      }
+    },
+    {
+      "appearance" : "dark",
+      "value" : {
+        "solid" : "srgb:0.92157,0.91373,0.89804,1.00000"
+      }
+    }
   ],
   "groups" : [
     {
@@ -9,24 +18,57 @@
         {
           "glass" : false,
           "image-name-specializations" : [
-            { "value" : "tetes-terang.png" },
-            { "appearance" : "dark", "value" : "tetes-gelap.png" }
+            {
+              "value" : "tetes.png"
+            },
+            {
+              "appearance" : "dark",
+              "value" : "tetes.png"
+            }
           ],
           "name" : "tetes"
         },
         {
           "glass" : false,
           "image-name-specializations" : [
-            { "value" : "huruf-terang.png" },
-            { "appearance" : "dark", "value" : "huruf-gelap.png" }
+            {
+              "value" : "huruf.png"
+            },
+            {
+              "appearance" : "dark",
+              "value" : "huruf.png"
+            }
           ],
           "name" : "huruf"
+        },
+        {
+          "glass" : false,
+          "image-name-specializations" : [
+            {
+              "value" : "bingkai.png"
+            },
+            {
+              "appearance" : "dark",
+              "value" : "bingkai.png"
+            }
+          ],
+          "name" : "bingkai"
         }
       ],
-      "shadow" : { "kind" : "none", "opacity" : 0 },
+      "shadow" : {
+        "kind" : "none",
+        "opacity" : 0
+      },
       "specular" : false,
-      "translucency" : { "enabled" : false, "value" : 0 }
+      "translucency" : {
+        "enabled" : false,
+        "value" : 0
+      }
     }
   ],
-  "supported-platforms" : { "squares" : [ "macOS" ] }
+  "supported-platforms" : {
+    "squares" : [
+      "macOS"
+    ]
+  }
 }

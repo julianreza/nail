@@ -1,16 +1,18 @@
 import SwiftUI
 
-/// Logo di dalam app: huruf timbul dari permukaan app dengan tetes coral, tanpa kotak.
+/// Logo di dalam app: huruf timbul dengan tetes coral, tanpa kotak.
 ///
-/// Mukanya sedikit lebih terang dan bayangannya lebih kuat dari permukaan lain, seperti di
-/// ikon Dock, supaya N tetap terbaca sekecil ini.
+/// Hurufnya berlawanan dengan latarnya, terang di mode gelap dan gelap di mode terang, supaya
+/// N terbaca sekecil ini.
 struct NailLogo: View {
     var size: CGFloat = 36
 
     var body: some View {
         let scale = size / 100
         Letter()
-            .fill(Theme.knob.mix(with: Theme.light, by: 0.5))
+            .fill(Theme.text
+                .shadow(.inner(color: .white.opacity(0.35), radius: 0.8, x: 0.8, y: 0.8))
+                .shadow(.inner(color: .black.opacity(0.3), radius: 1, x: -0.9, y: -0.9)))
             // Tepi rapat di sisi terang dan sisi gelap; bayangan lebarnya dari `Surface`.
             .shadow(color: Theme.light, radius: 0.5, x: -0.8, y: Capture.flip(-0.8))
             .shadow(color: Theme.shade, radius: 1, x: 1, y: Capture.flip(1))
