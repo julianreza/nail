@@ -41,26 +41,29 @@ public final class NailDatabase: Sendable {
     }
 
     public func load() throws -> State {
-        try queue.read { db in
-            var unreadable = 0
-            func read<T>(_ value: () throws -> T) -> T? {
-                do { return try value() } catch {
-                    unreadable += 1
-                    return nil
-                }
+        try queue.read(Self.state)
+    }
+
+    /// Membaca semuanya di dalam transaksi pemanggil.
+    static func state(in db: Database) throws -> State {
+        var unreadable = 0
+        func read<T>(_ value: () throws -> T) -> T? {
+            do { return try value() } catch {
+                unreadable += 1
+                return nil
             }
-            let folders = try Row.fetchAll(db, sql: "SELECT * FROM project ORDER BY position").compactMap { row in
-                read { try Self.folder(row) }
-            }
-            let jobs = try Row.fetchAll(db, sql: "SELECT * FROM job ORDER BY createdAt").compactMap { row in
-                read { try Self.job(row, in: db) }
-            }
-            let workflows = try Row.fetchOne(db, sql: "SELECT body FROM workflowChanges").flatMap { row in
-                read { try Self.workflows(row) }
-            }
-            return State(folders: folders, jobs: jobs,
-                         workflows: workflows, unreadable: unreadable)
         }
+        let folders = try Row.fetchAll(db, sql: "SELECT * FROM project ORDER BY position").compactMap { row in
+            read { try Self.folder(row) }
+        }
+        let jobs = try Row.fetchAll(db, sql: "SELECT * FROM job ORDER BY createdAt").compactMap { row in
+            read { try Self.job(row, in: db) }
+        }
+        let workflows = try Row.fetchOne(db, sql: "SELECT body FROM workflowChanges").flatMap { row in
+            read { try Self.workflows(row) }
+        }
+        return State(folders: folders, jobs: jobs,
+                     workflows: workflows, unreadable: unreadable)
     }
 
     public func save(_ job: SavedJob) throws {

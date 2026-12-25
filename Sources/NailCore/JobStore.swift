@@ -29,19 +29,35 @@ public struct JobStore: Sendable {
 
     public init(directory: URL) { self.directory = directory }
 
-    /// `unreadable` menghitung file yang rusak. File itu dibiarkan di tempatnya.
-    public func load() -> (folders: [ProjectFolder], jobs: [SavedJob], unreadable: Int) {
+    public struct Contents: Sendable {
+        public var folders: [ProjectFolder]
+        /// Urut dari yang dibuat lebih dulu.
+        public var jobs: [SavedJob]
+        /// File yang rusak. File itu dibiarkan di tempatnya.
+        public var unreadable: Int
+        /// File yang berhasil dibaca.
+        public var readFiles: [URL]
+    }
+
+    public func load() -> Contents {
         var unreadable = 0
+        var readFiles: [URL] = []
         func read<T: Decodable>(_ url: URL) -> T? {
-            guard let data = FileManager.default.contents(atPath: url.path) else { return nil }
-            if let value = try? JSONDecoder().decode(T.self, from: data) { return value }
+            guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+            if let data = FileManager.default.contents(atPath: url.path),
+               let value = try? JSONDecoder().decode(T.self, from: data) {
+                readFiles.append(url)
+                return value
+            }
             unreadable += 1
             return nil
         }
         let folders: [ProjectFolder] = read(projects) ?? []
         let names = (try? FileManager.default.contentsOfDirectory(atPath: jobs.path)) ?? []
-        let saved: [SavedJob] = names.filter { $0.hasSuffix(".json") }.compactMap { read(jobs.appendingPathComponent($0)) }
-        return (folders, saved.sorted { $0.createdAt < $1.createdAt }, unreadable)
+        let saved: [SavedJob] = names.filter { $0.hasSuffix(".json") }.sorted()
+            .compactMap { read(jobs.appendingPathComponent($0)) }
+        return Contents(folders: folders, jobs: saved.sorted { $0.createdAt < $1.createdAt },
+                        unreadable: unreadable, readFiles: readFiles)
     }
 
     public func save(_ job: SavedJob) throws {
