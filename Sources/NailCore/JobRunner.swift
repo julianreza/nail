@@ -352,11 +352,13 @@ public final class JobRunner: Identifiable {
             ?? revisionMessage(for: onSections)
             ?? revisionMessage(for: onTickets.map { DocComment(section: "\($0.ticketID) \($0.title)", text: $0.text) },
                                subject: "rencana ticket")
+        // Tahap yang diulang setelah gagal menjawab pesan pemilik yang belum terjawab.
+        let unanswered = talks ? chats[stageID]?.last.flatMap { $0.fromOwner ? $0.text : nil } : nil
         let request = AgentRequest(
             jobID: job.id, stage: stage, ticket: ticket, request: job.request,
             documents: job.documents, designs: job.designs,
             sessionID: talks ? sessions[stageID] : nil,
-            message: message ?? revision, comments: comments,
+            message: message ?? revision ?? unanswered, comments: comments,
             plan: onTickets.isEmpty ? [] : job.tickets, ticketComments: onTickets,
             documentComments: onSections)
         let target: RunTarget = ticketID.map { .ticket(ticketID: $0, stageID: stageID) } ?? .stage(stageID: stageID)

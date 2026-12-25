@@ -92,6 +92,12 @@ enum Main {
             }
             exit(box.code)
         }
+        // Uji nyata yang memakai sedikit kuota Claude: --claude-verify <folder project>.
+        if let flag = arguments.firstIndex(of: "--claude-verify"), arguments.indices.contains(flag + 1) {
+            let folder = URL(fileURLWithPath: arguments[flag + 1])
+            Task { exit(await ClaudeCheck.run(in: folder)) }
+            RunLoop.main.run()
+        }
         // Bukan async: SwiftUI harus menjalankan app dengan RunLoop biasa, supaya Task
         // dari pekerjaan contoh benar-benar dieksekusi seperti di app yang dibuka pemilik.
         NailApp.main()

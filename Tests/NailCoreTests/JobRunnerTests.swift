@@ -501,3 +501,22 @@ private func waitFor(_ condition: @MainActor () -> Bool) async {
     try await next.value
     #expect(started.value)
 }
+
+/// Kuota habis di tengah percakapan: mengulang tahap harus mengirim lagi jawaban yang belum dibaca agent.
+@MainActor @Test func rerunResendsTheUnansweredMessage() async {
+    let log = RequestLog(), fails = Flag(false)
+    let runner = JobRunner(job: featureJob(), adapters: [.claude: FakeAdapter { request in
+        log.add(request)
+        return fails.value ? [.init(event: .failed(.quotaExceeded))] : standardScript(request)
+    }], slots: AgentSlots(), operations: FakeOperations())
+    runner.send(.start)
+    await runner.waitUntilIdle()
+    fails.value = true
+    runner.say("Hanya admin", stageID: "brainstorm")
+    await runner.waitUntilIdle()
+    #expect(runner.job.stageStatus["brainstorm"] == .waitingQuota)
+    fails.value = false
+    runner.send(.stageRerun(stageID: "brainstorm"))
+    await runner.waitUntilIdle()
+    #expect(log.all.map(\.message) == [nil, "Hanya admin", "Hanya admin"])
+}

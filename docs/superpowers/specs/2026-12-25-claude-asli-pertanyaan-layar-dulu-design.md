@@ -36,7 +36,13 @@ Diuji 25 Desember 2026 di Mac pemilik, Claude Code 2.1.348, model Haiku, dua gil
 
 Kejadian awal masih mencantumkan 23 skill dan 8 plugin. Alat Skill tidak tersedia, jadi agent tidak bisa memanggilnya, tetapi apakah plugin itu punya pengaruh lain belum diperiksa.
 
-**Belum dibuktikan, dikerjakan paling awal:** prompt lewat stdin, bentuk keluaran saat kuota habis dan saat belum login, penolakan membaca file di luar folder project, dan pencarian web tanpa permintaan izin.
+Diuji sesudahnya, saat membangun `ClaudeAdapter`:
+
+- Prompt lewat stdin diterima, dan pencarian web jalan tanpa permintaan izin.
+- Membaca file di luar folder project ditolak. Isi `.env`, juga di subfolder, tidak bisa dibaca lewat `Read` maupun `Grep`.
+- Belum login dikenali dari kode galat `authentication_failed`.
+
+**Belum pernah dilihat langsung:** keluaran saat kuota habis. `ClaudeAdapter` mengikuti kode di dokumentasi resmi (`rate_limit`, atau status batas `rejected`).
 
 ## 4. Claude asli
 
