@@ -1,10 +1,34 @@
 import AppKit
 import NailCore
+import NailStore
 
 /// Project nyata: folder milik pemilik, agent yang mengerjakannya, dan penyimpanan statusnya.
 extension AppModel {
-    /// Tempat status pekerjaan disimpan di Mac ini. Memakai id app, karena app lain bisa juga bernama Nail.
-    static let storeFolder = URL.applicationSupportDirectory.appending(path: "com.julianreza.nail", directoryHint: .isDirectory)
+    /// Tempat data Nail disimpan di Mac ini. Memakai id app, karena app lain bisa juga bernama Nail.
+    /// Diganti `--data <folder>` untuk pemeriksaan.
+    static var storeFolder = URL.applicationSupportDirectory.appending(path: "com.julianreza.nail", directoryHint: .isDirectory)
+
+    /// Membuka database dan memindahkan pekerjaan lama ke dalamnya. `problem` untuk pemilik.
+    static func openStore(at folder: URL) -> (store: NailDatabase?, problem: String?) {
+        let store: NailDatabase
+        do { store = try NailDatabase(directory: folder) } catch { return (nil, unopened(error)) }
+        do {
+            let unreadable = try store.importLegacy(from: folder)?.unreadable ?? 0
+            return (store, unreadable > 0 ? "\(unreadable) file pekerjaan lama tidak bisa dibaca dan dibiarkan di tempatnya." : nil)
+        } catch {
+            return (store, "Pekerjaan lama belum bisa dipindahkan: \(reason(error)). File lamanya tidak diubah.")
+        }
+    }
+
+    private static func unopened(_ error: any Error) -> String {
+        "Data Nail tidak bisa dibuka: \(reason(error)). Perubahan tidak akan disimpan."
+    }
+
+    /// Tanpa titik di akhir, karena kalimatnya masih berlanjut.
+    private static func reason(_ error: any Error) -> String {
+        let text = error.localizedDescription
+        return text.hasSuffix(".") ? String(text.dropLast()) : text
+    }
 
     /// Skill di dalam bundel app, atau di repo saat dijalankan dari `.build`.
     nonisolated static let skills = SkillLibrary(directory:
@@ -46,11 +70,18 @@ extension AppModel {
         return addFolder(url)
     }
 
-    /// Membuka lagi project dan pekerjaan yang tersimpan.
+    /// Membuka lagi project, pekerjaan, dan alur yang tersimpan, tanpa menulis apa pun.
     func restore() {
         guard let store else { return }
-        let state = store.load()
+        let state: NailDatabase.State
+        do { state = try store.load() } catch {
+            // Yang tidak bisa dibaca tidak boleh ditimpa.
+            self.store = nil
+            storeProblem = Self.unopened(error)
+            return
+        }
         folders = state.folders
+        if let changes = state.workflows { workflows = changes.library(base: Self.baseWorkflows(settings)) }
         for saved in state.jobs {
             guard let path = saved.folder else { continue }
             let folder = URL(filePath: path, directoryHint: .isDirectory)
@@ -58,28 +89,34 @@ extension AppModel {
             if !folders.contains(where: { $0.path == path }) {
                 folders.append(ProjectFolder(name: runner.job.project, path: path))
             }
-            insert(runner)
+            insert(runner, isSaved: true)
             runner.syncFiles()
         }
         if state.unreadable > 0 {
-            toast("\(state.unreadable) file status tidak bisa dibaca dan dibiarkan di tempatnya", symbol: "exclamationmark.triangle")
+            toast("\(state.unreadable) data tersimpan tidak bisa dibaca dan dibiarkan di tempatnya", symbol: "exclamationmark.triangle")
         }
     }
 
     /// Pekerjaan nyata tampil sebelum pekerjaan contoh, dan disimpan setiap kali berubah.
-    func insert(_ runner: JobRunner) {
+    /// `isSaved` untuk pekerjaan yang baru dibaca dari database.
+    func insert(_ runner: JobRunner, isSaved: Bool = false) {
         guard runner.job.folder != nil else { return runners.append(runner) }
         runners.insert(runner, at: runners.firstIndex { $0.job.folder == nil } ?? runners.count)
-        keepSaved(runner)
+        keepSaved(runner, isSaved: isSaved)
     }
 
-    private func keepSaved(_ runner: JobRunner) {
+    private func keepSaved(_ runner: JobRunner, isSaved: Bool = false) {
         guard let store, !isQuitting else { return }
         let saved = withObservationTracking { runner.saved } onChange: {
             // Dipanggil sebelum nilainya berubah, jadi disimpan pada giliran berikutnya.
             Task { @MainActor [weak self] in self?.keepSaved(runner) }
         }
-        saving { try store.save(saved) }
+        if !isSaved { saving { try store.save(saved) } }
+    }
+
+    /// Menyimpan pustaka alur; dipanggil setiap kali `workflows` berubah.
+    func keepWorkflows() {
+        saving { try store?.save(WorkflowChanges(library: workflows, base: Self.baseWorkflows(settings))) }
     }
 
     /// Kegagalan berulang cukup dikabarkan sekali.

@@ -208,26 +208,6 @@ private final class Requests: @unchecked Sendable {
 
 // MARK: - Penyimpanan
 
-@MainActor @Test func jobsSurviveARestart() async throws {
-    let folder = try TempFolder(), state = try TempFolder()
-    let store = JobStore(directory: state.url.appendingPathComponent("Nail"))
-    let before = await planned(folder.url)
-    before.comment(onTicket: before.job.tickets[0], text: "Gabung")
-    try store.save(before.saved)
-    try store.save([ProjectFolder(name: "kasir", path: folder.url.path)])
-
-    let loaded = store.load()
-    #expect(loaded.folders.map(\.name) == ["kasir"] && loaded.unreadable == 0)
-    let after = JobRunner(saved: try #require(loaded.jobs.first), adapters: [.claude: FakeAdapter(script: script)],
-                          slots: AgentSlots(), operations: FakeOperations())
-    #expect(after.id == before.id && after.job.isPlanSaved)
-    #expect(after.job.documents == before.job.documents && after.job.tickets == before.job.tickets)
-    #expect(after.chats["grill"]?.map(\.text) == before.chats["grill"]?.map(\.text))
-    #expect(after.ticketComments == before.ticketComments && after.records == before.records)
-    after.syncFiles()
-    #expect(after.conflicts.isEmpty && after.files == before.files)
-}
-
 /// App ditutup saat agent menjawab: tahapnya bisa diulang, dengan pesan dan sesi yang sama.
 @MainActor @Test func interruptedStageCanBeRepeated() async throws {
     let folder = try TempFolder(), requests = Requests()
@@ -271,15 +251,11 @@ private final class Requests: @unchecked Sendable {
 
 @Test func unreadableStateIsKeptAndReported() throws {
     let state = try TempFolder()
-    let store = JobStore(directory: state.url)
     try FileManager.default.createDirectory(at: state.url.appendingPathComponent("jobs"), withIntermediateDirectories: true)
     try state.write("rusak", "jobs/x.json")
     try state.write("rusak", "projects.json")
-    #expect(store.load().unreadable == 2)
-    try store.save([ProjectFolder(name: "a", path: "/a")])
-    #expect(state.read("jobs/x.json") == "rusak")
-    #expect(state.read("projects-rusak.json") == "rusak")
-    #expect(store.load().folders.map(\.name) == ["a"])
+    #expect(JobStore(directory: state.url).load().unreadable == 2)
+    #expect(state.read("jobs/x.json") == "rusak" && state.read("projects.json") == "rusak")
     #expect(JobStore(directory: state.url.appendingPathComponent("baru")).load().unreadable == 0)
 }
 

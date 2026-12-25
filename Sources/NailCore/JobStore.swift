@@ -21,7 +21,7 @@ public struct SavedJob: Codable, Sendable {
     public var designs: [DesignScreen] { job.designs[Stage.designID] ?? [] }
 }
 
-/// Status di disk: `projects.json` dan satu file per pekerjaan.
+/// Pembaca data lama: `projects.json` dan satu file JSON per pekerjaan.
 public struct JobStore: Sendable {
     private let directory: URL
     private var projects: URL { directory.appendingPathComponent("projects.json") }
@@ -61,24 +61,5 @@ public struct JobStore: Sendable {
             .compactMap { read(jobs.appendingPathComponent($0)) }
         return Contents(folders: folders, jobs: saved.sorted { $0.createdAt < $1.createdAt },
                         unreadable: unreadable, readFiles: readFiles)
-    }
-
-    public func save(_ job: SavedJob) throws {
-        try write(job, to: jobs.appendingPathComponent("\(job.job.id.uuidString).json"))
-    }
-
-    public func save(_ folders: [ProjectFolder]) throws {
-        if let data = FileManager.default.contents(atPath: projects.path),
-           (try? JSONDecoder().decode([ProjectFolder].self, from: data)) == nil {
-            try data.write(to: directory.appendingPathComponent("projects-rusak.json"), options: .atomic)
-        }
-        try write(folders, to: projects)
-    }
-
-    private func write(_ value: some Encodable, to url: URL) throws {
-        // Percakapan dan dokumen pemilik tidak perlu terbaca pengguna lain di Mac ini.
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
-                                                attributes: [.posixPermissions: 0o700])
-        try JSONEncoder().encode(value).write(to: url, options: .atomic)
     }
 }

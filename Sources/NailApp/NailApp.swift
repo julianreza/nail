@@ -69,6 +69,15 @@ enum Main {
         if let flag = arguments.firstIndex(of: "--demo-log"), arguments.indices.contains(flag + 1) {
             DemoRun.logSeconds = Double(arguments[flag + 1]) ?? 6
         }
+        // Folder data lain, untuk pemeriksaan. Tanpa folder app berhenti, supaya data pemilik tidak ikut terbuka.
+        if let flag = arguments.firstIndex(where: { $0 == "--data" || $0.hasPrefix("--data=") }) {
+            let path = arguments[flag] == "--data" && arguments.indices.contains(flag + 1) ? arguments[flag + 1] : ""
+            guard !path.isEmpty, !path.hasPrefix("-") else {
+                FileHandle.standardError.write(Data("--data butuh folder: --data <folder>\n".utf8))
+                exit(1)
+            }
+            AppModel.storeFolder = URL(filePath: path, directoryHint: .isDirectory)
+        }
         if let flag = arguments.firstIndex(of: "--newjob-verify") {
             let speed = arguments.indices.contains(flag + 1) ? Double(arguments[flag + 1]) ?? 0.05 : 0.05
             let box = ExitBox()
@@ -140,8 +149,9 @@ struct NailApp: App {
         // 2,4 detik per langkah: lebih lama dari gerakan rel (450 ms), jadi setiap
         // perpindahan tahap sempat terlihat dan tidak terpotong yang berikutnya.
         // `--demo-log` adalah pemeriksaan, jadi tidak menyentuh setelan pemilik.
+        let opened = DemoRun.logSeconds > 0 ? (store: nil, problem: nil) : AppModel.openStore(at: AppModel.storeFolder)
         let model = AppModel.demo(speed: 6, defaults: DemoRun.logSeconds > 0 ? nil : .standard,
-                                  store: DemoRun.logSeconds > 0 ? nil : JobStore(directory: AppModel.storeFolder))
+                                  store: opened.store, storeProblem: opened.problem)
         // Pemilik mulai dari gambaran seluruhnya, bukan dari satu pekerjaan.
         model.select(.dashboard)
         _model = State(initialValue: model)
@@ -755,6 +765,7 @@ enum DemoRun {
               AppModel.demo(speed: 0, defaults: store).settings == AppSettings(agentLimit: 8, keepsAwake: false))
 
         await ProjectCheck.offline(check)
+        await ProjectCheck.storage(check)
 
         // Lompatan panjang di strip (Dashboard ke Setting) dan sebaliknya.
         let top = CGRect(x: 14, y: 132, width: 44, height: 44), bottom = CGRect(x: 14, y: 826, width: 44, height: 44)

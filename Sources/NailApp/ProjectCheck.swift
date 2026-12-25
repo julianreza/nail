@@ -1,5 +1,7 @@
 import Foundation
 import NailCore
+import NailStore
+import SQLite3
 
 /// Pemeriksaan project nyata lewat tindakan yang sama dengan tombol di app. Statusnya
 /// disimpan di folder sementara, bukan di penyimpanan pemilik.
@@ -11,8 +13,10 @@ enum ProjectCheck {
         let project = root.appending(path: "nail")
         try? FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let store = JobStore(directory: root.appending(path: "status"))
-        func open() -> AppModel { AppModel.demo(speed: 0, store: store) { _ in DemoData.adapters(speed: 0) } }
+        let state = root.appending(path: "status")
+        func open() -> AppModel {
+            AppModel.demo(speed: 0, store: AppModel.openStore(at: state).store) { _ in DemoData.adapters(speed: 0) }
+        }
 
         let model = open()
         let demoJobs = model.runners.count
@@ -37,7 +41,11 @@ enum ProjectCheck {
         check("dokumen dan ticket ada di docs/ai", written.count == 4 + runner.job.tickets.count)
 
         try? await Task.sleep(for: .milliseconds(100))
+        let file = state.appending(path: "nail.sqlite")
+        let before = try? Data(contentsOf: file)
         let again = open()
+        try? await Task.sleep(for: .milliseconds(100))
+        check("membuka app tidak menulis apa pun", before != nil && (try? Data(contentsOf: file)) == before)
         check("project dan pekerjaan kembali setelah app dibuka lagi",
               again.folders == model.folders && again.runners.count == demoJobs + 1
               && again.runners.first?.job.isPlanSaved == true && again.runners.first?.conflicts.isEmpty == true)
@@ -46,6 +54,91 @@ enum ProjectCheck {
         check("file yang diubah di luar Nail ditanyakan", again.runners.first?.conflicts.first?.stageID == "spec")
         model.quit()
         again.quit()
+    }
+
+    /// Alur yang tersimpan, dan penyimpanan yang bermasalah.
+    static func storage(_ check: (String, Bool) -> Void) async {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appending(path: "nail-periksa-\(UUID().uuidString)")
+        defer { try? files.removeItem(at: root) }
+        func folder(_ name: String) -> URL {
+            let folder = root.appending(path: name)
+            try? files.createDirectory(at: folder, withIntermediateDirectories: true)
+            return folder
+        }
+        func open(_ folder: URL, defaults: UserDefaults? = nil) -> AppModel {
+            let opened = AppModel.openStore(at: folder)
+            return AppModel.demo(speed: 0, defaults: defaults, store: opened.store, storeProblem: opened.problem)
+        }
+        func changes(_ folder: URL) -> WorkflowChanges? { try? NailDatabase(directory: folder).load().workflows }
+
+        let edited = folder("alur"), model = open(edited)
+        check("alur bawaan tampil tanpa ditulis", model.workflows == Workflow.builtIns && changes(edited) == nil)
+        var first = model.workflows[0]
+        first.name = "Fitur toko"
+        model.saveWorkflow(first)
+        check("alur yang diubah tetap ada", open(edited).workflows == [first] + Workflow.builtIns.dropFirst())
+        model.deleteWorkflow(Workflow.builtIns[1].id)
+        let undo = model.toasts.last
+        check("alur yang dihapus tetap hilang",
+              open(edited).workflows.map(\.id) == Workflow.builtIns.map(\.id).filter { $0 != Workflow.builtIns[1].id })
+        undo?.action()
+        check("Urungkan mengembalikannya", open(edited).workflows == [first] + Workflow.builtIns.dropFirst())
+        for workflow in model.workflows { model.deleteWorkflow(workflow.id) }
+        let emptied = open(edited)
+        check("semua alur dihapus tetap kosong", emptied.workflows.isEmpty && changes(edited)?.deleted.count == Workflow.builtIns.count)
+
+        // Nama berupa path: berkasnya jatuh di folder sementara, bukan di ~/Library/Preferences.
+        let stitched = folder("stitch"), suite = root.appending(path: "setelan").path
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let designer = open(stitched, defaults: defaults)
+        designer.setUsesStitch(true)
+        check("ganti Stitch tidak dihitung sebagai alur yang diubah", changes(stitched)?.changed.isEmpty == true)
+        check("alur Stitch kembali setelah dibuka lagi",
+              open(stitched, defaults: defaults).workflows == Workflow.builtIns.map { $0.designed(by: .stitch) })
+        for workflow in designer.workflows { designer.deleteWorkflow(workflow.id) }
+        designer.restoreWorkflows()
+        check("Pulihkan alur bawaan mengikuti Stitch dan tidak dihitung sebagai perubahan",
+              designer.workflows == Workflow.builtIns.map { $0.designed(by: .stitch) }
+              && changes(stitched) == WorkflowChanges(library: designer.workflows, base: designer.workflows))
+
+        let broken = folder("rusak"), damaged = Data(String(repeating: "bukan database ", count: 100).utf8)
+        try? damaged.write(to: broken.appending(path: "nail.sqlite"))
+        let failed = AppModel.openStore(at: broken)
+        check("database rusak tidak membuat app gagal", failed.store == nil && failed.problem != nil
+              && (try? Data(contentsOf: broken.appending(path: "nail.sqlite"))) == damaged)
+
+        // Bisa dibuka, tetapi isinya tidak bisa dibaca.
+        let unread = folder("tak-terbaca"), file = unread.appending(path: "nail.sqlite")
+        _ = AppModel.openStore(at: unread)
+        var handle: OpaquePointer?
+        sqlite3_open(file.path, &handle)
+        sqlite3_exec(handle, "DROP TABLE workflowChanges", nil, nil, nil)
+        sqlite3_close(handle)
+        let before = try? Data(contentsOf: file)
+        let blind = open(unread)
+        _ = blind.addFolder(folder("project"))
+        blind.saveWorkflow(first)
+        check("data yang gagal dimuat dikabarkan dan tidak ditulisi",
+              blind.storeProblem?.hasPrefix("Data Nail tidak bisa dibuka: ") == true
+              && before != nil && (try? Data(contentsOf: file)) == before)
+
+        let old = folder("json-rusak"), projects = old.appending(path: "projects.json")
+        try? Data("rusak".utf8).write(to: projects)
+        for _ in 1...2 {
+            check("file lama yang rusak dikabarkan setiap dibuka",
+                  open(old).storeProblem == "1 file pekerjaan lama tidak bisa dibaca dan dibiarkan di tempatnya.")
+        }
+
+        // Datanya sudah masuk, tetapi file lamanya tidak bisa dipindah.
+        let stuck = folder("json-tertahan"), kasir = ProjectFolder(name: "kasir", path: "/tidak/ada/kasir")
+        try? JSONEncoder().encode([kasir]).write(to: stuck.appending(path: "projects.json"))
+        try? Data().write(to: stuck.appending(path: "cadangan-json"))
+        let moved = open(stuck)
+        check("gagal memindah file lama tetap memakai database",
+              moved.store != nil && moved.folders == [kasir]
+              && moved.storeProblem?.hasPrefix("Pekerjaan lama belum bisa dipindahkan: ") == true)
     }
 
     /// Dengan Claude asli dan model kecil: satu ide dari Brainstorm sampai rencana ticket.
@@ -57,8 +150,7 @@ enum ProjectCheck {
         }
         let state = FileManager.default.temporaryDirectory.appending(path: "nail-status-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: state) }
-        let store = JobStore(directory: state)
-        let model = AppModel(store: store)
+        let model = AppModel(store: AppModel.openStore(at: state).store)
         if let problem = model.addFolder(project) { print(problem); return 1 }
         var workflow = Workflow.builtIns[0]
         for index in workflow.stages.indices { workflow.stages[index].model = "haiku" }
@@ -75,7 +167,7 @@ enum ProjectCheck {
         check("ada ticket Layar", runner.job.tickets.contains(where: \.isScreen))
         check("dokumen tersimpan tanpa masalah", runner.filesError == nil && runner.conflicts.isEmpty && runner.files.folder != nil)
         try? await Task.sleep(for: .milliseconds(200))
-        let again = AppModel(store: store)
+        let again = AppModel(store: AppModel.openStore(at: state).store)
         check("status kembali setelah dibuka lagi",
               again.runners.first?.job.isPlanSaved == true && again.runners.first?.job.tickets == runner.job.tickets)
         return failures == 0 ? 0 : 1

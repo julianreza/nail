@@ -1,5 +1,6 @@
 import Foundation
 import NailCore
+import NailStore
 import Observation
 
 /// Isi seluruh layar: pekerjaan yang sedang dibuka, pilihan di sidebar, dan tindakan
@@ -78,8 +79,11 @@ final class AppModel {
 
     /// Project nyata. Project contoh tidak memiliki folder.
     var folders: [ProjectFolder] = []
-    /// Nil berarti pekerjaan nyata tidak dibaca dan tidak disimpan, untuk foto dan pemeriksaan.
-    @ObservationIgnored let store: JobStore?
+    /// Nil berarti tidak ada yang dibaca maupun disimpan: untuk foto dan pemeriksaan, atau karena
+    /// datanya tidak bisa dibuka (lihat `storeProblem`).
+    @ObservationIgnored var store: NailDatabase?
+    /// Masalah penyimpanan yang tetap terlihat di dashboard sampai Nail dibuka lagi.
+    var storeProblem: String?
     @ObservationIgnored let agentsForFolder: (URL) -> [AgentID: any AgentAdapter]
     @ObservationIgnored var saveFailed = false
     @ObservationIgnored var isQuitting = false
@@ -98,25 +102,27 @@ final class AppModel {
         let stageID: String
     }
 
-    init(runners: [JobRunner] = [], workflows: [Workflow] = Workflow.builtIns,
-         selection: Selection? = nil, slots: AgentSlots = AgentSlots(),
+    init(runners: [JobRunner] = [], selection: Selection? = nil, slots: AgentSlots = AgentSlots(),
          adapters: [AgentID: any AgentAdapter] = DemoData.adapters(speed: 0),
-         settings: AppSettings = AppSettings(), defaults: UserDefaults? = nil, store: JobStore? = nil,
+         settings: AppSettings = AppSettings(), defaults: UserDefaults? = nil,
+         store: NailDatabase? = nil, storeProblem: String? = nil,
          agentsForFolder: @escaping (URL) -> [AgentID: any AgentAdapter] = AppModel.folderAgents) {
         self.runners = runners
-        self.workflows = workflows
+        workflows = Self.baseWorkflows(settings)
         self.selection = selection ?? runners.first.map { Selection.job($0.id) }
         self.slots = slots
         self.adapters = adapters
         self.settings = settings
         self.defaults = defaults
         self.store = store
+        self.storeProblem = storeProblem
         self.agentsForFolder = agentsForFolder
         restore()
     }
 
     /// Pekerjaan contoh dari NailCore, supaya layar bisa dinilai tanpa kuota.
-    static func demo(speed: Double, defaults: UserDefaults? = nil, store: JobStore? = nil,
+    static func demo(speed: Double, defaults: UserDefaults? = nil,
+                     store: NailDatabase? = nil, storeProblem: String? = nil,
                      agentsForFolder: @escaping (URL) -> [AgentID: any AgentAdapter] = AppModel.folderAgents) -> AppModel {
         let settings = defaults.map { AppSettings(from: $0) } ?? AppSettings()
         let slots = AgentSlots(limit: settings.agentLimit)
@@ -126,9 +132,8 @@ final class AppModel {
             try await DesignLocalizer.localize($0)
         }
         return AppModel(runners: DemoData.runners(speed: speed, slots: slots),
-                        workflows: Workflow.builtIns.map { settings.usesStitch ? $0.designed(by: .stitch) : $0 },
                         slots: slots, adapters: adapters, settings: settings, defaults: defaults,
-                        store: store, agentsForFolder: agentsForFolder)
+                        store: store, storeProblem: storeProblem, agentsForFolder: agentsForFolder)
     }
 
     // MARK: - Membaca
@@ -239,6 +244,7 @@ final class AppModel {
         settings.usesStitch = on
         if let defaults { settings.save(to: defaults) }
         workflows = workflows.map { $0.designed(by: on ? .stitch : .claude) }
+        keepWorkflows()
     }
 
     // MARK: - Teks yang belum dikirim
@@ -307,21 +313,35 @@ final class AppModel {
         return runner
     }
 
-    /// Menyimpan alur pustaka; alur buatan hanya bertahan selama app terbuka.
+    /// Alur bawaan menurut setelan Stitch. Yang disimpan hanya selisih pustaka terhadap ini.
+    static func baseWorkflows(_ settings: AppSettings) -> [Workflow] {
+        Workflow.builtIns.map { settings.usesStitch ? $0.designed(by: .stitch) : $0 }
+    }
+
+    /// Menyimpan alur pustaka; alur buatan tetap ada setelah app dibuka lagi.
     func saveWorkflow(_ workflow: Workflow) {
         if let index = workflows.firstIndex(where: { $0.id == workflow.id }) {
             workflows[index] = workflow
         } else {
             workflows.append(workflow)
         }
-        toast("Alur \(workflow.name) disimpan")
+        keepWorkflows()
+        if !saveFailed { toast("Alur \(workflow.name) disimpan") }
+    }
+
+    /// Tombol "Pulihkan alur bawaan".
+    func restoreWorkflows() {
+        workflows = Self.baseWorkflows(settings)
+        keepWorkflows()
     }
 
     func deleteWorkflow(_ id: String) {
         guard let index = workflows.firstIndex(where: { $0.id == id }) else { return }
         let removed = workflows.remove(at: index)
+        keepWorkflows()
         toast("Alur \(removed.name) dihapus", symbol: "trash", actionTitle: "Urungkan") {
             self.workflows.insert(removed, at: min(index, self.workflows.count))
+            self.keepWorkflows()
         }
     }
 

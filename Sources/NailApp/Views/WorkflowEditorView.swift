@@ -36,8 +36,8 @@ struct WorkflowEditorView: View {
                         detail: "Pulihkan empat alur bawaan untuk mulai menyusun.",
                         symbol: "arrow.triangle.branch",
                         action: ("Pulihkan alur bawaan", {
-                            model.workflows = Workflow.builtIns
-                            if let first = Workflow.builtIns.first { load(first) }
+                            model.restoreWorkflows()
+                            if let first = model.workflows.first { load(first) }
                         })
                     )
                 } else {
@@ -144,7 +144,7 @@ struct WorkflowEditorView: View {
             Button("Hapus alur", role: .destructive) { deleteWorkflow() }
             Button("Batal", role: .cancel) {}
         } message: {
-            Text("Alur ini hilang dari daftar selama app terbuka. Pekerjaan yang sudah ada memakai salinannya sendiri.")
+            Text("Alur ini dihapus dari daftar. Pekerjaan yang sudah ada memakai salinannya sendiri.")
         }
     }
 

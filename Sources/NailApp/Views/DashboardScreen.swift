@@ -37,6 +37,11 @@ struct DashboardScreen: View {
         let wide = windowWidth > 1240
         VStack(alignment: .leading, spacing: 28) {
             header(summary, now: now)
+            if let problem = model.storeProblem {
+                KitNotificationStack(notices: [KitNotice(id: "penyimpanan", title: "Penyimpanan bermasalah", detail: problem)],
+                                     onDismiss: nil)
+                    .meltCard(Theme.cardRadius)
+            }
             pair(wide) {
                 WorkDropsCard(model: model, span: span, jobs: summary.jobs)
                 ResultsCard(summary: summary, merged: model.mergedTickets(in: range), wide: wide)

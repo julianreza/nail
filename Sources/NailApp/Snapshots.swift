@@ -120,6 +120,8 @@ enum Snapshots {
                 .padding(40).background(Theme.base).foregroundStyle(Theme.text))),
         SnapshotCase("dashboard", 1440, 900, settle: 3, view: AnyView(screen(dashboardDemo))),
         SnapshotCase("dashboard-sempit", 1000, 640, settle: 3, view: AnyView(screen(dashboardDemo))),
+        SnapshotCase("dashboard-penyimpanan", 1440, 900, settle: 3, view: AnyView(screen(storeProblemDemo))),
+        SnapshotCase("dashboard-penyimpanan-sempit", 1000, 640, settle: 3, view: AnyView(screen(storeProblemDemo))),
         SnapshotCase("dashboard-minggu", 1160, 1100, settle: 3, view: AnyView(
             DashboardScreen(model: AppModel.demo(speed: 0), windowWidth: 1160, span: .week)
                 .background(Theme.base).foregroundStyle(Theme.text))),
@@ -439,6 +441,12 @@ enum Snapshots {
 
     private static var dashboardDemo: AppModel {
         let model = AppModel.demo(speed: 0)
+        model.select(.dashboard)
+        return model
+    }
+
+    private static var storeProblemDemo: AppModel {
+        let model = AppModel.demo(speed: 0, storeProblem: "Data Nail tidak bisa dibuka: SQLite error 26: file is not a database. Perubahan tidak akan disimpan.")
         model.select(.dashboard)
         return model
     }

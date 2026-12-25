@@ -5,14 +5,16 @@ struct KitNotice: Identifiable, Equatable {
     let id: String
     let title: String
     let detail: String
-    var action: String
+    /// Kosong berarti tanpa tombol.
+    var action: String?
 }
 
 /// Kabar terbaru di depan, yang lama mengintip di belakangnya.
 struct KitNotificationStack: View {
     let notices: [KitNotice]
     var onAction: (KitNotice) -> Void = { _ in }
-    var onDismiss: (KitNotice) -> Void = { _ in }
+    /// Nil untuk kabar yang harus tetap terlihat: tidak ada tombol Tutup.
+    var onDismiss: ((KitNotice) -> Void)? = { _ in }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -55,17 +57,21 @@ struct KitNotificationStack: View {
             HStack(spacing: 12) {
                 Text(notice.title).font(.nail(14, .bold))
                 Spacer(minLength: 8)
-                IconButton(systemImage: "xmark", help: "Tutup", size: 32) { onDismiss(notice) }
+                if let onDismiss {
+                    IconButton(systemImage: "xmark", help: "Tutup", size: 32) { onDismiss(notice) }
+                }
             }
             Text(notice.detail)
                 .font(.nail(13))
                 .foregroundStyle(Theme.secondary)
                 .padding(.top, 2)
-                .padding(.bottom, 14)
-            Button(notice.action) { onAction(notice) }
-                .buttonStyle(.plain)
-                .font(.nail(13, .semibold))
-                .foregroundStyle(Theme.coralText)
+            if let action = notice.action {
+                Button(action) { onAction(notice) }
+                    .buttonStyle(.plain)
+                    .font(.nail(13, .semibold))
+                    .foregroundStyle(Theme.coralText)
+                    .padding(.top, 14)
+            }
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 18)

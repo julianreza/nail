@@ -5,7 +5,7 @@ import SwiftUI
 /// mengetik, ubah tahap untuk pekerjaan ini saja, lalu mulai. Project berfolder dikerjakan
 /// Claude asli; project contoh dikerjakan agent contoh.
 ///
-/// Alur buatan dan formulirnya hanya hidup selama app terbuka.
+/// Isi formulirnya hanya bertahan selama app terbuka.
 struct NewJobSheet: View {
     let model: AppModel
 
