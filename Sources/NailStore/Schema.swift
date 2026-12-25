@@ -1,0 +1,65 @@
+import GRDB
+
+/// Perubahan bentuk database dicatat sebagai migrasi baru; yang sudah dirilis tidak diubah.
+enum Schema {
+    static var migrator: DatabaseMigrator {
+        var migrator = DatabaseMigrator()
+        migrator.registerMigration("v1") { db in
+            try db.create(table: "project") { t in
+                t.primaryKey("path", .text)
+                t.column("name", .text).notNull()
+                t.column("position", .integer).notNull()
+            }
+            try db.create(table: "job") { t in
+                t.primaryKey("id", .text)
+                t.column("title", .text).notNull()
+                t.column("folder", .text)
+                t.column("createdAt", .double).notNull()
+                t.column("savedAt", .double).notNull()
+                t.column("body", .blob).notNull()
+            }
+            /// Baris milik satu pekerjaan ikut hilang bersama pekerjaannya.
+            func jobID(_ t: TableDefinition) {
+                t.column("jobID", .text).notNull().references("job", onDelete: .cascade)
+            }
+            try db.create(table: "message") { t in
+                jobID(t)
+                t.column("id", .text).notNull()
+                t.column("stageID", .text).notNull()
+                t.column("position", .integer).notNull()
+                t.column("fromOwner", .boolean).notNull()
+                t.column("text", .text).notNull()
+                t.primaryKey(["jobID", "id"])
+            }
+            try db.create(table: "document") { t in
+                jobID(t)
+                t.column("stageID", .text).notNull()
+                t.column("text", .text).notNull()
+                t.primaryKey(["jobID", "stageID"])
+            }
+            try db.create(table: "comment") { t in
+                jobID(t)
+                t.column("id", .text).notNull()
+                t.column("kind", .text).notNull()
+                t.column("stageID", .text)
+                t.column("position", .integer).notNull()
+                t.column("body", .blob).notNull()
+                t.primaryKey(["jobID", "id"])
+            }
+            try db.create(table: "run") { t in
+                jobID(t)
+                t.column("id", .text).notNull()
+                t.column("position", .integer).notNull()
+                t.column("start", .double).notNull()
+                t.column("end", .double)
+                t.column("body", .blob).notNull()
+                t.primaryKey(["jobID", "id"])
+            }
+            try db.create(table: "workflowChanges") { t in
+                t.primaryKey("id", .integer).check { $0 == 1 }
+                t.column("body", .blob).notNull()
+            }
+        }
+        return migrator
+    }
+}

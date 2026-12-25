@@ -2,12 +2,13 @@
 import PackageDescription
 
 var products: [Product] = [.library(name: "NailCore", targets: ["NailCore"])]
+var dependencies: [Package.Dependency] = []
 var targets: [Target] = [
     .target(name: "NailCore"),
     .testTarget(name: "NailCoreTests", dependencies: ["NailCore"]),
 ]
 
-// App Mac hanya bisa dibangun di macOS; tes NailCore tetap berjalan di Linux.
+// App Mac dan penyimpanannya hanya bisa dibangun di macOS; tes NailCore tetap berjalan di Linux.
 #if os(macOS)
 products.append(.executable(name: "NailApp", targets: ["NailApp"]))
 targets.append(.executableTarget(
@@ -15,6 +16,10 @@ targets.append(.executableTarget(
     dependencies: ["NailCore"],
     swiftSettings: [.defaultIsolation(MainActor.self)]
 ))
+dependencies.append(.package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.1"))
+targets.append(.target(name: "NailStore", dependencies: ["NailCore", .product(name: "GRDB", package: "GRDB.swift")]))
+targets.append(.testTarget(name: "NailStoreTests", dependencies: ["NailStore"]))
 #endif
 
-let package = Package(name: "Nail", platforms: [.macOS(.v26)], products: products, targets: targets)
+let package = Package(name: "Nail", platforms: [.macOS(.v26)], products: products,
+                      dependencies: dependencies, targets: targets)

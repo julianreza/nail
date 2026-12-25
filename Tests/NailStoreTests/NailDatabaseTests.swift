@@ -1,0 +1,150 @@
+import Foundation
+import GRDB
+import NailCore
+import Testing
+@testable import NailStore
+
+private let fileName = "nail.sqlite"
+
+@Suite struct NailDatabaseTests {
+    @MainActor @Test func everythingSurvivesReopening() async throws {
+        let state = try TempFolder(), project = try TempFolder()
+        let runner = await sampleRunner(folder: project.url)
+        let folder = ProjectFolder(name: "kasir", path: project.url.path)
+        let changes = WorkflowChanges(library: [], base: Workflow.builtIns)
+        do {
+            let database = try NailDatabase(directory: state.url)
+            try database.save([folder]); try database.save(runner.saved); try database.save(changes)
+        }
+        let loaded = try NailDatabase(directory: state.url).load()
+        #expect(loaded.folders == [folder] && loaded.workflows == changes && loaded.unreadable == 0)
+        let job = JobRunner(saved: try #require(loaded.jobs.first), adapters: [:], slots: AgentSlots(),
+                            operations: FakeOperations())
+        #expect(job.id == runner.id && job.job.documents == runner.job.documents && job.job.tickets == runner.job.tickets)
+        #expect(job.records == runner.records && job.files == runner.files)
+    }
+
+    @Test func newDatabaseHasNoWorkflows() throws {
+        let state = try TempFolder()
+        let loaded = try NailDatabase(directory: state.url).load()
+        #expect(loaded.workflows == nil)
+        #expect(loaded.folders.isEmpty && loaded.jobs.isEmpty && loaded.unreadable == 0)
+    }
+
+    @Test func projectsKeepTheirOrderAndRemovedOnesGo() throws {
+        let state = try TempFolder()
+        let database = try NailDatabase(directory: state.url)
+        let a = ProjectFolder(name: "a", path: "/a"), b = ProjectFolder(name: "b", path: "/b")
+        try database.save([a, b])
+        try database.save([b, a])
+        #expect(try database.load().folders == [b, a])
+        try database.save([a])
+        #expect(try database.load().folders == [a])
+    }
+
+    @MainActor @Test func removedCommentIsRemovedFromDisk() async throws {
+        let state = try TempFolder(), project = try TempFolder()
+        let runner = await sampleRunner(folder: project.url)
+        #expect(runner.comment(onTicket: runner.job.tickets[0], text: "Gabung"))
+        let database = try NailDatabase(directory: state.url)
+        try database.save(runner.saved)
+        #expect(try NailDatabase(directory: state.url).load().jobs.first?.parts().comments.count == 1)
+        runner.removeTicketComment(try #require(runner.ticketComments.first).id)
+        try database.save(runner.saved)
+        let loaded = try #require(try NailDatabase(directory: state.url).load().jobs.first)
+        let job = JobRunner(saved: loaded, adapters: [:], slots: AgentSlots(), operations: FakeOperations())
+        #expect(job.ticketComments.isEmpty)
+    }
+
+    @MainActor @Test func unchangedJobWritesNoRows() async throws {
+        let state = try TempFolder(), project = try TempFolder()
+        let saved = await sampleRunner(folder: project.url).saved
+        let database = try NailDatabase(directory: state.url)
+        func changes() async throws -> Int { try await database.queue.read { $0.totalChangesCount } }
+        try database.save(saved)
+        let first = try await changes()
+        try database.save(saved)
+        let second = try await changes()
+        #expect(second - first <= 1)
+    }
+
+    @MainActor @Test(arguments: [
+        "UPDATE job SET body = 'rusak'",
+        "UPDATE job SET savedAt = 'rusak'",
+        "UPDATE message SET id = 'rusak' || rowid",
+        "UPDATE message SET position = 'rusak'",
+        "UPDATE document SET text = x'ff'",
+        "UPDATE run SET body = 'rusak'",
+        "UPDATE run SET start = 'rusak'",
+    ])
+    func brokenJobIsSkippedNotDeleted(damage: String) async throws {
+        let state = try TempFolder(), project = try TempFolder()
+        let good = await sampleRunner(folder: project.url), bad = await sampleRunner(folder: project.url)
+        let database = try NailDatabase(directory: state.url)
+        try database.save(good.saved)
+        try database.save(bad.saved)
+        let column = damage.hasPrefix("UPDATE job ") ? "id" : "jobID"
+        let id = bad.id.uuidString
+        try await database.queue.write { try $0.execute(sql: "\(damage) WHERE \(column) = ?", arguments: [id]) }
+
+        let loaded = try database.load()
+        #expect(loaded.jobs.count == 1 && loaded.unreadable == 1)
+        #expect(try await database.queue.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM job") } == 2)
+    }
+
+    @MainActor @Test func changedRowsAreRewritten() async throws {
+        let state = try TempFolder(), project = try TempFolder()
+        let runner = await sampleRunner(folder: project.url)
+        let database = try NailDatabase(directory: state.url)
+        try database.save(runner.saved)
+        runner.send(.documentEdited(stageID: "spec", text: "# Spec baru"))
+        try database.save(runner.saved)
+        let loaded = try #require(try database.load().jobs.first).parts()
+        #expect(loaded.documents == runner.job.documents && loaded.documents["spec"] == "# Spec baru")
+        #expect(try loaded.messages.count == runner.saved.parts().messages.count)
+    }
+
+    @Test func brokenProjectAndWorkflowsAreSkipped() throws {
+        let state = try TempFolder()
+        let database = try NailDatabase(directory: state.url)
+        try database.save([ProjectFolder(name: "a", path: "/a"), ProjectFolder(name: "b", path: "/b")])
+        try database.save(WorkflowChanges(library: [], base: Workflow.builtIns))
+        try database.queue.write { db in
+            try db.execute(sql: "UPDATE project SET name = x'ff' WHERE path = '/a'")
+            try db.execute(sql: "UPDATE workflowChanges SET body = 'rusak'")
+        }
+        let loaded = try database.load()
+        #expect(loaded.folders.map(\.name) == ["b"] && loaded.workflows == nil && loaded.unreadable == 2)
+    }
+
+    @Test func damagedFileIsLeftAlone() throws {
+        let state = try TempFolder()
+        let file = state.url.appendingPathComponent(fileName)
+        let garbage = Data(String(repeating: "ini bukan database\n", count: 100).utf8)
+        try garbage.write(to: file)
+        #expect(throws: DatabaseError.self) { try NailDatabase(directory: state.url) }
+        #expect(try Data(contentsOf: file) == garbage)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: state.url.path) == [fileName])
+    }
+
+    @Test func newerDatabaseIsRefused() throws {
+        let state = try TempFolder()
+        do {
+            let database = try NailDatabase(directory: state.url)
+            try database.queue.write { try $0.execute(sql: "INSERT INTO grdb_migrations (identifier) VALUES ('v999')") }
+        }
+        let file = state.url.appendingPathComponent(fileName)
+        let before = try Data(contentsOf: file)
+        let error = #expect(throws: NailDatabase.OpenError.self) { try NailDatabase(directory: state.url) }
+        #expect(error?.errorDescription == "Data ini dibuat Nail yang lebih baru.")
+        #expect(try Data(contentsOf: file) == before)
+    }
+
+    @Test func folderIsPrivate() throws {
+        let state = try TempFolder()
+        let directory = state.url.appendingPathComponent("Nail")
+        _ = try NailDatabase(directory: directory)
+        let permissions = try FileManager.default.attributesOfItem(atPath: directory.path)[.posixPermissions] as? Int
+        #expect(permissions == 0o700)
+    }
+}

@@ -1,0 +1,215 @@
+import Foundation
+import GRDB
+import NailCore
+
+/// Status di disk: project, pekerjaan, dan alur dalam satu file `nail.sqlite`.
+public final class NailDatabase: Sendable {
+    public struct State: Sendable {
+        public var folders: [ProjectFolder]
+        /// Urut dari yang dibuat lebih dulu.
+        public var jobs: [SavedJob]
+        /// Nil kalau belum pernah disimpan.
+        public var workflows: WorkflowChanges?
+        /// Data rusak yang dilewati. Barisnya dibiarkan.
+        public var unreadable: Int
+    }
+
+    public enum OpenError: LocalizedError {
+        case newerVersion
+
+        public var errorDescription: String? { "Data ini dibuat Nail yang lebih baru." }
+    }
+
+    let queue: DatabaseQueue
+
+    public init(directory: URL) throws {
+        // Percakapan dan dokumen pemilik tidak perlu terbaca pengguna lain di Mac ini.
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        // Tanpa WAL, supaya cadangannya cukup satu file.
+        var configuration = Configuration()
+        configuration.busyMode = .timeout(5)
+        queue = try DatabaseQueue(path: directory.appendingPathComponent("nail.sqlite").path,
+                                  configuration: configuration)
+        let migrator = Schema.migrator
+        if try queue.read(migrator.hasBeenSuperseded) { throw OpenError.newerVersion }
+        try migrator.migrate(queue)
+    }
+
+    public func load() throws -> State {
+        try queue.read { db in
+            var unreadable = 0
+            func read<T>(_ value: () throws -> T) -> T? {
+                do { return try value() } catch {
+                    unreadable += 1
+                    return nil
+                }
+            }
+            let folders = try Row.fetchAll(db, sql: "SELECT * FROM project ORDER BY position").compactMap { row in
+                read {
+                    ProjectFolder(name: try row.decode(forColumn: "name"), path: try row.decode(forColumn: "path"))
+                }
+            }
+            let jobs = try Row.fetchAll(db, sql: "SELECT * FROM job ORDER BY createdAt").compactMap { row in
+                read { try Self.job(row, in: db) }
+            }
+            let workflows = try Row.fetchOne(db, sql: "SELECT body FROM workflowChanges").flatMap { row in
+                read { try JSONDecoder().decode(WorkflowChanges.self, from: row.decode(forColumn: "body")) }
+            }
+            return State(folders: folders, jobs: jobs,
+                         workflows: workflows, unreadable: unreadable)
+        }
+    }
+
+    public func save(_ job: SavedJob) throws {
+        try queue.write { try Self.write(job, to: $0) }
+    }
+
+    public func save(_ folders: [ProjectFolder]) throws {
+        try queue.write { try Self.write(folders, to: $0) }
+    }
+
+    public func save(_ workflows: WorkflowChanges) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let body = try encoder.encode(workflows)
+        try queue.write { db in
+            try db.execute(sql: """
+                INSERT INTO workflowChanges (id, body) VALUES (1, ?)
+                ON CONFLICT DO UPDATE SET body = excluded.body
+                """, arguments: [body])
+        }
+    }
+
+    // MARK: - Baris
+
+    /// Satu baris yang akan disimpan, per nama kolom.
+    private typealias Values = [String: DatabaseValue]
+
+    /// Menulis satu pekerjaan di dalam transaksi pemanggil.
+    static func write(_ job: SavedJob, to db: Database) throws {
+        let parts = try job.parts()
+        let id = parts.id.uuidString.databaseValue
+        try sync("job", key: "id", owner: ("id", id), rows: [[
+            "id": id,
+            "title": parts.title.databaseValue,
+            "folder": parts.folder?.databaseValue ?? .null,
+            "createdAt": parts.createdAt.timeIntervalSinceReferenceDate.databaseValue,
+            "savedAt": parts.savedAt.timeIntervalSinceReferenceDate.databaseValue,
+            "body": parts.body.databaseValue,
+        ]], in: db)
+        try sync("message", key: "id", owner: ("jobID", id), rows: parts.messages.map { message in
+            ["jobID": id,
+             "id": message.id.uuidString.databaseValue,
+             "stageID": message.stageID.databaseValue,
+             "position": message.position.databaseValue,
+             "fromOwner": message.fromOwner.databaseValue,
+             "text": message.text.databaseValue]
+        }, in: db)
+        try sync("document", key: "stageID", owner: ("jobID", id), rows: parts.documents.map { stageID, text in
+            ["jobID": id, "stageID": stageID.databaseValue, "text": text.databaseValue]
+        }, in: db)
+        try sync("comment", key: "id", owner: ("jobID", id), rows: parts.comments.map { comment in
+            ["jobID": id,
+             "id": comment.id.uuidString.databaseValue,
+             "kind": comment.kind.rawValue.databaseValue,
+             "stageID": comment.stageID?.databaseValue ?? .null,
+             "position": comment.position.databaseValue,
+             "body": comment.body.databaseValue]
+        }, in: db)
+        try sync("run", key: "id", owner: ("jobID", id), rows: parts.runs.map { run in
+            ["jobID": id,
+             "id": run.id.uuidString.databaseValue,
+             "position": run.position.databaseValue,
+             "start": run.start.timeIntervalSinceReferenceDate.databaseValue,
+             "end": run.end?.timeIntervalSinceReferenceDate.databaseValue ?? .null,
+             "body": run.body.databaseValue]
+        }, in: db)
+    }
+
+    /// Menulis daftar project di dalam transaksi pemanggil.
+    static func write(_ folders: [ProjectFolder], to db: Database) throws {
+        try sync("project", key: "path", rows: folders.enumerated().map { position, folder in
+            ["path": folder.path.databaseValue,
+             "name": folder.name.databaseValue,
+             "position": position.databaseValue]
+        }, in: db)
+    }
+
+    /// Menyamakan baris `table` (semuanya, atau milik `owner` saja) dengan `rows`: hanya yang isinya
+    /// berbeda yang ditulis, dan yang tidak ada lagi dihapus. `key` membedakan baris di dalamnya.
+    private static func sync(_ table: String, key: String, owner: (column: String, value: DatabaseValue)? = nil,
+                             rows: [Values], in db: Database) throws {
+        let scope = owner.map { "\($0.column.quotedDatabaseIdentifier) = ?" } ?? "1"
+        let scopeValues = owner.map { [$0.value] } ?? []
+        var old: [DatabaseValue: Row] = [:]
+        for row in try Row.fetchAll(db, sql: "SELECT * FROM \(table.quotedDatabaseIdentifier) WHERE \(scope)",
+                                    arguments: StatementArguments(scopeValues)) {
+            old[row[key]] = row
+        }
+        for values in rows {
+            let existing = old.removeValue(forKey: values[key] ?? .null)
+            if let existing, values.allSatisfy({ existing[$0.key] as DatabaseValue == $0.value }) { continue }
+            let columns = values.keys.map(\.quotedDatabaseIdentifier)
+            // Bukan INSERT OR REPLACE: itu menghapus baris lama, dan baris turunannya ikut hilang.
+            try db.execute(sql: """
+                INSERT INTO \(table.quotedDatabaseIdentifier) (\(columns.joined(separator: ", ")))
+                VALUES (\(databaseQuestionMarks(count: columns.count)))
+                ON CONFLICT DO UPDATE SET \(columns.map { "\($0) = excluded.\($0)" }.joined(separator: ", "))
+                """, arguments: StatementArguments(Array(values.values)))
+        }
+        for gone in old.keys {
+            try db.execute(sql: """
+                DELETE FROM \(table.quotedDatabaseIdentifier) WHERE \(scope) AND \(key.quotedDatabaseIdentifier) = ?
+                """, arguments: StatementArguments(scopeValues + [gone]))
+        }
+    }
+
+    /// Menyusun satu pekerjaan dari barisnya. Baris yang rusak membuat seluruh pekerjaan gagal dibaca.
+    private static func job(_ row: Row, in db: Database) throws -> SavedJob {
+        let id: String = try row.decode(forColumn: "id")
+        func rows<T>(_ table: String, _ value: (Row) throws -> T) throws -> [T] {
+            try Row.fetchAll(db, sql: "SELECT * FROM \(table.quotedDatabaseIdentifier) WHERE jobID = ?",
+                             arguments: [id]).map(value)
+        }
+        func uuid(_ text: String) throws -> UUID {
+            guard let uuid = UUID(uuidString: text) else { throw CocoaError(.coderInvalidValue) }
+            return uuid
+        }
+        func date(_ row: Row, _ column: String) throws -> Date {
+            Date(timeIntervalSinceReferenceDate: try row.decode(forColumn: column))
+        }
+
+        let messages = try rows("message") { row in
+            JobParts.Message(id: try uuid(row.decode(forColumn: "id")),
+                             stageID: try row.decode(forColumn: "stageID"),
+                             position: try row.decode(forColumn: "position"),
+                             fromOwner: try row.decode(forColumn: "fromOwner"),
+                             text: try row.decode(forColumn: "text"))
+        }
+        let documents: [(String, String)] = try rows("document") { row in
+            (try row.decode(forColumn: "stageID"), try row.decode(forColumn: "text"))
+        }
+        let comments = try rows("comment") { row in
+            guard let kind = JobParts.CommentKind(rawValue: try row.decode(forColumn: "kind")) else {
+                throw CocoaError(.coderInvalidValue)
+            }
+            return JobParts.Comment(id: try uuid(row.decode(forColumn: "id")), kind: kind,
+                                    stageID: try row.decode(forColumn: "stageID"),
+                                    position: try row.decode(forColumn: "position"),
+                                    body: try row.decode(forColumn: "body"))
+        }
+        let runs = try rows("run") { row in
+            JobParts.Run(id: try uuid(row.decode(forColumn: "id")),
+                         position: try row.decode(forColumn: "position"),
+                         start: try date(row, "start"),
+                         end: try (row.decode(forColumn: "end") as Double?).map(Date.init(timeIntervalSinceReferenceDate:)),
+                         body: try row.decode(forColumn: "body"))
+        }
+        return try SavedJob(JobParts(
+            id: try uuid(id), title: try row.decode(forColumn: "title"), folder: try row.decode(forColumn: "folder"),
+            createdAt: try date(row, "createdAt"), savedAt: try date(row, "savedAt"),
+            body: try row.decode(forColumn: "body"), messages: messages,
+            documents: Dictionary(uniqueKeysWithValues: documents), comments: comments, runs: runs))
+    }
+}
