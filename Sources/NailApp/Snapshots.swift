@@ -86,6 +86,8 @@ enum Snapshots {
                      view: AnyView(screen(attentionDemo))),
         SnapshotCase("pekerjaan-baru", 1100, 820, settle: 1.2,
                      view: AnyView(NewJobSheet(model: newJobForm))),
+        SnapshotCase("tema-pekerjaan-baru", 1100, 1300, settle: 3, view: AnyView(NewJobSheet(model: themedForm))),
+        SnapshotCase("tema-pekerjaan-bebas", 980, 1300, settle: 2, view: AnyView(NewJobSheet(model: folderForm))),
         SnapshotCase("project-baru", 1100, 900, settle: 1.2, view: AnyView(NewJobSheet(model: folderForm))),
         SnapshotCase("project-rencana", 1440, 1200, settle: 3, view: AnyView(screen(folderJob(.plan)))),
         SnapshotCase("project-file-berubah", 1000, 900, settle: 3, view: AnyView(screen(folderJob(.conflict)))),
@@ -300,6 +302,12 @@ enum Snapshots {
         let model = AppModel.demo(speed: 0)
         _ = model.addFolder(sampleFolder("baru"))
         model.newJobText = "App untuk mencatat penjualan harian di toko"
+        return model
+    }
+
+    private static var themedForm: AppModel {
+        let model = folderForm
+        model.newJobTheme = DesignTheme.presets[1].theme
         return model
     }
 

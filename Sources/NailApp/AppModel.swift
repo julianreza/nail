@@ -53,6 +53,8 @@ final class AppModel {
     /// kehilangan ketikan.
     var showsNewJob = false
     var newJobText = ""
+    /// Tema untuk pekerjaan baru; `original` berarti Claude yang menentukan.
+    var newJobTheme = DesignTheme.original
     var newJobProject = ""
     var newJobWorkflowID: String?
 
@@ -273,6 +275,7 @@ final class AppModel {
 
     func beginNewJob(project: String? = nil) {
         newJobText = ""
+        newJobTheme = .original
         newJobWorkflowID = nil
         newJobProject = project ?? projectNames.first ?? "nail"
         showsNewJob = true
@@ -280,23 +283,23 @@ final class AppModel {
 
     /// Membuat pekerjaan. Project berfolder dikerjakan Claude asli, project contoh oleh agent contoh.
     @discardableResult
-    func startJob(project: String, title: String, request: String, workflow: Workflow) -> JobRunner {
-        let runner = addJob(project: project, title: title, request: request, workflow: workflow)
+    func startJob(project: String, title: String, request: String, workflow: Workflow, theme: DesignTheme? = nil) -> JobRunner {
+        let runner = addJob(project: project, title: title, request: request, workflow: workflow, theme: theme)
         select(.job(runner.id))
         runner.send(.start)
         return runner
     }
 
     /// Membuat pekerjaan tanpa memulainya, lalu membuka Jadwal dengan pekerjaan itu terpilih.
-    func prepareSchedule(project: String, title: String, request: String, workflow: Workflow) {
-        let runner = addJob(project: project, title: title, request: request, workflow: workflow)
+    func prepareSchedule(project: String, title: String, request: String, workflow: Workflow, theme: DesignTheme? = nil) {
+        let runner = addJob(project: project, title: title, request: request, workflow: workflow, theme: theme)
         schedulePicks = [Self.scheduleKey(runner.id, nil)]
         select(.schedule)
     }
 
-    private func addJob(project: String, title: String, request: String, workflow: Workflow) -> JobRunner {
+    private func addJob(project: String, title: String, request: String, workflow: Workflow, theme: DesignTheme?) -> JobRunner {
         let folder = folder(named: project)
-        let job = Job(project: project, title: title, request: request, workflow: workflow, folder: folder?.path)
+        let job = Job(project: project, title: title, request: request, workflow: workflow, folder: folder?.path, theme: theme)
         let runner = JobRunner(job: job, adapters: folder.map { agentsForFolder($0.url) } ?? adapters,
                                slots: slots, operations: FakeOperations())
         insert(runner)

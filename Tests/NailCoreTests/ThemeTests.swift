@@ -188,3 +188,27 @@ private let old = DesignScreen(id: "a", name: "A", html: """
     let again = JobRunner(saved: saved, adapters: [:], slots: AgentSlots(), operations: FakeOperations())
     #expect(again.job.designs[Stage.designID]?.allSatisfy(DesignTheme.fits) == true)
 }
+
+@MainActor @Test func themeChosenUpFrontReachesAgentAndDesign() {
+    let theme = DesignTheme(primary: 0xB4472A, backdrop: .cream)
+    var job = Job(project: "a", title: "a", request: "Kasir", workflow: Workflow.builtIns[0], folder: "/tidak/ada", theme: theme)
+    #expect(job.briefing.hasPrefix("Kasir\n") && job.briefing.contains("#B4472A") && job.briefing.contains("krem"))
+    #expect(!job.briefing.contains("Huruf") && job.request == "Kasir")
+    _ = job.apply(.start)
+    _ = job.apply(.conversationAccepted(stageID: "brainstorm", draft: "b"))
+    _ = job.apply(.conversationAccepted(stageID: "grill", draft: "g"))
+    _ = job.apply(.documentReady(stageID: "spec", text: "s"))
+    _ = job.apply(.approved(stageID: "spec"))
+    _ = job.apply(.designReady(stageID: Stage.designID, text: "Satu.", screens: [styled]))
+    #expect(job.documents[Stage.designID]?.contains("`--utama`: #B4472A") == true)
+    // Setelah desainnya ada, tema bisa berubah tanpa agent, jadi tidak dikirim lagi.
+    #expect(job.briefing == "Kasir")
+}
+
+@Test func themeIsIgnoredWithoutChoiceOrDesignStage() {
+    var workflow = Workflow.builtIns[0]
+    #expect(Job(project: "a", title: "a", request: "a", workflow: workflow, theme: .original).theme == nil)
+    workflow.stages.removeAll { $0.id == Stage.designID }
+    let job = Job(project: "a", title: "a", request: "a", workflow: workflow, theme: DesignTheme(backdrop: .dark))
+    #expect(job.theme == nil && job.briefing == "a")
+}

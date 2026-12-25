@@ -478,7 +478,7 @@ public final class JobRunner: Identifiable {
         // Tema ditambahkan Nail di atas desainnya, jadi agent merevisi nilai aslinya.
         if stageID == Stage.designID { documents[stageID] = documents[stageID].map(DesignTheme.withoutSection) }
         let request = AgentRequest(
-            jobID: job.id, stage: stage, ticket: ticket, request: job.request,
+            jobID: job.id, stage: stage, ticket: ticket, request: job.briefing,
             documents: documents, designs: job.designs,
             sessionID: talks ? sessions[stageID] : nil,
             message: (talks ? transcript(stageID) : nil) ?? message ?? revision ?? unanswered, comments: comments,

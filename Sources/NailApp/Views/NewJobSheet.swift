@@ -15,6 +15,7 @@ struct NewJobSheet: View {
     @State private var originalWorkflow: Workflow
     @State private var showsStages = false
     @State private var folderProblem: String?
+    @State private var showsThemeDetails = false
 
     init(model: AppModel) {
         self.model = model
@@ -47,6 +48,7 @@ struct NewJobSheet: View {
                 header
                 requestField
                 suggestionCard
+                if jobWorkflow.stage(Stage.designID) != nil { themeCard }
                 alternatives
                 startRow
             }
@@ -178,6 +180,60 @@ struct NewJobSheet: View {
         return "Alur ini dipilih sendiri; tahapnya bisa diubah untuk pekerjaan ini saja."
     }
 
+    // MARK: - Tema
+
+    /// Tema boleh dikosongkan; tanpa pilihan, Claude yang menentukan gayanya.
+    private var themeCard: some View {
+        HStack(alignment: .top, spacing: 24) {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Tema tampilan").font(.nail(16, .bold))
+                    Text("Bebas berarti Claude yang menentukan. Masih bisa diganti setelah desainnya jadi.")
+                        .font(.nail(13)).foregroundStyle(Theme.secondary)
+                }
+                DesignThemePicker(theme: Binding { model.newJobTheme } set: { model.newJobTheme = $0 }, unset: "Bebas",
+                                  showsDetails: showsThemeDetails)
+                KitButton(showsThemeDetails ? "Tutup rincian" : "Atur sendiri", role: .ghost, symbol: "slider.horizontal.3", compact: true) {
+                    showsThemeDetails.toggle()
+                }
+                .help("Pilih warna, latar, huruf, dan sudut satu per satu")
+            }
+            Spacer(minLength: 0)
+            if model.newJobTheme != .original {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Contoh").font(.nail(13)).foregroundStyle(Theme.secondary)
+                    DesignWebView(html: Self.sample.html, css: model.newJobTheme.css(for: Self.sample), pageWidth: 300,
+                                  picking: false, pins: []) { _, _ in }
+                        .frame(width: 210, height: 206)
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+                        .accessibilityLabel("Contoh tampilan dengan tema ini")
+                }
+            }
+        }
+        .kitCard(padding: 22, radius: Theme.sectionRadius)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Tema tampilan")
+    }
+
+    /// Layar kecil untuk melihat temanya; bagian yang bebas tampil abu-abu netral.
+    private static let sample = DesignScreen(id: "contoh", name: "Contoh", html: """
+        <!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><style>
+        :root{--utama:#6B7280;--di-atas-utama:#fff;--utama-teks:#4B5563;--latar:#F3F4F6;--permukaan:#fff;--teks:#1F2937;\
+        --teks-pelengkap:#5B6472;--garis:#DDE0E5;--huruf:-apple-system,system-ui,sans-serif;--sudut:10px}
+        *{box-sizing:border-box;margin:0}
+        body{background:var(--latar);color:var(--teks);font:15px/1.4 var(--huruf);padding:20px;height:100vh}
+        h1{font-size:22px;margin-bottom:14px}
+        .kartu{background:var(--permukaan);border:1px solid var(--garis);border-radius:var(--sudut);padding:14px;margin-bottom:12px}
+        .baris{display:flex;justify-content:space-between;font-weight:600}
+        small{font-size:13px;color:var(--teks-pelengkap)}
+        .harga{color:var(--utama-teks)}
+        .tombol{background:var(--utama);color:var(--di-atas-utama);border-radius:var(--sudut);padding:13px;text-align:center;font-weight:700}
+        </style></head><body><h1>Judul layar</h1>
+        <div class="kartu"><div class="baris"><span>Barang pertama</span><span class="harga">Rp18.000</span></div><small>Keterangan singkat</small></div>
+        <div class="kartu"><div class="baris"><span>Barang kedua</span><span class="harga">Rp12.000</span></div><small>Keterangan singkat</small></div>
+        <div class="tombol">Tombol utama</div></body></html>
+        """)
+
     // MARK: - Alternatives
 
     private var alternatives: some View {
@@ -288,13 +344,13 @@ struct NewJobSheet: View {
     private func start() {
         guard startBlocker == nil else { return }
         model.startJob(project: model.newJobProject, title: title(from: model.newJobText),
-                       request: model.newJobText, workflow: jobWorkflow)
+                       request: model.newJobText, workflow: jobWorkflow, theme: model.newJobTheme)
     }
 
     private func scheduleLater() {
         guard startBlocker == nil else { return }
         model.prepareSchedule(project: model.newJobProject, title: title(from: model.newJobText),
-                              request: model.newJobText, workflow: jobWorkflow)
+                              request: model.newJobText, workflow: jobWorkflow, theme: model.newJobTheme)
     }
 
     private func title(from request: String) -> String {

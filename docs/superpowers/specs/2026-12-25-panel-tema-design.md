@@ -34,6 +34,8 @@ Pemilik menentukan warna, huruf, dan gaya desain tanpa menulis kode warna, dan l
 - Kode QR selalu gelap di atas putih dengan pinggiran putih, juga di latar gelap.
 - Kalau Desain UI sudah disetujui, tema masih bisa diubah lewat layar tahapnya. Rencana ticket lalu ditandai "perlu ditinjau", seperti saat dokumen lain berubah.
 
+- Tema juga bisa dipilih di jendela Pekerjaan baru, kalau alurnya punya tahap Desain UI, dan boleh dikosongkan. Pilihannya dikirim ke agent bersama permintaan sampai desainnya ada, lalu dipakaikan Nail ke hasilnya.
+
 ## Tidak termasuk
 
 - Mengunggah logo, gambar acuan, atau font sendiri.

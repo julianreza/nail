@@ -25,11 +25,14 @@ enum ProjectCheck {
         check("folder project belum disentuh", (try? FileManager.default.contentsOfDirectory(atPath: project.path))?.isEmpty == true)
 
         let waiting = model.attention.count
-        let runner = model.startJob(project: model.newJobProject, title: "Kasir", request: "Catat penjualan", workflow: Workflow.builtIns[0])
+        let runner = model.startJob(project: model.newJobProject, title: "Kasir", request: "Catat penjualan", workflow: Workflow.builtIns[0],
+                                    theme: DesignTheme(backdrop: .dark))
         await drive(runner, model)
         check("pekerjaan nyata berhenti di rencana ticket", runner.job.isPlanSaved && runner.ownerDecision == nil)
         check("rencana tersimpan tidak dihitung Butuh Anda", !model.attention.contains { $0.jobID == runner.id } && waiting > 0)
         let folder = project.appending(path: "docs/ai/kasir")
+        check("tema yang dipilih di awal langsung dipakai desainnya",
+              runner.job.theme?.backdrop == .dark && runner.job.documents[Stage.designID]?.contains("`--latar`: #17191C") == true)
         let written = (FileManager.default.enumerator(atPath: folder.path)?.allObjects as? [String] ?? []).filter { $0.hasSuffix(".md") }
         check("dokumen dan ticket ada di docs/ai", written.count == 4 + runner.job.tickets.count)
 
@@ -61,9 +64,13 @@ enum ProjectCheck {
         for index in workflow.stages.indices { workflow.stages[index].model = "haiku" }
         let start = Date()
         let runner = model.startJob(project: model.newJobProject, title: "Catat penjualan",
-                                    request: request ?? "App web sangat sederhana untuk mencatat penjualan toko kecil. Satu halaman, satu pemakai.", workflow: workflow)
+                                    request: request ?? "App web sangat sederhana untuk mencatat penjualan toko kecil. Satu halaman, satu pemakai.", workflow: workflow,
+                                    theme: DesignTheme.presets[1].theme)
         await drive(runner, model) { print(String(format: "  %3.0f dtk  %@", Date().timeIntervalSince(start), $0)) }
         check("Claude asli sampai rencana ticket", runner.job.isPlanSaved)
+        let screens = runner.job.designs[Stage.designID] ?? []
+        check("desain mengikuti tema pilihan dan bisa diganti lagi",
+              !screens.isEmpty && screens.allSatisfy { DesignTheme.fits($0) && $0.html.localizedCaseInsensitiveContains("#B4472A") })
         check("rencana ticketnya sah", !checkTicketPlan(runner.job.tickets, specPoints: runner.job.specPoints).contains(where: \.blocksApproval))
         check("ada ticket Layar", runner.job.tickets.contains(where: \.isScreen))
         check("dokumen tersimpan tanpa masalah", runner.filesError == nil && runner.conflicts.isEmpty && runner.files.folder != nil)

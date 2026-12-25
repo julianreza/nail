@@ -105,6 +105,22 @@ public struct DesignTheme: Codable, Hashable, Sendable {
         return kept.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Pilihan pemilik dalam kata-kata, untuk agent yang belum punya layarnya.
+    var summary: String {
+        var lines: [String] = []
+        if let primary { lines.append("- Warna utama: \(Self.hex(primary))") }
+        if let backdrop {
+            let name = switch backdrop { case .light: "terang"; case .cream: "krem hangat"; case .dark: "gelap" }
+            lines.append("- Latar: \(name), halaman \(Self.hex(Self.colors(backdrop).page)) dan kartu \(Self.hex(Self.colors(backdrop).surface))")
+        }
+        if let typeface {
+            let name = switch typeface { case .clean: "bersih tanpa kait"; case .classic: "klasik berkait"; case .round: "bulat dan ramah" }
+            lines.append("- Huruf: \(name) (\(Self.family(typeface)))")
+        }
+        if let corners { lines.append("- Sudut tombol dan kartu: \(Self.radius(corners))") }
+        return lines.joined(separator: "\n")
+    }
+
     // MARK: - Nilai
 
     private func overrides(for html: String) -> [(name: String, value: String)] {

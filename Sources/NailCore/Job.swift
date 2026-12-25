@@ -42,7 +42,8 @@ public struct Job: Identifiable, Codable, Sendable {
     public private(set) var specPoints: [String]
     public private(set) var combinedTests: CombinedTests?
 
-    public init(project: String, title: String, request: String, workflow: Workflow, folder: String? = nil) {
+    public init(project: String, title: String, request: String, workflow: Workflow, folder: String? = nil,
+                theme: DesignTheme? = nil) {
         self.folder = folder
         self.id = UUID()
         self.project = project
@@ -54,6 +55,8 @@ public struct Job: Identifiable, Codable, Sendable {
         self.documents = [:]
         self.tickets = []
         self.specPoints = []
+        // Tanpa tahap Desain UI, tema tidak punya tempat dipakai.
+        self.theme = theme == .original || workflow.stage(Stage.designID) == nil ? nil : theme
     }
 
     public func stage(_ id: String) -> Stage? { workflow.stage(id) }
@@ -64,6 +67,13 @@ public struct Job: Identifiable, Codable, Sendable {
     /// Rencana ticket pekerjaan nyata sudah ada, dan menunggu Develop tersedia.
     public var isPlanSaved: Bool {
         folder != nil && workflow.stages.contains { $0.kind == .ticketSplit && stageStatus[$0.id] == .waitingOwner }
+    }
+
+    /// Permintaan untuk agent. Tema yang dipilih sejak awal ikut dikirim sampai desainnya ada, supaya
+    /// gayanya direncanakan dari awal dan tidak ditanyakan lagi. Setelah itu Nail yang memakaikannya.
+    var briefing: String {
+        guard let theme, designs[Stage.designID] == nil else { return request }
+        return "\(request)\n\nTema tampilan yang sudah dipilih pemilik, jangan ditanyakan lagi:\n\(theme.summary)"
     }
 
     /// Desain yang disimpan sebelum ada tema ikut disiapkan saat pekerjaannya dibuka lagi.
