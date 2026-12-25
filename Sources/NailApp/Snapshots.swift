@@ -56,7 +56,6 @@ enum Snapshots {
         SnapshotCase("kru-butuh-anda", 1440, 900, view: AnyView(screen(needsOwnerCrew))),
         SnapshotCase("kru-selesai", 1440, 900, view: AnyView(screen(finishedCrew))),
         SnapshotCase("tetes", 1100, 560, view: AnyView(tetes)),
-        SnapshotCase("tetes-kosong", 1000, 640, view: AnyView(screen(AppModel()))),
         SnapshotCase("tetes-judul-panjang", 1000, 640, view: AnyView(screen(longTitle))),
         SnapshotCase("rel-status", 1200, 400, view: AnyView(railStatuses)),
         SnapshotCase("percakapan", 1440, 900, view: AnyView(screen(demo(selecting: "Laporan bulanan")))),
