@@ -110,7 +110,8 @@ struct JobView: View {
     }
 
     private var jobHeader: some View {
-        HStack(alignment: .top, spacing: 16) {
+        HStack(spacing: 16) {
+            Tetes(mood(of: runner), size: 72).id(job.id)
             VStack(alignment: .leading, spacing: 2) {
                 Text(job.title)
                     .font(.system(size: 28, weight: .bold))

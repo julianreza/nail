@@ -77,7 +77,8 @@ struct RootView: View {
         case .attention:
             AttentionView(model: model)
         case .jobs:
-            EmptyState(title: "Belum ada pekerjaan", detail: "Tekan Pekerjaan baru untuk memulai.", symbol: "square.stack")
+            EmptyState(title: "Belum ada pekerjaan", detail: "Tekan Pekerjaan baru untuk memulai.",
+                       mascot: Tetes(.idle, size: 160, enters: true))
                 .frame(maxWidth: 420)
                 .padding(32)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

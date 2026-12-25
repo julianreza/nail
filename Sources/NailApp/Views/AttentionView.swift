@@ -7,6 +7,8 @@ struct AttentionView: View {
     let model: AppModel
 
     private var items: [Attention] { model.attention }
+    /// Bertambah setiap ada keputusan baru, supaya Tetes melambai lagi.
+    @State private var calls = 0
 
     var body: some View {
         ScrollView {
@@ -30,6 +32,9 @@ struct AttentionView: View {
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onChange(of: items.map(\.id)) { old, new in
+            if !Set(new).subtracting(old).isEmpty { calls += 1 }
+        }
     }
 
     private var inbox: some View {
@@ -43,13 +48,16 @@ struct AttentionView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("Butuh Anda")
-                .font(.system(size: 28, weight: .bold))
-                .tracking(-0.03)
-            Text("Semua keputusan dari semua project, di satu tempat")
-                .font(.nail(14))
-                .foregroundStyle(Theme.secondary)
+        HStack(spacing: 16) {
+            if !items.isEmpty { Tetes(.waiting, size: 72, pulse: calls) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Butuh Anda")
+                    .font(.system(size: 28, weight: .bold))
+                    .tracking(-0.03)
+                Text("Semua keputusan dari semua project, di satu tempat")
+                    .font(.nail(14))
+                    .foregroundStyle(Theme.secondary)
+            }
         }
     }
 
@@ -115,7 +123,7 @@ private struct AttentionInbox: View {
                 EmptyState(
                     title: "Tidak ada yang menunggu",
                     detail: "Agent terus bekerja. Anda diberi tahu kalau ada keputusan baru.",
-                    symbol: "checkmark"
+                    mascot: Tetes(.done, size: 112)
                 )
                 .padding(.top, 6)
             } else {

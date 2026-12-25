@@ -44,7 +44,7 @@ struct DashboardScreen: View {
             }
             pair(wide) {
                 WeekCard(days: workDays(model.records, openWaits: model.openWaits, days: 7, now: now))
-                WaitingCard(model: model)
+                WaitingCard(model: model, hasMascot: !summary.jobs.isEmpty)
             }
         }
     }
@@ -120,7 +120,7 @@ private struct WorkDropsCard: View {
             }
             if shown.isEmpty {
                 EmptyState(title: "Belum ada yang dikerjakan",
-                           detail: "Setiap pekerjaan muncul di sini sebagai tetes saat agent mulai bekerja.", symbol: "drop")
+                           detail: "Setiap pekerjaan muncul di sini sebagai tetes saat agent mulai bekerja.", mascot: Tetes(.idle, size: 112))
                     .frame(maxHeight: .infinity)
             } else {
                 WorkDrops(span: span, drops: shown) { model.select(.job($0)) }
@@ -418,6 +418,8 @@ private struct WeekCard: View {
 
 private struct WaitingCard: View {
     let model: AppModel
+    /// Satu layar satu Tetes: kalau kartu waktunya juga kosong, Tetes ada di sana.
+    let hasMascot: Bool
     private static let limit = 3
 
     var body: some View {
@@ -431,7 +433,8 @@ private struct WaitingCard: View {
                 }
             }
             if items.isEmpty {
-                EmptyState(title: "Tidak ada yang menunggu", detail: "Keputusan baru dari agent muncul di sini.", symbol: "checkmark")
+                EmptyState(title: "Tidak ada yang menunggu", detail: "Keputusan baru dari agent muncul di sini.", symbol: "checkmark",
+                           mascot: hasMascot ? Tetes(.done, size: 112) : nil)
                     .frame(maxHeight: .infinity)
             }
             ForEach(items.prefix(Self.limit)) { row($0) }

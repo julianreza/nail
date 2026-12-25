@@ -156,7 +156,7 @@ private struct TimelineChart: View {
         VStack(alignment: .leading, spacing: 22) {
             if lanes.isEmpty {
                 EmptyState(title: "Belum ada yang berjalan",
-                           detail: "Setiap kali agent bekerja, waktunya muncul di sini.", symbol: "clock")
+                           detail: "Setiap kali agent bekerja, waktunya muncul di sini.", mascot: Tetes(.idle, size: 112))
             } else {
                 axis(range)
                 ForEach(lanes) { lane($0, range: range) }

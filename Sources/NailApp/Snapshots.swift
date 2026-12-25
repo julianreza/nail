@@ -55,6 +55,9 @@ enum Snapshots {
                 .background(Theme.base).foregroundStyle(Theme.text))),
         SnapshotCase("kru-butuh-anda", 1440, 900, view: AnyView(screen(needsOwnerCrew))),
         SnapshotCase("kru-selesai", 1440, 900, view: AnyView(screen(finishedCrew))),
+        SnapshotCase("tetes", 1100, 560, view: AnyView(tetes)),
+        SnapshotCase("tetes-kosong", 1000, 640, view: AnyView(screen(AppModel()))),
+        SnapshotCase("tetes-judul-panjang", 1000, 640, view: AnyView(screen(longTitle))),
         SnapshotCase("rel-status", 1200, 400, view: AnyView(railStatuses)),
         SnapshotCase("percakapan", 1440, 900, view: AnyView(screen(demo(selecting: "Laporan bulanan")))),
         SnapshotCase("rencana-ticket-bermasalah", 1440, 900,
@@ -490,6 +493,32 @@ private extension Snapshots {
         _ = job.apply(.ticketFailed(ticketID: "T16", .quotaExceeded))
         return shown(job)
     }()
+
+    /// Tetes di setiap suasana, dalam ukuran terbesar dan terkecilnya.
+    static var tetes: some View {
+        HStack(spacing: 20) {
+            ForEach([Mood.idle, .working, .waiting, .done, .failed], id: \.self) { mood in
+                VStack(spacing: 70) {
+                    Tetes(mood, size: 160)
+                    Tetes(mood, size: 72)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(40)
+        .frame(maxHeight: .infinity)
+        .background(Theme.base)
+    }
+
+    static var longTitle: AppModel {
+        var job = Job(project: "nail", title: "Pindahkan seluruh pembayaran lama ke penyedia baru tanpa menghentikan layanan pelanggan",
+                      request: "x", workflow: Workflow.builtIns[0])
+        _ = job.apply(.start)
+        _ = job.apply(.conversationAccepted(stageID: "brainstorm", draft: "# Ide"))
+        _ = job.apply(.conversationAccepted(stageID: "grill", draft: "# Grill"))
+        _ = job.apply(.stageFailed(stageID: "spec", .notInstalled))
+        return shown(job)
+    }
 
     static var needsOwnerCrew: AppModel {
         var job = frozenFeatureJob
