@@ -159,6 +159,7 @@ struct TicketPlanView: View {
                     Text(ticket.id).font(.nail(12, .bold)).foregroundStyle(Theme.secondary)
                     Text(ticket.title).font(.nail(15, .bold))
                     Spacer(minLength: 4)
+                    if ticket.isScreen { screenLabel }
                     if count > 0 {
                         Label("\(count)", systemImage: "text.bubble").font(.nail(12, .bold)).foregroundStyle(Theme.coralText)
                     }
@@ -187,8 +188,16 @@ struct TicketPlanView: View {
         .accessibilityAddTraits(isPicked ? .isSelected : [])
     }
 
+    private var screenLabel: some View {
+        Label("Layar", systemImage: "macwindow")
+            .font(.nail(12, .bold))
+            .foregroundStyle(Theme.coralText)
+            .fixedSize()
+    }
+
     private func spoken(_ ticket: Ticket, comments: Int) -> String {
         var parts = ["\(ticket.id) \(ticket.title)"]
+        if ticket.isScreen { parts.append("layar dengan data tiruan") }
         if readOnly { parts.append(ticket.statusLabel(in: job.workflow)) }
         if !ticket.dependsOn.isEmpty { parts.append("menunggu \(names(ticket.dependsOn))") }
         if comments > 0 { parts.append("\(comments) komentar") }
@@ -222,6 +231,7 @@ struct TicketPlanView: View {
             HStack(spacing: 12) {
                 TicketTag(id: ticket.id)
                 Text(ticket.title).font(.nail(16, .bold))
+                if ticket.isScreen { screenLabel.help("Tampilannya dibuat lebih dulu dengan data tiruan") }
                 Spacer(minLength: 8)
                 if readOnly {
                     KitButton("Buka ticket", symbol: "arrow.up.forward") {

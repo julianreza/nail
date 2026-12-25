@@ -41,6 +41,8 @@ public struct Ticket: Identifiable, Codable, Hashable, Sendable {
     /// Poin spec yang dicakup, misalnya S1.
     public var covers: [String]
     public var dependsOn: [String]
+    /// Membuat tampilan yang bisa dibuka dengan data tiruan, jadi sebaiknya dikerjakan lebih dulu.
+    public var isScreen: Bool
     public var status: TicketStatus = .queued
     /// Tahap yang sudah dijadwalkan atau sedang berjalan.
     public var currentStageID: String?
@@ -52,13 +54,15 @@ public struct Ticket: Identifiable, Codable, Hashable, Sendable {
     public var findings: [String] = []
     public var hasRetriedConflict = false
 
-    public init(id: String, title: String, body: String = "", doneWhen: [String] = [], covers: [String] = [], dependsOn: [String] = []) {
+    public init(id: String, title: String, body: String = "", doneWhen: [String] = [], covers: [String] = [], dependsOn: [String] = [],
+                isScreen: Bool = false) {
         self.id = id
         self.title = title
         self.body = body
         self.doneWhen = doneWhen
         self.covers = covers
         self.dependsOn = dependsOn
+        self.isScreen = isScreen
     }
 }
 
@@ -68,9 +72,14 @@ public enum TicketPlanIssue: Hashable, Sendable {
     case unknownDependency(ticket: String, dependency: String)
     case cycle([String])
     case uncovered(String)
+    /// Ticket Layar menunggu ticket yang bukan Layar.
+    case screenWaits(ticket: String, dependency: String)
 
     public var blocksApproval: Bool {
-        if case .uncovered = self { false } else { true }
+        switch self {
+        case .uncovered, .screenWaits: false
+        default: true
+        }
     }
 
     public var message: String {
@@ -81,6 +90,8 @@ public enum TicketPlanIssue: Hashable, Sendable {
         case .cycle(let ids) where ids.count == 1: "\(ids[0]) menunggu dirinya sendiri."
         case .cycle(let ids): "\(ids.joined(separator: ", ")) saling menunggu, jadi tidak ada yang bisa mulai."
         case .uncovered(let point): "Poin \(point) di spec belum memiliki ticket."
+        case .screenWaits(let ticket, let dependency):
+            "Layar \(ticket) menunggu \(dependency) yang bukan layar, jadi tampilannya baru jadi belakangan."
         }
     }
 }
@@ -120,5 +131,9 @@ public func checkTicketPlan(_ tickets: [Ticket], specPoints: [String]) -> [Ticke
 
     let covered = Set(tickets.flatMap(\.covers))
     issues += specPoints.filter { !covered.contains($0) }.map(TicketPlanIssue.uncovered)
+    let others = Set(tickets.filter { !$0.isScreen }.map(\.id))
+    issues += tickets.filter(\.isScreen).compactMap { ticket in
+        ticket.dependsOn.first(where: others.contains).map { .screenWaits(ticket: ticket.id, dependency: $0) }
+    }
     return issues
 }

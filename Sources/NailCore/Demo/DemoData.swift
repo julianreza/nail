@@ -13,7 +13,9 @@ public enum DemoData {
                 let reply = request.message.map { "Baik, saya masukkan ke draf: \($0.prefix(60))" }
                     ?? "Saya mulai dari pertanyaan paling dasar."
                 return [.init(delay: pause, event: .activity("Menulis draf \(request.stage.name)")),
-                        .init(event: .finished(.conversation(reply: reply, draft: draft)))]
+                        .init(event: .finished(.conversation(
+                            reply: reply, draft: draft,
+                            questions: request.message == nil ? questions(for: request.stage.id) : [])))]
 
             case .document where request.stage.id == "desain-ui":
                 let revised = request.message != nil
@@ -112,7 +114,7 @@ public enum DemoData {
                 ChatMessage(fromOwner: true, text: "Buat salinan baru, laporan lama tidak berubah."),
                 ChatMessage(fromOwner: false, text: "Saya tulis dua keputusan itu ke draf."),
             ],
-        ], drafts: ["grill": Self.document(for: "grill")])
+        ], drafts: ["grill": Self.document(for: "grill")], questions: ["grill": questions(for: "grill")])
 
         let login = runner(loginBugJob(), [
             PastRun("cari-penyebab", from: 190, minutes: 16),
@@ -135,6 +137,20 @@ public enum DemoData {
         ])
         kasirPonsel.seedChats(["brainstorm": brainstormChat, "grill": grillChat])
         return [qris, laporan, login, kasir, kasirPonsel]
+    }
+
+    private static func questions(for stageID: String) -> [AgentQuestion] {
+        switch stageID {
+        case "brainstorm":
+            [AgentQuestion("Siapa yang paling sering memakainya?", options: ["Saya sendiri", "Kasir", "Pembeli"]),
+             AgentQuestion("Apa yang harus langsung terlihat saat dibuka?",
+                           options: ["Penjualan hari ini", "Tombol transaksi baru", "Pembayaran yang belum masuk"]),
+             AgentQuestion("Dari mana datanya masuk?", options: ["Diketik satu per satu", "Impor dari file"])]
+        case "grill":
+            [AgentQuestion("Kalau internet toko putus, apa yang boleh dilakukan kasir?",
+                           options: ["Tetap mencatat, dikirim nanti", "Hanya melihat data", "Berhenti sampai tersambung"])]
+        default: []
+        }
     }
 
     /// Percakapan tahap yang sudah selesai, supaya layarnya tidak kosong saat dibuka lagi.
@@ -254,12 +270,13 @@ public enum DemoData {
     private static let tickets = [
         Ticket(id: "T01", title: "Login", body: "Kasir masuk dengan akunnya sebelum menerima pembayaran.",
                doneWhen: ["Akun yang benar bisa masuk", "Sandi yang salah menampilkan pesan yang jelas"], covers: ["S1"]),
-        Ticket(id: "T02", title: "Bayar", body: "Pembeli memindai kode QR dan kasir melihat statusnya berubah.",
-               doneWhen: ["Nominal di kode QR sama dengan total", "Status berubah setelah pembayaran masuk"], covers: ["S2"]),
+        Ticket(id: "T02", title: "Bayar", body: "Layar bayar dengan kode QR dan statusnya, memakai data tiruan.",
+               doneWhen: ["Nominal di kode QR sama dengan total", "Status berubah setelah pembayaran tiruan masuk"], covers: ["S2"], isScreen: true),
         Ticket(id: "T03", title: "Laporan", body: "Pemilik melihat daftar penjualan beserta totalnya.",
                doneWhen: ["Penjualan bisa disaring per tanggal", "Total sama dengan jumlah barisnya"], covers: ["S3"]),
-        Ticket(id: "T04", title: "Rekap harian", body: "Total pembayaran dirangkum otomatis per hari.",
-               doneWhen: ["Setiap hari memiliki satu total", "Hari tanpa penjualan tampil nol"], covers: ["S4"], dependsOn: ["T02"]),
+        Ticket(id: "T04", title: "Rekap harian", body: "Total pembayaran dirangkum otomatis per hari, dan layar Bayar memakai data asli.",
+               doneWhen: ["Setiap hari memiliki satu total", "Hari tanpa penjualan tampil nol", "Layar Bayar tidak lagi memakai data tiruan"],
+               covers: ["S2", "S4"], dependsOn: ["T02"]),
     ]
 
     // MARK: - Dokumen contoh

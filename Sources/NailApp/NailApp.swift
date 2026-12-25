@@ -539,6 +539,34 @@ enum DemoRun {
 
         // Layar Spec: pilih poin, tulis komentar, lalu minta revisi.
         let report = model.runners[1]
+        // Kartu pertanyaan: pilih, ketik sendiri, pilih lagi, lalu kirim dengan klik sungguhan.
+        // Lewat Dashboard, supaya halamannya tidak lagi tergulung dari pemeriksaan sebelumnya.
+        model.select(.dashboard)
+        try? await Task.sleep(for: .milliseconds(900))
+        model.select(.job(report.id))
+        try? await Task.sleep(for: .seconds(1))
+        let asked = report.questions["grill"] ?? []
+        func picked() -> QuestionAnswer? { model.answers(to: asked, jobID: report.id, stageID: "grill")[0] }
+        check("bilah Lanjut mengingatkan pertanyaan yang belum dijawab",
+              report.caption(for: .proceed(stageID: "grill")).hasPrefix("Masih ada pertanyaan"))
+        await click(1297, 849)
+        check("Kirim jawaban terkunci sebelum ada jawaban", report.questions["grill"]?.count == 1)
+        await click(638, 727)
+        check("klik pilihan menjawab pertanyaan", picked() == .option("Tetap mencatat, dikirim nanti"))
+        await click(700, 781)
+        for letter in "kas" { await press(String(letter), 0) }
+        check("mengetik sendiri melepas pilihan", picked() == .own("kas"))
+        await click(835, 727)
+        check("memilih lagi mengganti teks sendiri", picked() == .option("Hanya melihat data"))
+        model.select(.dashboard)
+        model.select(.job(report.id))
+        try? await Task.sleep(for: .seconds(1))
+        check("pilihan tidak hilang saat pindah layar", picked() == .option("Hanya melihat data"))
+        await click(1297, 849)
+        _ = await wait { !report.thinking.contains("grill") }
+        check("Kirim jawaban mengirim pertanyaan beserta jawabannya dan menutup kartu",
+              report.chats["grill"]?.last(where: \.fromOwner)?.text == "\(asked[0].text)\nHanya melihat data"
+              && report.questions["grill"] == nil && picked() == nil)
         report.acceptConversation(stageID: "grill")
         model.select(.job(report.id))
         _ = await wait { report.job.stageStatus["spec"] == .waitingOwner }

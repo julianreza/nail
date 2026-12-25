@@ -77,6 +77,8 @@ public final class JobRunner: Identifiable {
     public private(set) var thinking: Set<String> = []
     /// Draf terakhir per tahap Percakapan, dipakai tombol Lanjut dan panel draf.
     public private(set) var drafts: [String: String] = [:]
+    /// Pertanyaan agent yang belum dijawab, per tahap Percakapan.
+    public private(set) var questions: [String: [AgentQuestion]] = [:]
     /// Komentar pemilik pada layar desain, per tahap.
     public private(set) var designComments: [String: [DesignComment]] = [:]
     /// Komentar pemilik pada rencana ticket.
@@ -284,8 +286,10 @@ public final class JobRunner: Identifiable {
         }
     }
 
-    func seedChats(_ value: [String: [ChatMessage]], drafts: [String: String] = [:]) {
+    func seedChats(_ value: [String: [ChatMessage]], drafts: [String: String] = [:],
+                   questions: [String: [AgentQuestion]] = [:]) {
         chats = value
+        self.questions = questions
         self.drafts.merge(drafts) { _, new in new }
     }
 
@@ -339,6 +343,7 @@ public final class JobRunner: Identifiable {
         }
         let ticket = ticketID.flatMap { id in job.tickets.first { $0.id == id } }
         let talks = stage.kind == .conversation
+        if talks { questions[stageID] = nil }
         // Dibaca di sini, supaya tahap yang diulang setelah gagal tetap mengerjakan revisinya.
         let comments = ticketID == nil ? openComments(stageID) : []
         let onTickets = ticketID == nil ? openTicketComments(stageID) : []
@@ -449,9 +454,11 @@ public final class JobRunner: Identifiable {
             close(request.runID, .succeeded)
         }
         switch result {
-        case .conversation(let reply, let draft):
+        case .conversation(let reply, let draft, let asked):
             chats[request.stage.id, default: []].append(ChatMessage(fromOwner: false, text: reply))
             drafts[request.stage.id] = draft
+            let clean = AgentQuestion.cleaned(asked)
+            questions[request.stage.id] = clean.isEmpty ? nil : clean
         case .document(let text):
             resolveDocumentComments(request)
             apply(.documentReady(stageID: request.stage.id, text: text))

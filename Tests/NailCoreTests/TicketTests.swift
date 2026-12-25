@@ -27,3 +27,18 @@ import Testing
     #expect(double == [.duplicateID("T01")] && double[0].blocksApproval)
     #expect(checkTicketPlan([], specPoints: ["S1"]) == [.empty])
 }
+
+@Test func screenWaitingForOtherWorkIsOnlyAWarning() {
+    let plan = [Ticket(id: "T01", title: "Data"),
+                Ticket(id: "T02", title: "Layar bayar", dependsOn: ["T01"], isScreen: true),
+                Ticket(id: "T03", title: "Layar rekap", dependsOn: ["T02"], isScreen: true),
+                Ticket(id: "T04", title: "Rekap", dependsOn: ["T03"])]
+    let issues = checkTicketPlan(plan, specPoints: [])
+    #expect(issues == [.screenWaits(ticket: "T02", dependency: "T01")])
+    #expect(!issues[0].blocksApproval)
+}
+
+@Test func screenWaitingForAMissingTicketGetsOneIssue() {
+    let plan = [Ticket(id: "T01", title: "Layar", dependsOn: ["T09"], isScreen: true)]
+    #expect(checkTicketPlan(plan, specPoints: []) == [.unknownDependency(ticket: "T01", dependency: "T09")])
+}

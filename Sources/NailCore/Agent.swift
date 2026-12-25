@@ -43,7 +43,7 @@ public struct AgentRequest: Sendable {
 }
 
 public enum AgentResult: Sendable {
-    case conversation(reply: String, draft: String)
+    case conversation(reply: String, draft: String, questions: [AgentQuestion] = [])
     case document(String)
     /// Dokumen tahap beserta layar yang bisa dilihat dan dikomentari.
     case design(String, screens: [DesignScreen])

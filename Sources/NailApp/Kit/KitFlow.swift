@@ -19,13 +19,19 @@ struct KitFlow: Layout {
         for row in arrange(subviews, in: bounds.width) {
             var x = bounds.minX
             for item in row.items {
-                let size = subviews[item].sizeThatFits(.unspecified)
+                let size = fit(subviews[item], in: bounds.width)
                 subviews[item].place(at: CGPoint(x: x, y: y + (row.height - size.height) / 2),
                                      anchor: .topLeading, proposal: ProposedViewSize(size))
                 x += size.width + spacing
             }
             y += row.height + rowSpacing
         }
+    }
+
+    /// Ukuran wajar isi; yang lebih lebar dari barisnya dibungkus supaya tidak keluar.
+    private func fit(_ subview: LayoutSubview, in width: CGFloat) -> CGSize {
+        let size = subview.sizeThatFits(.unspecified)
+        return size.width > width ? subview.sizeThatFits(ProposedViewSize(width: width, height: nil)) : size
     }
 
     private struct Row {
@@ -38,7 +44,7 @@ struct KitFlow: Layout {
         var rows: [Row] = []
         var row = Row()
         for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.unspecified)
+            let size = fit(subviews[index], in: width)
             let needed = row.items.isEmpty ? size.width : row.width + spacing + size.width
             if !row.items.isEmpty && needed > width {
                 rows.append(row)

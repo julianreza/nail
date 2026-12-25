@@ -66,6 +66,8 @@ enum Snapshots {
         SnapshotCase("tahap-selesai-ticket", 1440, 900, settle: 2, view: AnyView(screen(reopened("Pembayaran QRIS", "ticket")))),
         SnapshotCase("tahap-selesai-kerja", 1440, 900, settle: 2, view: AnyView(screen(reopened("Tombol login mati", "test")))),
         SnapshotCase("percakapan", 1440, 900, view: AnyView(screen(demo(selecting: "Laporan bulanan")))),
+        SnapshotCase("pertanyaan", 1440, 1300, view: AnyView(screen(questionDemo))),
+        SnapshotCase("pertanyaan-sempit", 1000, 1700, view: AnyView(screen(questionDemo))),
         SnapshotCase("spec-poin", 1440, 1200, settle: 3, view: AnyView(screen(specReview))),
         SnapshotCase("spec-poin-sempit", 1000, 1700, settle: 3, view: AnyView(screen(specReview))),
         SnapshotCase("dokumen-polos", 1440, 900, settle: 3, view: AnyView(screen(plainDocument))),
@@ -152,6 +154,30 @@ enum Snapshots {
         return model
     }
 
+    /// Three questions waiting: one picked, one typed, one with an option longer than its row.
+    private static var questionDemo: AppModel {
+        let asked = [
+            AgentQuestion("Siapa yang paling sering memakainya?", options: ["Saya sendiri", "Kasir", "Pembeli"]),
+            AgentQuestion("Seberapa lengkap versi pertamanya?", options: [
+                "Dasar: catat penjualan dan lihat total harian",
+                "Lengkap: ditambah daftar produk, stok, laporan per periode, beberapa cabang, dan pengguna dengan peran yang berbeda-beda",
+            ]),
+            AgentQuestion("Dari mana datanya masuk?", options: ["Diketik satu per satu", "Impor dari file"]),
+        ]
+        let adapter = FakeAdapter { _ in
+            [.init(event: .finished(.conversation(reply: "Tiga hal dulu supaya arahnya jelas.",
+                                                  draft: "# Brainstorm", questions: asked)))]
+        }
+        let job = Job(project: "toko", title: "Aplikasi kasir", request: "Saya punya ide aplikasi kasir.",
+                      workflow: Workflow.builtIns[0])
+        let runner = JobRunner(job: job, adapters: [.claude: adapter], slots: AgentSlots(), operations: FakeOperations())
+        runner.send(.start)
+        let model = AppModel(runners: [runner])
+        model.setAnswers([0: .option("Kasir"), 2: .own("Dari mesin kasir lama")], to: asked,
+                         jobID: runner.id, stageID: "brainstorm")
+        return model
+    }
+
     /// A document without numbered points, with a comment on the whole document.
     private static var plainDocument: AppModel {
         let sample = demo(selecting: "Tombol login mati").selected!.job
@@ -189,7 +215,8 @@ enum Snapshots {
         _ = job.apply(.approved(stageID: "spec"))
         _ = job.apply(.skipped(stageID: "desain-ui"))
         _ = job.apply(.ticketsProposed(sample.tickets.map {
-            Ticket(id: $0.id, title: $0.title, body: $0.body, doneWhen: $0.doneWhen, covers: $0.covers, dependsOn: $0.dependsOn)
+            Ticket(id: $0.id, title: $0.title, body: $0.body, doneWhen: $0.doneWhen, covers: $0.covers, dependsOn: $0.dependsOn,
+                   isScreen: $0.isScreen)
         }, specPoints: ["S1", "S2", "S3", "S4"]))
         let runner = JobRunner(job: job, adapters: [:], slots: AgentSlots(), operations: FakeOperations())
         runner.comment(onTicket: job.tickets[0], text: "Kasir tetap masuk setelah app ditutup.")

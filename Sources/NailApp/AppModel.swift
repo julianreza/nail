@@ -46,6 +46,8 @@ final class AppModel {
     /// Teks yang belum dikirim, disimpan per pekerjaan dan per tahap supaya tidak
     /// terbawa ke pekerjaan lain dan tidak hilang saat pindah layar.
     private var composerText: [ComposerKey: String] = [:]
+    /// Jawaban yang belum dikirim, beserta pertanyaannya supaya tidak terbawa ke pertanyaan baru.
+    private var answerDrafts: [ComposerKey: AnswerDraft] = [:]
 
     /// Isi formulir Pekerjaan baru, disimpan di sini supaya sheet bisa ditutup tanpa
     /// kehilangan ketikan.
@@ -75,6 +77,11 @@ final class AppModel {
     private(set) var settings: AppSettings
     /// `nil` berarti setelan tidak dibaca dan tidak disimpan, untuk foto dan pemeriksaan.
     @ObservationIgnored private let defaults: UserDefaults?
+
+    private struct AnswerDraft {
+        let questions: [AgentQuestion]
+        let answers: [Int: QuestionAnswer]
+    }
 
     struct ComposerKey: Hashable {
         let jobID: UUID
@@ -226,6 +233,17 @@ final class AppModel {
 
     func setText(_ text: String, jobID: UUID, stageID: String) {
         composerText[ComposerKey(jobID: jobID, stageID: stageID)] = text
+    }
+
+    func answers(to questions: [AgentQuestion], jobID: UUID, stageID: String) -> [Int: QuestionAnswer] {
+        guard let draft = answerDrafts[ComposerKey(jobID: jobID, stageID: stageID)],
+              draft.questions == questions else { return [:] }
+        return draft.answers
+    }
+
+    func setAnswers(_ answers: [Int: QuestionAnswer], to questions: [AgentQuestion], jobID: UUID, stageID: String) {
+        answerDrafts[ComposerKey(jobID: jobID, stageID: stageID)] =
+            answers.isEmpty ? nil : AnswerDraft(questions: questions, answers: answers)
     }
 
     // MARK: - Pekerjaan baru
@@ -547,6 +565,9 @@ extension JobRunner {
         case .proceed(let stageID):
             if thinking.contains(stageID) {
                 return "Agent sedang menjawab. Tunggu balasannya sebelum menekan Lanjut."
+            }
+            if questions[stageID]?.isEmpty == false {
+                return "Masih ada pertanyaan yang belum dijawab. Lanjutkan tanpa menjawab?"
             }
             return "\(job.stage(stageID)?.name ?? stageID) sudah punya draf. Lanjutkan?"
         case .satisfied(let stageID):

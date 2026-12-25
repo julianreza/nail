@@ -14,6 +14,7 @@ struct ConversationView: View {
     var readOnly = false
 
     @FocusState private var composerFocused: Bool
+    @State private var listHeight: CGFloat = 0
 
     /// Teks disimpan di AppModel per pekerjaan dan per tahap, jadi pindah layar tidak
     /// menghilangkannya dan pekerjaan lain tidak mewarisinya.
@@ -37,6 +38,16 @@ struct ConversationView: View {
     }
     private var canSend: Bool {
         canEdit && !thinking && !agentRunnerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    private var questions: [AgentQuestion] {
+        canEdit && !readOnly && !thinking ? runner.questions[stage.id] ?? [] : []
+    }
+    private var answers: Binding<[Int: QuestionAnswer]> {
+        Binding {
+            model.answers(to: questions, jobID: runner.job.id, stageID: stage.id)
+        } set: { value in
+            model.setAnswers(value, to: questions, jobID: runner.job.id, stageID: stage.id)
+        }
     }
     private var draft: String? {
         readOnly ? job.documents[stage.id] : runner.drafts[stage.id] ?? job.documents[stage.id]
@@ -66,6 +77,9 @@ struct ConversationView: View {
         VStack(alignment: .leading, spacing: 18) {
             chatHeader
             messagesPanel
+            if !questions.isEmpty {
+                QuestionCard(questions: questions, answers: answers, send: sendAnswers)
+            }
             if !readOnly { composer }
         }
         .kitCard(padding: 22, radius: Theme.sectionRadius)
@@ -115,9 +129,14 @@ struct ConversationView: View {
             messageList
         } else {
             ScrollViewReader { proxy in
-                ShadowScrollView { messageList }
+                ShadowScrollView {
+                    messageList.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
+                }
+                    // Percakapan panjang dibuka di pesan terakhirnya.
+                    .defaultScrollAnchor(.bottom, for: .initialOffset)
+                    .defaultScrollAnchor(.bottom, for: .sizeChanges)
                     .scrollIndicators(.automatic)
-                    .frame(height: 330)
+                    .frame(height: questions.isEmpty ? 330 : min(max(listHeight, 60), 210))
                     .onChange(of: messages.count) { _, _ in
                         proxy.scrollTo("bottom", anchor: .bottom)
                     }
@@ -230,6 +249,7 @@ struct ConversationView: View {
 
     private var placeholder: String {
         if !canEdit { return "Tahap ini tidak sedang menunggu jawaban" }
+        if !questions.isEmpty { return "Atau tulis pesan bebas di sini" }
         if thinking { return "Agent menjawab. Anda bisa mengetik pesan berikutnya" }
         return "Enter mengirim, Shift-Enter baris baru"
     }
@@ -239,8 +259,15 @@ struct ConversationView: View {
     private func send() {
         guard canSend else { return }
         guard runner.say(agentRunnerText, stageID: stage.id) else { return }
+        model.setAnswers([:], to: [], jobID: runner.job.id, stageID: stage.id)
         model.setText("", jobID: runner.job.id, stageID: stage.id)
         composerFocused = true
+    }
+
+    private func sendAnswers() {
+        guard let reply = questionReply(questions, answers: answers.wrappedValue),
+              runner.say(reply, stageID: stage.id) else { return }
+        model.setAnswers([:], to: [], jobID: runner.job.id, stageID: stage.id)
     }
 
     // MARK: - Draft
