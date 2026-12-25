@@ -61,6 +61,39 @@ private func sortedJSON(_ value: some Encodable) throws -> Data {
         #expect(try sortedJSON(SavedJob(shuffled)) == sortedJSON(saved))
     }
 
+    /// Catatan sinkron file ikut utuh, jadi perubahan di disk masih dikenali.
+    @MainActor @Test func syncedFilesComeBackWithTheJob() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("nail-tes-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let spec = Stage(id: "spec", name: "Spec", kind: .document, skill: "spec")
+        let split = Stage(id: "ticket", name: "Ticket", kind: .ticketSplit, skill: "ticket")
+        var job = Job(project: "kasir", title: "Catat penjualan", request: "Catat penjualan toko",
+                      workflow: Workflow(id: "w", name: "W", purpose: "", stages: [spec, split]), folder: root.path)
+        _ = job.apply(.start)
+        _ = job.apply(.documentReady(stageID: "spec", text: "# Spec"))
+        _ = job.apply(.ticketsProposed([Ticket(id: "T01", title: "Data")], specPoints: []))
+
+        var saved = try sampleSavedJob()
+        var files = DocumentFiles()
+        #expect(try files.sync(job, in: root).isEmpty)
+        saved = SavedJob(job: job, createdAt: saved.createdAt, savedAt: saved.savedAt, chats: saved.chats,
+                         drafts: saved.drafts, questions: saved.questions, designComments: saved.designComments,
+                         ticketComments: saved.ticketComments, documentComments: saved.documentComments,
+                         sessions: saved.sessions, records: saved.records, files: files, active: saved.active)
+
+        let back = try SavedJob(try saved.parts())
+        #expect(back.files == files)
+        var restored = back.files
+        #expect(try restored.sync(back.job, in: root).isEmpty)
+
+        let path = try #require(files.folder) + "/01-spec.md"
+        try Data("# Diubah di luar Nail\n".utf8).write(to: root.appendingPathComponent(path))
+        restored = back.files
+        #expect(try restored.sync(back.job, in: root).map(\.path) == [path])
+    }
+
     /// Waktu simpan tidak membuat body ditulis ulang.
     @MainActor @Test func bodyIgnoresSaveTime() throws {
         let saved = try sampleSavedJob()

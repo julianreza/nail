@@ -61,6 +61,7 @@ public struct JobParts: Sendable {
     public let createdAt: Date
     public let savedAt: Date
     /// JSON SavedJob tanpa pesan, dokumen, komentar, dan riwayat; `savedAt` di dalamnya disamakan dengan `createdAt`.
+    /// Kecuali `files`: isi file yang terakhir disinkronkan tetap ada, untuk mengenali file yang diubah di luar Nail.
     public let body: Data
     public let messages: [Message]
     public let documents: [String: String]
