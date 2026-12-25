@@ -191,7 +191,7 @@ private struct WorkDrops: View {
             TimelineView(.animation(minimumInterval: isLively || isHovered ? nil : 1.0 / 30, paused: isPaused)) { context in
                 let shapes = isStill ? spots : liquid(at: context.date, targets, angles)
                 Canvas { context, _ in
-                    Drops.draw(shapes.map(circle), goo: 12, fill: Theme.coral, in: context)
+                    Drops.draw(shapes.map(circle), goo: 12, lift: 0.5, fill: Theme.coral, domed: true, in: context)
                 }
             }
             .accessibilityHidden(true)

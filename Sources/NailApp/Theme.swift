@@ -17,6 +17,9 @@ enum Theme {
     /// Warna aksen: hijau laut. Namanya tetap `coral` dari warna pertamanya, yang diganti
     /// pemilik pada 25 Desember 2026.
     static let coral = Color(hex: 0x2FB3A8)
+    /// Sisi teduh dan sisi terang permukaan aksen yang cembung.
+    static let coralShade = Color(hex: 0x0B625B).opacity(0.8)
+    static let coralLight = Color(hex: 0xB9F3EB).opacity(0.75)
     static let coralText = dynamic(0x0B625B, 0x6AD3C9)
     static let onCoral = Color(hex: 0x2B2A2D)
     /// Hijau zaitun, supaya "selesai" tidak tertukar dengan aksen hijau laut.

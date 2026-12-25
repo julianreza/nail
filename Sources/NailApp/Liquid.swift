@@ -60,22 +60,46 @@ enum Drops {
     /// Bentuk yang berdekatan menyatu sejauh `goo`; permukaannya timbul seperti kartu.
     /// `more` menggambar bentuk lain ke permukaan yang sama, jadi ikut menyatu. `lift` 0
     /// setinggi kartu; 1 lebih tinggi dan bertepi, untuk bentuk yang harus terbaca sendiri.
-    static func draw(_ shapes: [MeltCard], goo: Double, lift: Double = 0, fill: Color = Theme.base, in context: GraphicsContext, more: (GraphicsContext) -> Void = { _ in }) {
+    /// `domed` membuat permukaannya cembung: terang di kiri atas, teduh di kanan bawah.
+    static func draw(_ shapes: [MeltCard], goo: Double, lift: Double = 0, fill: Color = Theme.base, domed: Bool = false, in context: GraphicsContext, more: (GraphicsContext) -> Void = { _ in }) {
         var ctx = context
         let high = 1 + 0.7 * lift
         ctx.addFilter(.shadow(color: Theme.shade, radius: 7 * high, x: 6 * high, y: 6 * high))
         ctx.addFilter(.shadow(color: Theme.light, radius: 6 * high, x: -5 * high, y: -5 * high))
         // Sisi yang sejajar arah cahaya tidak mendapat bayangan; tepi tipis ini menjaganya.
         if lift > 0 { ctx.addFilter(.shadow(color: Theme.shade.opacity(lift), radius: 2.5, x: 0.5, y: 0.5)) }
-        if goo > 0.3 {
-            ctx.addFilter(.alphaThreshold(min: 0.5, color: fill))
-            ctx.addFilter(.blur(radius: goo))
-        }
-        ctx.drawLayer { layer in
-            for s in shapes {
-                layer.fill(Path(roundedRect: s.rect, cornerRadius: min(s.radius, s.rect.width / 2, s.rect.height / 2), style: .continuous), with: .color(fill))
+        func liquid(_ target: GraphicsContext) {
+            var target = target
+            if goo > 0.3 {
+                target.addFilter(.alphaThreshold(min: 0.5, color: fill))
+                target.addFilter(.blur(radius: goo))
             }
-            more(layer)
+            target.drawLayer { layer in
+                for s in shapes {
+                    layer.fill(Path(roundedRect: s.rect, cornerRadius: min(s.radius, s.rect.width / 2, s.rect.height / 2), style: .continuous), with: .color(fill))
+                }
+                more(layer)
+            }
+        }
+        guard domed, let first = shapes.first else { return liquid(ctx) }
+        let around = shapes.dropFirst().reduce(first.rect) { $0.union($1.rect) }.insetBy(dx: -80, dy: -80)
+        // Bayangan dalam mengikuti siluet cairan yang sudah menyatu, bukan tiap lingkarannya:
+        // bidang di luar siluet digeser dan dikaburkan, lalu hanya yang jatuh di cairan yang tersisa.
+        func rim(_ color: Color, radius: Double, shift: Double, on body: GraphicsContext) {
+            var body = body
+            body.blendMode = .sourceAtop
+            body.addFilter(.blur(radius: radius))
+            body.translateBy(x: shift, y: shift)
+            body.drawLayer { outside in
+                outside.fill(Path(around), with: .color(color))
+                outside.blendMode = .destinationOut
+                liquid(outside)
+            }
+        }
+        ctx.drawLayer { body in
+            liquid(body)
+            rim(Theme.coralShade, radius: 16, shift: -14, on: body)
+            rim(Theme.coralLight, radius: 11, shift: 9, on: body)
         }
     }
 }
