@@ -50,12 +50,14 @@ struct KitTooltip<Content: View>: View {
     /// Galeri menampilkannya terus supaya bentuknya bisa dinilai.
     var forceShown = false
     var placement = Placement.above
+    /// Mati saat teksnya sudah terbaca di isinya sendiri.
+    var isEnabled = true
     @ViewBuilder var content: Content
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovered = false
 
-    private var shown: Bool { hovered || forceShown }
+    private var shown: Bool { isEnabled && (hovered || forceShown) }
 
     var body: some View {
         content

@@ -1,184 +1,108 @@
-import NailCore
 import SwiftUI
 
-/// Bagian kiri jendela: strip menu di dalam kapsul timbul, lalu kolom pekerjaan.
-///
-/// Hanya daftar pekerjaan yang digulir; menu, pencarian, dan tombol Pekerjaan baru tetap
-/// terlihat di jendela 640. Satu penanda dipakai kedua kolom, jadi bisa mengalir dari
-/// ikon menu ke pekerjaan.
+/// Bagian kiri jendela: satu kapsul timbul berisi menu. Terbuka dengan nama menunya, atau
+/// ditutup sampai tinggal ikon.
 struct SidebarView: View {
     let model: AppModel
-    @Binding var query: String
-    /// Foto layar menampilkan semua nama menu sekaligus.
-    var showsNames = false
+    @Binding var isExpanded: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Lebar strip dan kolom pekerjaan bersama, termasuk jaraknya.
-    static let width: CGFloat = 312
-
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            // Di atas kolom pekerjaan, supaya nama menunya tidak tertutup.
-            MenuStrip(model: model, showsNames: showsNames).zIndex(1)
-            jobColumn
+        SidebarFrame(model: model, openness: isExpanded ? 1 : 0) {
+            isExpanded.toggle()
         }
-        .liquidMarker(.vertical) { Surface(shape: $0, depth: .sunken, amount: 1) }
-        // Sesudah penanda, jadi di belakangnya; kalau tidak, penandanya tertutup kapsul.
-        .background(alignment: .leading) {
-            Surface(shape: Capsule())
-                .frame(width: MenuStrip.width)
-                .meltCard(28)
-        }
-        .padding(.leading, 14)
-        .padding(.trailing, 18)
-        .padding(.top, 44)
-        .padding(.bottom, 24)
-        .animation(Theme.hover(reduceMotion), value: model.selection)
-        .frame(width: Self.width, alignment: .topLeading)
-        .frame(maxHeight: .infinity, alignment: .top)
-    }
-
-    private var jobColumn: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            search
-            jobsScroll
-            newJob
-        }
-        .frame(width: 210)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Daftar pekerjaan")
-    }
-
-    // MARK: - Pencarian
-
-    /// Galeri tidak punya komponen pencarian, jadi pilnya disusun di sini seperti desain.
-    private var search: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Theme.secondary)
-            TextField("Cari", text: $query)
-                .textFieldStyle(.plain)
-                .font(.nail(14))
-                .accessibilityLabel("Cari pekerjaan atau ticket")
-            Button { model.showsPalette = true } label: {
-                Text("⌘K")
-                    .font(.nail(12))
-                    .foregroundStyle(Theme.secondary)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Pencarian cepat (⌘K)")
-            .accessibilityLabel("Pencarian cepat")
-        }
-        .padding(.horizontal, 16)
-        .frame(height: 44)
-        .surface(Capsule(), .sunken, amount: 1)
-    }
-
-    // MARK: - Pekerjaan
-
-    /// Hanya daftar ini yang digulir, supaya pencarian dan tombol Pekerjaan baru tetap terlihat.
-    private var jobsScroll: some View {
-        // Barisnya tidak timbul; ruangnya cukup untuk cincin fokus.
-        ShadowScrollView(room: 4) {
-            jobs
-        }
-        .scrollIndicators(.automatic)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .clipsMarker()
-        .accessibilityLabel("Pekerjaan")
-    }
-
-    private var jobs: some View {
-        let groups = model.projects(matching: query)
-        return VStack(alignment: .leading, spacing: 20) {
-            if groups.isEmpty {
-                Text("Tidak ada pekerjaan yang cocok.")
-                    .font(.nail(13))
-                    .foregroundStyle(Theme.secondary)
-                    .padding(.horizontal, 16)
-            }
-            ForEach(groups) { group in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(group.name)
-                        .font(.nail(13, .semibold))
-                        .foregroundStyle(Theme.secondary)
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 4)
-                    ForEach(group.jobs) { runner in
-                        JobSidebarRow(job: runner.job, isSelected: isSelected(runner.id)) {
-                            model.select(.job(runner.id))
-                        }
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// Ticket yang dibuka tetap menandai pekerjaannya.
-    private func isSelected(_ id: UUID) -> Bool {
-        switch model.selection {
-        case .job(let job), .ticket(let job, _): job == id
-        default: false
-        }
-    }
-
-    private var newJob: some View {
-        Button {
-            model.beginNewJob()
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "plus").font(.system(size: 15, weight: .semibold))
-                Text("Pekerjaan baru").font(.nail(14, .semibold))
-                Spacer(minLength: 8)
-            }
-            .foregroundStyle(Theme.text)
-            .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity, minHeight: 48)
-        }
-        .buttonStyle(KitPressStyle(shape: Capsule(), amount: 0.9))
-        .meltCard(24)
-        .focusable(interactions: .activate)
-        .accessibilityLabel("Pekerjaan baru")
-        .help("Buat pekerjaan baru (⌘N)")
+        .animation(Theme.ease(reduceMotion), value: isExpanded)
     }
 }
 
-/// Satu pekerjaan di sidebar: judul, tahap yang sedang berjalan, dan tanda terpilih.
-private struct JobSidebarRow: View {
-    let job: Job
-    let isSelected: Bool
-    let select: () -> Void
+/// Lebarnya dihitung ulang di setiap gambar selama membuka dan menutup, supaya penanda
+/// pilihan, yang mengikuti ukuran barisnya, melebar bersama kapsulnya.
+private struct SidebarFrame: View, @MainActor Animatable {
+    let model: AppModel
+    /// 0 tinggal ikon, 1 terbuka penuh.
+    var openness: Double
+    let toggle: () -> Void
 
-    @FocusState private var focused: Bool
+    var animatableData: Double {
+        get { openness }
+        set { openness = newValue }
+    }
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Button(action: select) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(job.title)
-                    .font(.nail(14, isSelected ? .bold : .medium))
-                    .lineLimit(1)
-                    .help(job.title)
-                Text(job.statusLine)
-                    .font(.nail(12))
-                    .foregroundStyle(isSelected ? Theme.coralText : Theme.secondary)
-                    .lineLimit(1)
+        let width = Liquid.mix(56, 208, openness)
+        MenuStrip(model: model, openness: openness, width: width, toggle: toggle)
+            // Kapsulnya sendiri yang berlekuk di menu terpilih, jadi body masuk sampai ke menunya.
+            .liquidMarker(.vertical) { Surface(shape: OpenCapsule(span: $0)) }
+            .background {
+                if model.selection == nil { Surface(shape: RoundedRectangle(cornerRadius: OpenCapsule.corner)) }
             }
-            .foregroundStyle(Theme.text)
-            .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .markerSpot(job.id, isSelected, radius: 20)
-        .focusable(interactions: .activate)
-        .focused($focused)
-        .kitFocusRing(focused, RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .accessibilityLabel("\(job.title), \(job.statusLine)")
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+            .meltCard(OpenCapsule.corner)
+            .padding(.leading, 14)
+            .padding(.trailing, 18)
+            // Tepat di bawah tombol tutup, kecilkan, dan besarkan jendela.
+            .padding(.top, 36)
+            .padding(.bottom, 24)
+            .animation(Theme.hover(reduceMotion), value: model.selection)
+            .frame(maxHeight: .infinity, alignment: .top)
+            // Nama menu yang muncul di kanan ikon tidak boleh tertutup layarnya.
+            .zIndex(1)
+    }
+}
+
+/// Kapsul menu dan daftar pekerjaan dengan lekukan cair di pilihan yang terbuka ke kanan, sehingga
+/// pilihannya tampak satu permukaan dengan body.
+///
+/// Saat pindah menu, cairannya surut menjadi satu gelombang yang tertarik ke menu baru, lalu
+/// mengisi lagi dan membal sedikit.
+nonisolated struct OpenCapsule: Shape {
+    static let corner: CGFloat = 28
+    /// Tinggi dan panjang lengkung mulut lekukan di tepi kanan kapsul.
+    static let lip = CGSize(width: 46, height: 24)
+
+    var span: LiquidSpan
+    var animatableData: Double { get { span.animatableData } set { span.animatableData = newValue } }
+
+    /// 1 saat paling surut, 0 saat diam, dan sedikit di bawah 0 saat membal.
+    private var ebb: Double {
+        guard span.progress < 1 else { return 0 }
+        let t = span.progress * LiquidSpan.duration
+        return Liquid.smooth(0, 0.14, t) * (1 - Liquid.spring(t - 0.14, response: 0.42, damping: 0.45))
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let slot = span.current(), big = Self.corner, ebb = ebb
+        let left = rect.minX, right = rect.maxX, top = rect.minY, bottom = rect.maxY
+        // Membalnya paling jauh beberapa poin, supaya tidak menembus tepi kiri kapsul.
+        let deep = slot.minX + (ebb > 0 ? (right - slot.minX) * 0.45 * ebb : 14 * ebb)
+        // Ujung kirinya setengah elips: setengah lingkaran saat diam, punggung gelombang saat tertarik.
+        let depth = right - deep, tall = slot.height / 2
+        let cap = min(tall, depth * 0.6), mouth = min(Self.lip.width * (1 + max(0, ebb)), depth - cap)
+        // Dekat ujung kapsul, sudut dan mulut lekukannya berbagi ruang yang tersisa.
+        let lip = Self.lip.height * (1 + 1.4 * max(0, ebb))
+        let above = max(0, slot.minY - top), below = max(0, bottom - slot.maxY)
+        let upperLip = min(lip, above * 0.55), lowerLip = min(lip, below * 0.55)
+        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
+
+        var p = Path()
+        p.move(to: point(left + big, top))
+        p.addArc(tangent1End: point(right, top), tangent2End: point(right, bottom), radius: min(big, above - upperLip))
+        p.addLine(to: point(right, slot.minY - upperLip))
+        p.addCurve(to: point(right - mouth, slot.minY), control1: point(right, slot.minY - upperLip * 0.25),
+                   control2: point(right - mouth * 0.35, slot.minY))
+        p.addLine(to: point(deep + cap, slot.minY))
+        // 0,55 adalah panjang gagang yang membuat lengkung Bezier mengikuti elips.
+        p.addCurve(to: point(deep, slot.midY), control1: point(deep + cap * 0.45, slot.minY), control2: point(deep, slot.midY - tall * 0.55))
+        p.addCurve(to: point(deep + cap, slot.maxY), control1: point(deep, slot.midY + tall * 0.55), control2: point(deep + cap * 0.45, slot.maxY))
+        p.addLine(to: point(right - mouth, slot.maxY))
+        p.addCurve(to: point(right, slot.maxY + lowerLip), control1: point(right - mouth * 0.35, slot.maxY),
+                   control2: point(right, slot.maxY + lowerLip * 0.25))
+        p.addArc(tangent1End: point(right, bottom), tangent2End: point(left, bottom), radius: min(big, below - lowerLip))
+        p.addArc(tangent1End: point(left, bottom), tangent2End: point(left, top), radius: big)
+        p.addArc(tangent1End: point(left, top), tangent2End: point(right, top), radius: big)
+        p.closeSubpath()
+        return p
     }
 }

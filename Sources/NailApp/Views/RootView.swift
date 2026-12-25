@@ -8,17 +8,24 @@ struct RootView: View {
     /// Hanya jendela app yang dibuka pemilik yang memutar pembuka, bukan foto layar.
     var splash = false
 
-    @State private var query = ""
+    @AppStorage("sidebarExpanded") private var sidebarExpanded = true
+    /// Pilihan terpisah untuk layar Pekerjaan di jendela sempit, yang mulai dengan menu tertutup.
+    @State private var tightExpanded = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { geometry in
+            let width = geometry.size.width
             HStack(alignment: .top, spacing: 0) {
-                SidebarView(model: model, query: $query)
-                screen(width: geometry.size.width)
+                SidebarView(model: model, isExpanded: model.isInJobs && width < 1200 ? $tightExpanded : $sidebarExpanded)
+                // Di luar lelehan, supaya daftarnya diam saat pindah pekerjaan.
+                if model.isInJobs { JobsPanel(model: model) }
+                screen(width: width)
                     .melts(on: model.selection)
             }
         }
+        // Bilah judulnya tersembunyi, jadi isinya boleh memakai ruangnya.
+        .ignoresSafeArea(.container, edges: .top)
         .splash(splash)
         .frame(minWidth: 1000, minHeight: 640)
         .background(Theme.base)
@@ -69,9 +76,14 @@ struct RootView: View {
             DashboardScreen(model: model, windowWidth: width)
         case .attention:
             AttentionView(model: model)
+        case .jobs:
+            EmptyState(title: "Belum ada pekerjaan", detail: "Tekan Pekerjaan baru untuk memulai.", symbol: "square.stack")
+                .frame(maxWidth: 420)
+                .padding(32)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .job, .ticket:
             if let runner = model.selected {
-                JobView(model: model, runner: runner, windowWidth: width)
+                JobView(model: model, runner: runner, windowWidth: width - JobsPanel.width)
             } else {
                 placeholder
             }

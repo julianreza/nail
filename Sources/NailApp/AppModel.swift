@@ -12,6 +12,8 @@ final class AppModel {
         case job(UUID)
         case ticket(job: UUID, id: String)
         case dashboard
+        /// Layar Pekerjaan selama belum ada satu pun pekerjaan.
+        case jobs
         case attention
         case workflows
         case timeline
@@ -21,7 +23,11 @@ final class AppModel {
 
     var runners: [JobRunner]
     var workflows: [Workflow]
-    private(set) var selection: Selection?
+    private(set) var selection: Selection? {
+        didSet { if let selected { lastJobID = selected.id } }
+    }
+    /// Pekerjaan yang terakhir dibuka; menu Pekerjaan kembali ke sini.
+    @ObservationIgnored private var lastJobID: UUID?
     /// Diisi saat layar Alur punya perubahan yang belum disimpan.
     @ObservationIgnored var editorHasUnsaved: (() -> Bool)?
     @ObservationIgnored var discardEditor: (() -> Void)?
@@ -100,7 +106,15 @@ final class AppModel {
     var selected: JobRunner? {
         switch selection {
         case .job(let id), .ticket(let id, _): runners.first { $0.id == id }
-        case .dashboard, .attention, .workflows, .timeline, .schedule, .settings, nil: nil
+        case .dashboard, .jobs, .attention, .workflows, .timeline, .schedule, .settings, nil: nil
+        }
+    }
+
+    /// Pekerjaan atau ticket yang dibuka tetap berada di layar Pekerjaan.
+    var isInJobs: Bool {
+        switch selection {
+        case .jobs, .job, .ticket: true
+        default: false
         }
     }
 
@@ -137,6 +151,18 @@ final class AppModel {
     func cancelDiscard() {
         pendingSelection = nil
         showsDiscardPrompt = false
+    }
+
+    /// Layar Pekerjaan, di pekerjaan yang terakhir dibuka.
+    func showJobs() {
+        let runner = runners.first { $0.id == lastJobID } ?? runners.first
+        select(runner.map { .job($0.id) } ?? .jobs)
+    }
+
+    /// Pindah ke pekerjaan pertama di project lain.
+    func showProject(_ name: String) {
+        guard name != selected?.job.project, let runner = runners.first(where: { $0.job.project == name }) else { return }
+        select(.job(runner.id))
     }
 
     /// Menampilkan apa yang sedang menunggu pemilik.
@@ -195,10 +221,10 @@ final class AppModel {
         return names.isEmpty ? ["nail"] : names
     }
 
-    func beginNewJob() {
+    func beginNewJob(project: String? = nil) {
         newJobText = ""
         newJobWorkflowID = nil
-        newJobProject = projectNames.first ?? "nail"
+        newJobProject = project ?? projectNames.first ?? "nail"
         showsNewJob = true
     }
 
@@ -244,12 +270,10 @@ final class AppModel {
         }
     }
 
-    /// Pekerjaan dikelompokkan menurut project, urut kemunculannya. `query` menyaring
-    /// menurut nama project, judul pekerjaan, atau id dan judul ticket.
-    func projects(matching query: String = "") -> [Project] {
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    /// Pekerjaan dikelompokkan menurut project, urut kemunculannya.
+    var projects: [Project] {
         var groups: [Project] = []
-        for runner in runners where matches(runner.job, needle) {
+        for runner in runners {
             if let index = groups.firstIndex(where: { $0.name == runner.job.project }) {
                 groups[index].jobs.append(runner)
             } else {
@@ -263,15 +287,6 @@ final class AppModel {
         var id: String { name }
         let name: String
         var jobs: [JobRunner]
-    }
-
-    private func matches(_ job: Job, _ needle: String) -> Bool {
-        guard !needle.isEmpty else { return true }
-        return job.title.localizedCaseInsensitiveContains(needle)
-            || job.project.localizedCaseInsensitiveContains(needle)
-            || job.tickets.contains {
-                $0.id.localizedCaseInsensitiveContains(needle) || $0.title.localizedCaseInsensitiveContains(needle)
-            }
     }
 
     // MARK: - Tindakan tombol

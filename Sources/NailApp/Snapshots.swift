@@ -84,8 +84,11 @@ enum Snapshots {
                 .background(Theme.base).foregroundStyle(Theme.text))),
         SnapshotCase("jadwal", 1440, 900, view: AnyView(screen(scheduleDemo))),
         SnapshotCase("jadwal-kosong", 1000, 640, view: AnyView(screen(emptySchedule))),
-        SnapshotCase("strip-nama", 320, 640, view: AnyView(
-            SidebarView(model: dashboardDemo, query: .constant(""), showsNames: true)
+        SnapshotCase("pekerjaan", 1440, 900, settle: 2, view: AnyView(screen(jobsDemo))),
+        SnapshotCase("pekerjaan-sempit", 1000, 640, settle: 2, view: AnyView(screen(jobsDemo))),
+        SnapshotCase("pekerjaan-kosong", 1000, 640, view: AnyView(screen(AppModel(selection: .jobs)))),
+        SnapshotCase("sidebar-tutup", 320, 640, view: AnyView(
+            SidebarView(model: dashboardDemo, isExpanded: .constant(false))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Theme.base).foregroundStyle(Theme.text))),
         SnapshotCase("setting", 1440, 900, view: AnyView(screen(settingsDemo))),
@@ -128,6 +131,12 @@ enum Snapshots {
     private static var attentionDemo: AppModel {
         let model = AppModel.demo(speed: 0)
         model.select(.attention)
+        return model
+    }
+
+    private static var jobsDemo: AppModel {
+        let model = AppModel.demo(speed: 0)
+        model.showJobs()
         return model
     }
 

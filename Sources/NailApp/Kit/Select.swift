@@ -27,6 +27,7 @@ struct KitSelect<Value: Hashable>: View {
                     }
                     Text(currentOption?.name ?? placeholder)
                         .font(.nail(14)).foregroundStyle(Theme.text)
+                        .lineLimit(1)
                     Spacer(minLength: 8)
                     Image(systemName: "chevron.down")
                         .font(.system(size: 12, weight: .semibold))
