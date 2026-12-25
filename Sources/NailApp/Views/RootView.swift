@@ -83,7 +83,7 @@ struct RootView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .job, .ticket:
             if let runner = model.selected {
-                JobView(model: model, runner: runner, windowWidth: width - JobsPanel.width)
+                JobView(model: model, runner: runner)
             } else {
                 placeholder
             }

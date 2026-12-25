@@ -45,6 +45,16 @@ enum Snapshots {
         SnapshotCase("job", 1440, 900, view: AnyView(screen(frozenFeature))),
         SnapshotCase("job-sempit", 1000, 640, view: AnyView(screen(frozenFeature))),
         SnapshotCase("job-padat", 1440, 900, view: AnyView(screen(crowded))),
+        SnapshotCase("kru-padat", 1440, 1300, view: AnyView(screen(chained))),
+        SnapshotCase("kru-padat-sempit", 1000, 1900, view: AnyView(screen(chained))),
+        SnapshotCase("kru-dokumen", 972, 1300, view: AnyView(
+            JobView(model: chained, runner: chained.runners[0], documentsOpen: true)
+                .background(Theme.base).foregroundStyle(Theme.text))),
+        SnapshotCase("kru-satu-kolom", 520, 1900, view: AnyView(
+            JobView(model: chained, runner: chained.runners[0])
+                .background(Theme.base).foregroundStyle(Theme.text))),
+        SnapshotCase("kru-butuh-anda", 1440, 900, view: AnyView(screen(needsOwnerCrew))),
+        SnapshotCase("kru-selesai", 1440, 900, view: AnyView(screen(finishedCrew))),
         SnapshotCase("rel-status", 1200, 400, view: AnyView(railStatuses)),
         SnapshotCase("percakapan", 1440, 900, view: AnyView(screen(demo(selecting: "Laporan bulanan")))),
         SnapshotCase("rencana-ticket-bermasalah", 1440, 900,
@@ -456,6 +466,59 @@ private extension Snapshots {
 
         let runner = JobRunner(job: job, adapters: [:], slots: AgentSlots(), operations: FakeOperations())
         return AppModel(runners: [runner])
+    }
+
+    /// Dua puluh ticket yang saling menunggu, di setiap status kartu kru.
+    static let chained: AppModel = {
+        let waits = ["T09": ["T05"], "T10": ["T05"], "T11": ["T06"], "T12": ["T06", "T07"], "T13": ["T08"],
+                     "T14": ["T13"], "T17": ["T16"]]
+        let plan = crowdedTickets.map { ticket in
+            Ticket(id: ticket.id, title: ticket.title, dependsOn: waits[ticket.id] ?? [])
+        }
+        var job = featureThroughTickets(plan, specPoints: [])
+        let stages = job.workflow.stages.filter { $0.kind.isPerTicket }
+        for id in ["T01", "T02", "T03", "T04", "T05", "T18", "T19"] { merge(&job, id, stages, findings: []) }
+        _ = job.apply(.ticketCancelled(ticketID: "T20"))
+        _ = job.apply(.ticketStarted(ticketID: "T06", stageID: "develop"))
+        failThreeTimes(&job, "T07")
+        advance(&job, "T08", stages, through: 1)
+        _ = job.apply(.ticketStarted(ticketID: "T08", stageID: "review"))
+        advance(&job, "T09", stages, through: 0)
+        _ = job.apply(.ticketStarted(ticketID: "T09", stageID: "test"))
+        advance(&job, "T15", stages, through: 0)
+        _ = job.apply(.ticketStarted(ticketID: "T16", stageID: "develop"))
+        _ = job.apply(.ticketFailed(ticketID: "T16", .quotaExceeded))
+        return shown(job)
+    }()
+
+    static var needsOwnerCrew: AppModel {
+        var job = frozenFeatureJob
+        failThreeTimes(&job, "T03")
+        return shown(job)
+    }
+
+    static var finishedCrew: AppModel {
+        var job = frozenFeatureJob
+        let stages = job.workflow.stages.filter { $0.kind.isPerTicket }
+        for id in ["T02", "T03", "T04"] { merge(&job, id, stages, findings: []) }
+        _ = job.apply(.ticketCancelled(ticketID: "T01"))
+        return shown(job)
+    }
+
+    static func shown(_ job: Job) -> AppModel {
+        let runner = JobRunner(job: job, adapters: [:], slots: AgentSlots(), operations: FakeOperations())
+        let model = AppModel(runners: [runner])
+        model.select(.job(runner.id))
+        return model
+    }
+
+    static func failThreeTimes(_ job: inout Job, _ id: String) {
+        for _ in 1...3 {
+            _ = job.apply(.ticketStarted(ticketID: id, stageID: "develop"))
+            _ = job.apply(.workFinished(ticketID: id, stageID: "develop"))
+            _ = job.apply(.ticketStarted(ticketID: id, stageID: "test"))
+            _ = job.apply(.checkFinished(ticketID: id, stageID: "test", passed: false, findings: ["Label terpotong"]))
+        }
     }
 
     /// Menjalankan ticket melewati tahap per ticket sampai tahap `stop`, tanpa agent.

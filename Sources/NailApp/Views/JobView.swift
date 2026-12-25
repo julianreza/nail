@@ -9,18 +9,12 @@ import SwiftUI
 struct JobView: View {
     let model: AppModel
     let runner: JobRunner
-    /// Window width, used to decide whether the document panel is an inspector.
-    let windowWidth: CGFloat
-
-    /// Below this width the document panel can be opened and closed.
-    private static let inspectorWidth: CGFloat = 1200
-
-    @State private var openDocuments: Bool?
+    /// Closed at first: the crew needs the width.
+    @State var documentsOpen = false
     @State private var showsWorkflowEditor = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var job: Job { runner.job }
-    private var documentsOpen: Bool { openDocuments ?? (windowWidth >= Self.inspectorWidth) }
 
     private enum Mode: Equatable {
         case overview
@@ -105,7 +99,7 @@ struct JobView: View {
             }
             Spacer(minLength: 16)
             HStack(spacing: 14) {
-                Badge(ticket.statusLabel(in: job.workflow), tone: ticketTone(ticket), symbol: ticketSymbol(ticket))
+                Badge(ticket.statusLabel(in: job.workflow), tone: ticket.tone, symbol: ticket.symbol)
                 KitButton("Kembali ke pekerjaan", symbol: "chevron.left") {
                     model.showJob(job.id)
                 }
@@ -136,7 +130,7 @@ struct JobView: View {
                     .help("Ubah salinan alur untuk pekerjaan ini")
                     IconButton(systemImage: "slider.horizontal.3",
                                help: documentsOpen ? "Tutup panel Dokumen" : "Buka panel Dokumen") {
-                        withAnimation(Theme.ease(reduceMotion)) { openDocuments = !documentsOpen }
+                        withAnimation(Theme.ease(reduceMotion)) { documentsOpen.toggle() }
                     }
                 }
             }
@@ -330,35 +324,26 @@ struct JobView: View {
         }
     }
 
-    // MARK: - Ticket list
+    // MARK: - Kru
 
+    @ViewBuilder
     private var ticketList: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
+        if job.tickets.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
                 Text("Ticket").font(.nail(16, .bold))
-                Spacer(minLength: 0)
-                Text("\(job.tickets.count) ticket")
-                    .font(.nail(13))
-                    .foregroundStyle(Theme.secondary)
-            }
-            .frame(minHeight: 28)
-            if job.tickets.isEmpty {
                 Text(job.hasStarted ? "Ticket muncul setelah tahap Ticket disetujui." : "Ticket muncul setelah pekerjaan dimulai.")
                     .font(.nail(13))
                     .foregroundStyle(Theme.secondary)
                     .padding(.vertical, 8)
             }
-            ForEach(job.tickets) { ticket in
-                TicketRow(
-                    job: job,
-                    ticket: ticket,
-                    activity: runner.activity[ticket.id]?.last,
-                    onOpen: { model.select(.ticket(job: job.id, id: ticket.id)) },
-                    onRetry: { model.retry(ticket.id, on: runner) }
-                )
-            }
+            .kitCard(padding: 22, radius: Theme.sectionRadius)
+        } else {
+            CrewView(job: job, activity: runner.activity,
+                     open: { model.select(.ticket(job: job.id, id: $0)) },
+                     retry: { model.retry($0, on: runner) })
+                // Pekerjaan lain berarti kru lain, jadi tetes yang masih di jalan tidak ikut.
+                .id(job.id)
         }
-        .kitCard(padding: 22, radius: Theme.sectionRadius)
     }
 
     /// Saat satu dokumen menunggu persetujuan, panel memilih dokumen itu, bukan yang pertama.
@@ -367,26 +352,7 @@ struct JobView: View {
               job.stageStatus[stage.id] == .waitingOwner else { return nil }
         return stage.id
     }
-
-    private func ticketTone(_ ticket: Ticket) -> Badge.Tone {
-        switch ticket.status {
-        case .queued, .waitingQuota, .cancelled: .neutral
-        case .running: .running
-        case .needsOwner: .waiting
-        case .merged: .success
-        }
-    }
-
-    private func ticketSymbol(_ ticket: Ticket) -> String? {
-        switch ticket.status {
-        case .running: "play"
-        case .waitingQuota: "hourglass"
-        case .cancelled: "xmark"
-        default: nil
-        }
-    }
 }
-
 
 /// Satu dokumen tahap yang menunggu persetujuan, ditampilkan selebar area utama
 /// termasuk di jendela sempit.
