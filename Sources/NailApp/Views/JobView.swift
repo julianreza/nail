@@ -23,12 +23,16 @@ struct JobView: View {
         case plan(String)
         case tryOut(String)
         case ticket(String)
+        /// Tahap selesai yang dibuka lagi dari rel, hanya untuk dibaca.
+        case finished(String)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             header
-            PipelineView(items: pipeline(for: job), stages: job.workflow.stages)
+            PipelineView(items: pipeline(for: job), stages: job.workflow.stages, openedID: openedStageID,
+                         onOpen: { model.toggleStage($0, jobID: job.id) },
+                         onClose: { model.showJob(job.id) })
                 // Pekerjaan lain berarti rel lain: tanpa ini T01 tampak berpindah tahap
                 // saat pemilik hanya memilih pekerjaan lain di sidebar.
                 .id(job.id)
@@ -59,19 +63,29 @@ struct JobView: View {
         if let id = model.selectedTicketID, runner.liveTicket(id) != nil {
             return .ticket(id)
         }
+        if let openedStageID { return .finished(openedStageID) }
         guard let stage = job.activeStage else { return .overview }
         switch stage.kind {
         case .conversation:
             return .conversation(stage.id)
-        case .document where job.stageStatus[stage.id] == .waitingOwner:
+        // Dokumen dan desain tetap terlihat selama direvisi, juga kalau revisinya gagal.
+        case .document where job.stageStatus[stage.id] == .waitingOwner || job.documents[stage.id] != nil:
             return .document(stage.id)
-        case .ticketSplit where job.stageStatus[stage.id] == .waitingOwner:
+        // Begitu juga rencana ticket.
+        case .ticketSplit where !job.tickets.isEmpty:
             return .plan(stage.id)
         case .tryOut:
             return .tryOut(stage.id)
         default:
             return .overview
         }
+    }
+
+    /// Tahap yang diulang selagi dibaca tidak lagi selesai, jadi layarnya kembali ke pekerjaan.
+    private var openedStageID: String? {
+        guard let id = model.openedStageID,
+              pipeline(for: job).contains(where: { $0.id == id && $0.canReopen }) else { return nil }
+        return id
     }
 
     // MARK: - Header
@@ -124,6 +138,13 @@ struct JobView: View {
             }
             Spacer(minLength: 16)
             HStack(spacing: 14) {
+                if case .finished = mode {
+                    KitButton("Kembali ke pekerjaan", symbol: "chevron.left") {
+                        model.showJob(job.id)
+                    }
+                    .help("Kembali ke tahap yang sedang berjalan")
+                    .keyboardShortcut(.escape, modifiers: [])
+                }
                 if mode == .overview {
                     KitButton("Ubah alur", symbol: "arrow.triangle.branch") {
                         showsWorkflowEditor = true
@@ -143,9 +164,18 @@ struct JobView: View {
         case .conversation(let id):
             return "Tahap \(job.stage(id)?.name ?? id): agent menulis draf dari jawaban Anda."
         case .document(let id):
-            return "Tahap \(job.stage(id)?.name ?? id): dokumen menunggu persetujuan Anda."
-        case .plan:
-            return "Rencana ticket dari \(workAgent.name), menunggu persetujuan Anda."
+            let name = job.stage(id)?.name ?? id
+            if job.stageStatus[id] == .running { return "Tahap \(name): agent sedang merevisi." }
+            guard job.stageStatus[id] == .waitingOwner else { return "Tahap \(name) belum selesai." }
+            return "Tahap \(name): \(job.designs[id] == nil ? "dokumen" : "desain") menunggu persetujuan Anda."
+        case .finished(let id):
+            return "Tahap \(job.stage(id)?.name ?? id) sudah selesai. Layar ini hanya untuk dibaca."
+        case .plan(let id) where job.stageStatus[id] == .running:
+            return "\(agent(of: id).name) sedang merevisi rencana ticket."
+        case .plan(let id) where job.stageStatus[id] != .waitingOwner:
+            return "Tahap \(job.stage(id)?.name ?? id) belum selesai."
+        case .plan(let id):
+            return "Rencana ticket dari \(agent(of: id).name), menunggu persetujuan Anda."
         case .tryOut:
             return "Alur \(job.workflow.name), giliran Anda mencoba hasilnya."
         default:
@@ -158,8 +188,8 @@ struct JobView: View {
         }
     }
 
-    private var workAgent: AgentID {
-        job.workflow.stages.first { $0.kind == .work }?.agent ?? .claude
+    private func agent(of stageID: String) -> AgentID {
+        job.stage(stageID)?.agent ?? .claude
     }
 
     // MARK: - Decisions
@@ -169,7 +199,7 @@ struct JobView: View {
     @ViewBuilder
     private var decisionBar: some View {
         switch mode {
-        case .ticket, .tryOut:
+        case .ticket, .tryOut, .finished:
             EmptyView()
         default:
             if !job.hasStarted {
@@ -290,13 +320,27 @@ struct JobView: View {
             }
         case .document(let id):
             if let stage = job.stage(id) {
-                DocumentApprovalView(job: job, stage: stage)
+                if job.designs[id] != nil {
+                    DesignCanvasView(model: model, runner: runner, stage: stage)
+                        .id(job.id)
+                } else {
+                    StageDocumentView(model: model, runner: runner, stage: stage)
+                        .id(job.id)
+                }
             }
-        case .plan:
-            TicketPlanView(job: job)
+        case .plan(let id):
+            if let stage = job.stage(id) {
+                TicketPlanView(model: model, runner: runner, stage: stage)
+                    .id(job.id)
+            }
         case .tryOut(let id):
             if let stage = job.stage(id) {
                 TryOutView(model: model, runner: runner, stage: stage)
+            }
+        case .finished(let id):
+            if let stage = job.stage(id) {
+                FinishedStageView(model: model, runner: runner, stage: stage)
+                    .id(id)
             }
         case .overview:
             overview
@@ -352,39 +396,5 @@ struct JobView: View {
         guard let stage = job.activeStage, stage.kind == .document,
               job.stageStatus[stage.id] == .waitingOwner else { return nil }
         return stage.id
-    }
-}
-
-/// Satu dokumen tahap yang menunggu persetujuan, ditampilkan selebar area utama
-/// termasuk di jendela sempit.
-private struct DocumentApprovalView: View {
-    let job: Job
-    let stage: Stage
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 12) {
-                Text(stage.name).font(.nail(16, .bold))
-                Spacer(minLength: 8)
-                Badge("Menunggu persetujuan", tone: .waiting)
-            }
-            if let text = job.documents[stage.id] {
-                MarkdownText(text)
-                    .padding(20)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .surface(RoundedRectangle(cornerRadius: 18, style: .continuous), .flat, fill: Theme.reading)
-            } else {
-                EmptyState(title: "Dokumen belum ada",
-                           detail: "Isi muncul setelah agent selesai menulis.",
-                           symbol: "doc.text")
-            }
-            Text("Baca dokumennya, lalu Setujui di bawah rel, atau Ulangi tahap kalau perlu ditulis lagi.")
-                .font(.nail(12))
-                .foregroundStyle(Theme.secondary)
-        }
-        .kitCard(padding: 22, radius: Theme.sectionRadius)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Dokumen \(stage.name), menunggu persetujuan")
     }
 }

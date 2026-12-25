@@ -9,25 +9,32 @@ public struct AppSettings: Equatable, Sendable {
     /// Cegah Mac tidur.
     public var keepsAwake: Bool
 
-    public init(agentLimit: Int = 3, keepsAwake: Bool = true) {
+    /// Tahap Desain UI di pekerjaan baru dikerjakan Google Stitch.
+    public var usesStitch: Bool
+
+    public init(agentLimit: Int = 3, keepsAwake: Bool = true, usesStitch: Bool = false) {
         self.agentLimit = Self.clamp(agentLimit)
         self.keepsAwake = keepsAwake
+        self.usesStitch = usesStitch
     }
 
     public init(from defaults: UserDefaults) {
         let start = AppSettings()
         self.init(agentLimit: defaults.object(forKey: Key.agentLimit) as? Int ?? start.agentLimit,
-                  keepsAwake: defaults.object(forKey: Key.keepsAwake) as? Bool ?? start.keepsAwake)
+                  keepsAwake: defaults.object(forKey: Key.keepsAwake) as? Bool ?? start.keepsAwake,
+                  usesStitch: defaults.object(forKey: Key.usesStitch) as? Bool ?? start.usesStitch)
     }
 
     public func save(to defaults: UserDefaults) {
         defaults.set(agentLimit, forKey: Key.agentLimit)
         defaults.set(keepsAwake, forKey: Key.keepsAwake)
+        defaults.set(usesStitch, forKey: Key.usesStitch)
     }
 
     private enum Key {
         static let agentLimit = "agentLimit"
         static let keepsAwake = "keepsAwake"
+        static let usesStitch = "usesStitch"
     }
 
     private static func clamp(_ n: Int) -> Int {

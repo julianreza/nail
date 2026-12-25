@@ -31,6 +31,8 @@ public struct Job: Identifiable, Codable, Sendable {
     public private(set) var stageStatus: [String: StageStatus]
     /// Id tahap ke isi markdown.
     public private(set) var documents: [String: String]
+    /// Id tahap ke layar desainnya, untuk tahap yang hasilnya bisa dilihat.
+    public private(set) var designs: [String: [DesignScreen]] = [:]
     public private(set) var tickets: [Ticket]
     public private(set) var specPoints: [String]
     public private(set) var combinedTests: CombinedTests?
@@ -64,6 +66,18 @@ public struct Job: Identifiable, Codable, Sendable {
             documents[id] = text
             guard stage.needsApproval else { return complete(id) }
             stageStatus[id] = .waitingOwner
+            return []
+
+        case .designReady(let id, let text, let screens):
+            guard stageStatus[id] == .running else { return [] }
+            designs[id] = screens.isEmpty ? nil : screens
+            return apply(.documentReady(stageID: id, text: text))
+
+        case .revisionRequested(let id):
+            // Yang menjalankan agent adalah JobRunner, karena pesannya berisi komentar pemilik.
+            guard let kind = workflow.stage(id)?.kind, kind == .document || kind == .ticketSplit,
+                  stageStatus[id] == .waitingOwner else { return [] }
+            stageStatus[id] = .running
             return []
 
         case .conversationAccepted(let id, let draft):
@@ -414,6 +428,7 @@ public extension AgentID {
         case .claude: "Claude"
         case .codex: "Codex"
         case .hermes: "Hermes"
+        case .stitch: "Stitch"
         }
     }
 }

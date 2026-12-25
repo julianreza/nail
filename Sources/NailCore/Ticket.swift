@@ -34,7 +34,10 @@ public enum TicketStatus: Codable, Hashable, Sendable {
 public struct Ticket: Identifiable, Codable, Hashable, Sendable {
     public var id: String
     public var title: String
+    /// Tujuan ticket.
     public var body: String
+    /// Kriteria selesai.
+    public var doneWhen: [String]
     /// Poin spec yang dicakup, misalnya S1.
     public var covers: [String]
     public var dependsOn: [String]
@@ -49,10 +52,11 @@ public struct Ticket: Identifiable, Codable, Hashable, Sendable {
     public var findings: [String] = []
     public var hasRetriedConflict = false
 
-    public init(id: String, title: String, body: String = "", covers: [String] = [], dependsOn: [String] = []) {
+    public init(id: String, title: String, body: String = "", doneWhen: [String] = [], covers: [String] = [], dependsOn: [String] = []) {
         self.id = id
         self.title = title
         self.body = body
+        self.doneWhen = doneWhen
         self.covers = covers
         self.dependsOn = dependsOn
     }

@@ -321,7 +321,7 @@ private func waitFor(_ condition: @MainActor () -> Bool) async {
 
 @MainActor @Test func demoDataGivesFourLiveJobs() async {
     let runners = DemoData.runners(speed: 0)
-    #expect(runners.count == 4)
+    #expect(runners.count == 5)
     #expect(runners[0].job.tickets.count == 4)
     #expect(runners[1].chats["grill"]?.count == 5)
     #expect(runners[2].job.stageStatus["coba"] == .waitingOwner)

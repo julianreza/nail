@@ -182,3 +182,14 @@ private func runner(_ job: Job) -> JobRunner {
     #expect(items.first { $0.id == "test" }?.status == .done)
     #expect(items.first { $0.id == "review" }?.status == .done)
 }
+
+@Test func onlyStagesWithResultsCanBeReopened() {
+    func canReopen(_ status: StageStatus) -> Bool {
+        PipelineItem(id: "spec", name: "Spec", agent: .claude, status: status).canReopen
+    }
+    #expect(canReopen(.done))
+    #expect(canReopen(.needsReview))
+    for status in [StageStatus.notStarted, .running, .waitingOwner, .skipped, .waitingQuota, .failed("x")] {
+        #expect(!canReopen(status))
+    }
+}

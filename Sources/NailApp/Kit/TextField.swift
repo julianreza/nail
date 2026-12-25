@@ -8,17 +8,20 @@ struct KitTextField: View {
     var limit: Int?
     var message: String?
     var isInvalid = false
+    /// Isinya disembunyikan, mis. kunci API.
+    var isSecret = false
 
     @FocusState private var focused: Bool
 
     init(_ label: String, text: Binding<String>, placeholder: String = "", limit: Int? = nil,
-         message: String? = nil, isInvalid: Bool = false) {
+         message: String? = nil, isInvalid: Bool = false, isSecret: Bool = false) {
         self.label = label
         self._text = text
         self.placeholder = placeholder
         self.limit = limit
         self.message = message
         self.isInvalid = isInvalid
+        self.isSecret = isSecret
     }
 
     var body: some View {
@@ -35,7 +38,9 @@ struct KitTextField: View {
                     }
                 }
             }
-            TextField(placeholder, text: $text)
+            Group {
+                if isSecret { SecureField(placeholder, text: $text) } else { TextField(placeholder, text: $text) }
+            }
                 .textFieldStyle(.plain)
                 .font(.nail(14))
                 .foregroundStyle(Theme.text)
@@ -62,17 +67,20 @@ struct KitTextArea: View {
     var placeholder: String = ""
     var limit: Int?
     var compact = false
+    /// Langsung siap diketik saat muncul, mis. isian yang dibuka oleh klik pemilik.
+    var autofocus = false
     var onSubmit: (() -> Void)?
 
     @FocusState private var focused: Bool
 
     init(_ label: String, text: Binding<String>, placeholder: String = "", limit: Int? = nil,
-         compact: Bool = false, onSubmit: (() -> Void)? = nil) {
+         compact: Bool = false, autofocus: Bool = false, onSubmit: (() -> Void)? = nil) {
         self.label = label
         self._text = text
         self.placeholder = placeholder
         self.limit = limit
         self.compact = compact
+        self.autofocus = autofocus
         self.onSubmit = onSubmit
     }
 
@@ -94,6 +102,7 @@ struct KitTextArea: View {
                 .foregroundStyle(Theme.text)
                 .focused($focused)
                 .onSubmit { onSubmit?() }
+                .onAppear { if autofocus { focused = true } }
                 .padding(.horizontal, 18)
                 .padding(.vertical, compact ? 10 : 14)
                 .frame(minHeight: Theme.fieldHeight, alignment: .topLeading)

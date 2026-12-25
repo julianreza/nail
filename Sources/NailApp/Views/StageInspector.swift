@@ -87,7 +87,7 @@ struct StageInspector: View {
                     get: { stage.agent },
                     set: { agent in draft.update(stageID) { $0.agent = agent } }
                 ),
-                options: AgentID.allCases.map { KitOption($0.rawValue, $0.name, symbol: $0.symbol) },
+                options: AgentID.choices(forStage: stageID).map { KitOption($0.rawValue, $0.name, symbol: $0.symbol) },
                 label: "Agent"
             )
 

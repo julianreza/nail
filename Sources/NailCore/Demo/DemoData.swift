@@ -15,9 +15,31 @@ public enum DemoData {
                 return [.init(delay: pause, event: .activity("Menulis draf \(request.stage.name)")),
                         .init(event: .finished(.conversation(reply: reply, draft: draft)))]
 
+            case .document where request.stage.id == "desain-ui":
+                let revised = request.message != nil
+                return [.init(delay: pause, event: .activity(revised ? "Merevisi desain" : "Menggambar layar")),
+                        .init(delay: pause, event: .finished(.design(
+                            document(for: "desain-ui"), screens: DemoDesign.screens(revised: revised))))]
+
+            case .document where !request.documentComments.isEmpty:
+                return [.init(delay: pause, event: .activity("Merevisi \(request.stage.name)")),
+                        .init(delay: pause, event: .finished(.document(revised(
+                            request.documents[request.stage.id] ?? document(for: request.stage.id),
+                            by: request.documentComments))))]
+
             case .document:
                 return [.init(delay: pause, event: .activity("Menulis \(request.stage.name)")),
                         .init(event: .finished(.document(document(for: request.stage.id))))]
+
+            // Contoh revisi: setiap komentar menjadi kriteria selesai di ticketnya.
+            case .ticketSplit where !request.ticketComments.isEmpty:
+                let revised = request.plan.map { ticket in
+                    var ticket = ticket
+                    ticket.doneWhen += request.ticketComments.filter { $0.ticketID == ticket.id }.map(\.text)
+                    return ticket
+                }
+                return [.init(delay: pause, event: .activity("Merevisi rencana ticket")),
+                        .init(delay: pause, event: .finished(.tickets(revised, specPoints: ["S1", "S2", "S3", "S4"])))]
 
             case .ticketSplit:
                 return [.init(delay: pause, event: .activity("Memecah spec menjadi ticket")),
@@ -54,12 +76,12 @@ public enum DemoData {
     /// supaya ganti agent bisa dicoba tanpa kuota.
     public static func adapters(speed: Double) -> [AgentID: any AgentAdapter] {
         let script = script(speed: speed)
-        return Dictionary(uniqueKeysWithValues: AgentID.allCases.map { agent in
+        return Dictionary(uniqueKeysWithValues: AgentID.general.map { agent in
             (agent, FakeAdapter(id: agent, script: script) as any AgentAdapter)
         })
     }
 
-    /// Empat pekerjaan contoh untuk layar demo.
+    /// Lima pekerjaan contoh untuk layar demo.
     @MainActor
     public static func runners(speed: Double, slots: AgentSlots = AgentSlots(), now: Date = Date()) -> [JobRunner] {
         let adapter = adapters(speed: speed)
@@ -75,12 +97,14 @@ public enum DemoData {
             PastRun("spec", from: 170, minutes: 24), PastRun("desain-ui", from: 128, minutes: 15),
             PastRun("ticket", from: 40, minutes: 12),
         ])
+        qris.seedChats(["brainstorm": brainstormChat, "grill": grillChat])
         qris.send(.approved(stageID: "ticket"))
 
         let laporan = runner(grillJob(), [
             PastRun("brainstorm", from: 100, minutes: 20), PastRun("grill", from: 66, minutes: 14),
         ])
         laporan.seedChats([
+            "brainstorm": brainstormChat,
             "grill": [
                 ChatMessage(fromOwner: false, text: "Siapa yang boleh menghapus laporan yang sudah dibayar?"),
                 ChatMessage(fromOwner: true, text: "Hanya admin."),
@@ -104,7 +128,30 @@ public enum DemoData {
             PastRun("brainstorm", from: 24 * 60 + 200, minutes: 30), PastRun("grill", from: 24 * 60 + 160, minutes: 25),
             PastRun("spec", from: 24 * 60 + 120, minutes: 28),
         ])
-        return [qris, laporan, login, kasir]
+        kasir.seedChats(["brainstorm": brainstormChat, "grill": grillChat])
+        let kasirPonsel = runner(designJob(), [
+            PastRun("brainstorm", from: 90, minutes: 14), PastRun("grill", from: 72, minutes: 10),
+            PastRun("spec", from: 55, minutes: 12), PastRun("desain-ui", from: 30, minutes: 6),
+        ])
+        kasirPonsel.seedChats(["brainstorm": brainstormChat, "grill": grillChat])
+        return [qris, laporan, login, kasir, kasirPonsel]
+    }
+
+    /// Percakapan tahap yang sudah selesai, supaya layarnya tidak kosong saat dibuka lagi.
+    private static var brainstormChat: [ChatMessage] {
+        [ChatMessage(fromOwner: false, text: "Masalah apa yang paling sering terjadi di kasir sekarang?"),
+         ChatMessage(fromOwner: true, text: "Pembayaran dicatat manual, jadi rekap harian sering salah."),
+         ChatMessage(fromOwner: false, text: "Rekapnya dihitung sendiri dari transaksi, atau tetap diisi kasir?"),
+         ChatMessage(fromOwner: true, text: "Dihitung otomatis dari transaksi."),
+         ChatMessage(fromOwner: false, text: "Baik, masalah dan arahnya saya tulis ke dokumen.")]
+    }
+
+    private static var grillChat: [ChatMessage] {
+        [ChatMessage(fromOwner: false, text: "Siapa yang boleh menghapus laporan yang sudah dibayar?"),
+         ChatMessage(fromOwner: true, text: "Hanya admin."),
+         ChatMessage(fromOwner: false, text: "Apa yang terjadi kalau notifikasi pembayaran terlambat?"),
+         ChatMessage(fromOwner: true, text: "Itu risiko yang perlu dicatat, terutama saat jaringan putus."),
+         ChatMessage(fromOwner: false, text: "Keputusan dan risikonya sudah saya tulis.")]
     }
 
     /// Jalan yang sudah lewat, supaya Linimasa contoh tidak kosong.
@@ -143,9 +190,25 @@ public enum DemoData {
         _ = job.apply(.conversationAccepted(stageID: "grill", draft: document(for: "grill")))
         _ = job.apply(.documentReady(stageID: "spec", text: document(for: "spec")))
         _ = job.apply(.approved(stageID: "spec"))
-        _ = job.apply(.documentReady(stageID: "desain-ui", text: document(for: "desain-ui")))
+        _ = job.apply(.designReady(stageID: "desain-ui", text: document(for: "desain-ui"),
+                                   screens: DemoDesign.screens(revised: true)))
         _ = job.apply(.approved(stageID: "desain-ui"))
         _ = job.apply(.ticketsProposed(tickets, specPoints: ["S1", "S2", "S3", "S4"]))
+        return job
+    }
+
+    /// Desainnya menunggu persetujuan, supaya kanvas dan komentarnya bisa langsung dicoba.
+    private static func designJob() -> Job {
+        var job = Job(project: "nail", title: "Kasir di ponsel",
+                      request: "Kasir bisa menerima QRIS dari ponsel.",
+                      workflow: Workflow.builtIns[0])
+        _ = job.apply(.start)
+        _ = job.apply(.conversationAccepted(stageID: "brainstorm", draft: document(for: "brainstorm")))
+        _ = job.apply(.conversationAccepted(stageID: "grill", draft: document(for: "grill")))
+        _ = job.apply(.documentReady(stageID: "spec", text: document(for: "spec")))
+        _ = job.apply(.approved(stageID: "spec"))
+        _ = job.apply(.designReady(stageID: "desain-ui", text: document(for: "desain-ui"),
+                                   screens: DemoDesign.screens(revised: false)))
         return job
     }
 
@@ -189,13 +252,33 @@ public enum DemoData {
     }
 
     private static let tickets = [
-        Ticket(id: "T01", title: "Login", covers: ["S1"]),
-        Ticket(id: "T02", title: "Bayar", covers: ["S2"]),
-        Ticket(id: "T03", title: "Laporan", covers: ["S3"]),
-        Ticket(id: "T04", title: "Rekap harian", covers: ["S4"], dependsOn: ["T02"]),
+        Ticket(id: "T01", title: "Login", body: "Kasir masuk dengan akunnya sebelum menerima pembayaran.",
+               doneWhen: ["Akun yang benar bisa masuk", "Sandi yang salah menampilkan pesan yang jelas"], covers: ["S1"]),
+        Ticket(id: "T02", title: "Bayar", body: "Pembeli memindai kode QR dan kasir melihat statusnya berubah.",
+               doneWhen: ["Nominal di kode QR sama dengan total", "Status berubah setelah pembayaran masuk"], covers: ["S2"]),
+        Ticket(id: "T03", title: "Laporan", body: "Pemilik melihat daftar penjualan beserta totalnya.",
+               doneWhen: ["Penjualan bisa disaring per tanggal", "Total sama dengan jumlah barisnya"], covers: ["S3"]),
+        Ticket(id: "T04", title: "Rekap harian", body: "Total pembayaran dirangkum otomatis per hari.",
+               doneWhen: ["Setiap hari memiliki satu total", "Hari tanpa penjualan tampil nol"], covers: ["S4"], dependsOn: ["T02"]),
     ]
 
     // MARK: - Dokumen contoh
+
+    /// Contoh revisi: komentar pada satu poin menjadi kriterianya, komentar lain ditulis di bagian Catatan.
+    private static func revised(_ text: String, by comments: [DocComment]) -> String {
+        var lines = text.components(separatedBy: "\n"), rest: [String] = []
+        for comment in comments {
+            let item = "- " + comment.text.replacingOccurrences(of: "\n", with: " ")
+            if let start = lines.firstIndex(where: { specPoint(in: $0).map { "\($0.id) \($0.title)" } == comment.section }) {
+                let end = lines[(start + 1)...].firstIndex { !$0.hasPrefix("- ") } ?? lines.endIndex
+                lines.insert(item, at: end)
+            } else {
+                rest.append(item)
+            }
+        }
+        if !rest.isEmpty { lines += (lines.contains("## Catatan") ? [] : ["", "## Catatan"]) + rest }
+        return lines.joined(separator: "\n")
+    }
 
     private static func document(for stageID: String) -> String {
         switch stageID {
@@ -230,9 +313,21 @@ public enum DemoData {
 
             ## Poin
             S1 Login
+            - Akun yang benar bisa masuk
+            - Sandi yang salah menampilkan pesan yang jelas
             S2 Bayar dengan QRIS
+            - Nominal di kode QR sama dengan total
+            - Status berubah setelah pembayaran masuk
             S3 Laporan penjualan
+            - Penjualan bisa disaring per tanggal
+            - Total sama dengan jumlah barisnya
             S4 Rekap harian
+            - Setiap hari memiliki satu total
+            - Hari tanpa penjualan tampil nol
+
+            ## Tidak termasuk
+            - Kartu kredit
+            - Pengembalian dana
             """
         case "desain-ui":
             """

@@ -10,6 +10,8 @@ struct ConversationView: View {
     let model: AppModel
     let runner: JobRunner
     let stage: Stage
+    /// Tahap yang sudah selesai: percakapan dan dokumennya hanya bisa dibaca.
+    var readOnly = false
 
     @FocusState private var composerFocused: Bool
 
@@ -37,7 +39,7 @@ struct ConversationView: View {
         canEdit && !thinking && !agentRunnerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
     private var draft: String? {
-        runner.drafts[stage.id] ?? job.documents[stage.id]
+        readOnly ? job.documents[stage.id] : runner.drafts[stage.id] ?? job.documents[stage.id]
     }
     private var agent: AgentID {
         job.stage(stage.id)?.agent ?? stage.agent
@@ -64,7 +66,7 @@ struct ConversationView: View {
         VStack(alignment: .leading, spacing: 18) {
             chatHeader
             messagesPanel
-            composer
+            if !readOnly { composer }
         }
         .kitCard(padding: 22, radius: Theme.sectionRadius)
         .accessibilityElement(children: .contain)
@@ -81,60 +83,77 @@ struct ConversationView: View {
                     .foregroundStyle(Theme.secondary)
             }
             Spacer(minLength: 12)
-            KitSelect(
-                selection: Binding(
-                    get: { agent.rawValue },
-                    set: { raw in
-                        if let agent = AgentID(rawValue: raw) {
-                            model.changeAgent(agent, stageID: stage.id, on: runner)
-                        }
-                    }
-                ),
-                options: AgentID.allCases.map { KitOption($0.rawValue, $0.name, symbol: $0.symbol) },
-                label: nil
-            )
-            .frame(width: 156)
-            .disabled(!runner.canChangeAgent(stageID: stage.id))
-            .help(runner.canChangeAgent(stageID: stage.id)
-                  ? "Ganti agent tahap ini"
-                  : "Agent hanya bisa diganti sebelum tahap mulai, saat gagal, atau menunggu kuota.")
-            .accessibilityLabel("Ganti agent tahap \(stage.name)")
+            if !readOnly { agentPicker }
         }
     }
 
-    private var messagesPanel: some View {
-        ScrollViewReader { proxy in
-            ShadowScrollView {
-                LazyVStack(alignment: .leading, spacing: 16) {
-                    if messages.isEmpty {
-                        Text(thinking
-                             ? "Agent menyiapkan pertanyaan pertama."
-                             : "Belum ada pesan. Tulis jawaban atau pertanyaan untuk memulai.")
-                            .font(.nail(13))
-                            .foregroundStyle(Theme.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+    private var agentPicker: some View {
+        KitSelect(
+            selection: Binding(
+                get: { agent.rawValue },
+                set: { raw in
+                    if let agent = AgentID(rawValue: raw) {
+                        model.changeAgent(agent, stageID: stage.id, on: runner)
                     }
-                    ForEach(messages) { chat in
-                        bubble(chat)
-                    }
-                    if thinking {
-                        HStack {
-                            ThinkingLoader(phase: "Agent menulis jawaban")
-                            Spacer(minLength: 0)
-                        }
-                    }
-                    Color.clear.frame(height: 1).id("bottom")
                 }
-            }
-            .scrollIndicators(.automatic)
-            .frame(height: 330)
-            .onChange(of: messages.count) { _, _ in
-                proxy.scrollTo("bottom", anchor: .bottom)
-            }
-            .onChange(of: thinking) { _, _ in
-                proxy.scrollTo("bottom", anchor: .bottom)
+            ),
+            options: AgentID.choices(forStage: stage.id).map { KitOption($0.rawValue, $0.name, symbol: $0.symbol) },
+            label: nil
+        )
+        .frame(width: 156)
+        .disabled(!runner.canChangeAgent(stageID: stage.id))
+        .help(runner.canChangeAgent(stageID: stage.id)
+              ? "Ganti agent tahap ini"
+              : "Agent hanya bisa diganti sebelum tahap mulai, saat gagal, atau menunggu kuota.")
+        .accessibilityLabel("Ganti agent tahap \(stage.name)")
+    }
+
+    /// Percakapan yang sudah selesai ditampilkan utuh; layarnya yang digulir.
+    @ViewBuilder
+    private var messagesPanel: some View {
+        if readOnly {
+            messageList
+        } else {
+            ScrollViewReader { proxy in
+                ShadowScrollView { messageList }
+                    .scrollIndicators(.automatic)
+                    .frame(height: 330)
+                    .onChange(of: messages.count) { _, _ in
+                        proxy.scrollTo("bottom", anchor: .bottom)
+                    }
+                    .onChange(of: thinking) { _, _ in
+                        proxy.scrollTo("bottom", anchor: .bottom)
+                    }
             }
         }
+    }
+
+    private var messageList: some View {
+        LazyVStack(alignment: .leading, spacing: 16) {
+            if messages.isEmpty {
+                Text(emptyText)
+                    .font(.nail(13))
+                    .foregroundStyle(Theme.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            ForEach(messages) { chat in
+                bubble(chat)
+            }
+            if thinking {
+                HStack {
+                    ThinkingLoader(phase: "Agent menulis jawaban")
+                    Spacer(minLength: 0)
+                }
+            }
+            Color.clear.frame(height: 1).id("bottom")
+        }
+    }
+
+    private var emptyText: String {
+        if readOnly { return "Percakapan tahap ini tidak tersimpan." }
+        return thinking
+            ? "Agent menyiapkan pertanyaan pertama."
+            : "Belum ada pesan. Tulis jawaban atau pertanyaan untuk memulai."
     }
 
     @ViewBuilder
@@ -229,7 +248,7 @@ struct ConversationView: View {
     private var draftPanel: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
-                Text("Draf \(documentNumber) \(stage.name)").font(.nail(16, .bold))
+                Text(draftTitle).font(.nail(16, .bold))
                 Spacer(minLength: 8)
                 Text("dari agent").font(.nail(13)).foregroundStyle(Theme.secondary)
             }
@@ -250,13 +269,19 @@ struct ConversationView: View {
                     symbol: thinking ? "pencil" : "doc.text"
                 )
             }
-            Text("Draf ikut berubah setiap agent menjawab. Lanjut memakai draf terakhir.")
-                .font(.nail(12))
-                .foregroundStyle(Theme.secondary)
+            if !readOnly {
+                Text("Draf ikut berubah setiap agent menjawab. Lanjut memakai draf terakhir.")
+                    .font(.nail(12))
+                    .foregroundStyle(Theme.secondary)
+            }
         }
         .kitCard(padding: 22, radius: Theme.sectionRadius)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Draf \(documentNumber) \(stage.name)")
+        .accessibilityLabel(draftTitle)
+    }
+
+    private var draftTitle: String {
+        "\(readOnly ? "Dokumen" : "Draf") \(documentNumber) \(stage.name)"
     }
 
     /// Conversation and document stages are numbered like `NN-<stage>.md` in the project.

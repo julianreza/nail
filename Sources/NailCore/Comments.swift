@@ -17,7 +17,7 @@ public struct DocComment: Identifiable, Codable, Hashable, Sendable {
 
 /// Pesan "Minta revisi" untuk agent, dikelompokkan per bagian sesuai urutan kemunculannya.
 /// Nil kalau tidak ada komentar terbuka yang berisi.
-public func revisionMessage(for comments: [DocComment]) -> String? {
+public func revisionMessage(for comments: [DocComment], subject: String = "dokumen") -> String? {
     var sections: [String] = []
     var lines: [String: [String]] = [:]
     for comment in comments where !comment.resolved {
@@ -31,5 +31,5 @@ public func revisionMessage(for comments: [DocComment]) -> String? {
         let heading = section.isEmpty ? "Bagian umum:" : "Bagian \"\(section)\":"
         return ([heading] + (lines[section] ?? [])).joined(separator: "\n")
     }
-    return (["Tolong revisi dokumen ini sesuai komentar berikut."] + blocks).joined(separator: "\n\n")
+    return (["Tolong revisi \(subject) ini sesuai komentar berikut."] + blocks).joined(separator: "\n\n")
 }

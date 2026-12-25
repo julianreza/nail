@@ -109,8 +109,8 @@ Satu putaran alur disebut **pekerjaan**. Satu project dapat memiliki banyak peke
 | Brainstorm | Percakapan | `01-brainstorm.md` | Pemilik menekan Lanjut |
 | Grill me | Percakapan; agent menguji ide dengan satu pertanyaan tajam setiap kali | `02-grill.md`: keputusan, risiko, yang belum terjawab | Pemilik menekan Lanjut |
 | Spec | Agent menulis, pemilik mengomentari | `03-spec.md` | Pemilik menyetujui |
-| Desain UI | Agent menulis susunan layar, status, dan komponen dalam teks dan sketsa | `04-desain-ui.md` | Pemilik menyetujui; dilewati kalau pekerjaannya tidak memiliki tampilan |
-| Ticket | Agent memecah spec | `tickets/T01-*.md` dan seterusnya, dengan ketergantungan | Setiap poin spec memiliki ticket dan pemilik menyetujui daftar |
+| Desain UI | Agent membuat layar HTML yang bisa dilihat, beserta catatan susunan, status, dan komponennya. Pemilik mengomentari elemennya dan meminta revisi | `04-desain-ui.md` | Pemilik menyetujui; dilewati kalau pekerjaannya tidak memiliki tampilan |
+| Ticket | Agent memecah spec. Pemilik mengomentari ticketnya dan meminta revisi | `tickets/T01-*.md` dan seterusnya, dengan ketergantungan | Setiap poin spec memiliki ticket dan pemilik menyetujui daftar |
 | Develop | Otomatis, per ticket | Commit di branch ticket | Agent selesai dan ada perubahan |
 | Test | Otomatis, per ticket | `test/T01.md`, lulus atau gagal; tes baru di-commit ke branch ticket | Lulus |
 | Review | Otomatis, per ticket | `review/T01.md`, lulus atau perlu perbaikan | Lulus |
@@ -253,11 +253,28 @@ Teks di atas coral selalu `#2B2A2D`. Radius: kartu 28, panel 26, tombol dan isia
 - Sumbernya kode resmi di GitHub (`flohoeller/affectui`, lisensi MIT). Pemberitahuan lisensinya disertakan di app dan repo.
 - Semua 51 komponen gratis dan 4 efek gerak dibuat ulang dan terlihat di halaman Galeri.
 - Komponen Pro boleh ditiru sebagai referensi susunan dan perilaku (keputusan pemilik, 24 Desember 2026). Komponennya sendiri tidak diambil: kode sumber Pro tidak dipakai, dan versi Nail ditulis sendiri di SwiftUI dengan gaya di atas.
+- **Kanvas Desain UI** (diminta pemilik 25 Desember 2026): layar desain tampil hidup dengan lebar ponsel atau desktop.
+  - Mode Komentar menandai elemen yang diklik dengan pin bernomor. Komentar disimpan dulu; "Minta revisi" mengirim semuanya sekaligus dan menjalankan ulang tahapnya. Komentar baru dianggap selesai setelah desain barunya datang.
+  - Desain lama tetap terlihat selama direvisi dan kalau revisinya gagal. Setelah tahapnya disetujui, kanvas hanya untuk dibaca. Tahap tanpa layar kembali ke tampilan dokumen.
+  - HTML desain dianggap isi asing: skripnya tidak dijalankan, jaringan dan pindah halaman diblokir, dan tidak ada data yang disimpan. Desain harus berdiri sendiri; font, gambar, dan CSS dari luar perlu disalin ke lokal lebih dulu.
+  - **Google Stitch** bisa mengerjakan tahap ini (disambungkan 25 Desember 2026). Sakelarnya di Setting, mati di awal, dan berlaku untuk pekerjaan baru; pekerjaan contoh tetap memakai desain contoh. Stitch hanya bisa dipilih untuk Desain UI.
+    - Nail memanggil server MCP Stitch langsung lewat HTTPS, tanpa CLI agent. Kuncinya di Keychain (`nail-stitch`). Ini pengecualian dari aturan "tidak menyimpan kredensial" di bagian CLI, karena Stitch tidak memiliki CLI yang login sendiri.
+    - "Minta revisi" memakai `edit_screens`, satu permintaan per layar yang dikomentari. Stitch membuat layar dengan id baru; layar lama digantikan dan namanya dipertahankan. Tahap yang diulang setelah revisi gagal melanjutkan revisinya.
+    - Permintaan tidak diulang otomatis, karena setiap permintaan memakai kuota.
+    - Selama agent lain masih contoh, hanya teks permintaan yang dikirim, bukan dokumen contohnya.
+- **Layar Spec** (dipilih pemilik 25 Desember 2026): dokumen dengan poin bernomor tampil sebagai daftar poin, dengan tujuan di atas dan "Tidak termasuk" di bawahnya. Memilih poin menampilkan kriteria selesainya dan ticket yang mengerjakannya; poin tanpa ticket ditandai.
+  - Agent menulis `## Tujuan`, `## Poin` (baris `S1 Judul`, lalu kriterianya sebagai butir), dan `## Tidak termasuk`. Bagian lain tetap ditampilkan. Dokumen tanpa poin bernomor, atau dengan nomor ganda, memakai tampilan dokumen biasa.
+  - Selama menunggu persetujuan, tiap poin dan seluruh dokumen bisa dikomentari, lalu "Minta revisi" mengirim semuanya sekaligus. Dokumen tanpa poin hanya bisa dikomentari secara keseluruhan. Kalau revisinya gagal, dokumen lama dan komentarnya tetap ada.
+- **Peta ticket** (dipilih pemilik 25 Desember 2026): rencana ticket tampil sebagai kartu yang disusun menurut urutan kerja. Ticket di langkah yang sama bisa mulai bersamaan, dan garis menghubungkan ticket dengan yang ditunggunya.
+  - Kartu yang dipilih menampilkan tujuan, kriteria selesai, dan bunyi poin spec yang dicakupnya. Masalah rencana tampil di atas peta.
+  - Selama menunggu persetujuan, tiap ticket bisa dikomentari. "Minta revisi" mengirim semuanya sekaligus beserta rencana sekarang. Komentar baru dianggap selesai setelah rencana barunya datang; kalau revisinya gagal, rencana lama dan komentarnya tetap ada.
+  - Setelah disetujui, peta hanya untuk dibaca dan setiap kartu menunjukkan status terkininya.
 - Rel alur, penyusun alur, kartu izin, kartu ticket, linimasa agent, pencarian cepat, dan tampilan perubahan kode adalah rancangan Nail sendiri.
 
 - Alur di bagian atas adalah ciri khas app: tahap aktif menyala, dan pekerjaan terlihat mengalir ke tahap berikutnya. Gerakan hanya dipakai saat ada perubahan nyata, dan menghormati Reduce Motion.
 - **Rel alur berpola estafet** (disetujui pemilik 24 Desember 2026, menggantikan rel cekung di `docs/design/`). Polanya mengacu pada Handoff Relay dari affectUI.
-  - Setiap tahap adalah ubin datar berisi ikon tahapnya, dengan nama tahap dan nama agent di bawahnya. Tahap Coba bertuliskan "Anda" karena tidak memakai agent. Ubinnya datar karena tidak bisa ditekan.
+  - Setiap tahap adalah ubin datar berisi ikon tahapnya, dengan nama tahap dan nama agent di bawahnya. Tahap Coba bertuliskan "Anda" karena tidak memakai agent.
+  - Ubin tahap yang sudah selesai bisa ditekan (diminta pemilik 25 Desember 2026), jadi ubinnya timbul, dan cekung selama layarnya terbuka. Ubin lain tetap datar. Yang terbuka adalah layar penuh tahap itu, hanya untuk dibaca: percakapan beserta dokumennya, dokumen, rencana ticket, aktivitas tiap ticket, atau hasil tes gabungan. Tahap yang dilewati tidak bisa dibuka karena tidak punya hasil. "Kembali ke pekerjaan", Esc, atau menekan ubin tahap aktif menutupnya.
   - Ubin tersambung garis yang terisi setelah tahapnya lewat. Ubin tahap aktif berwarna coral, dan ubin yang belum mulai bergaris putus-putus.
   - Tanda kecil di sudut ubin menunjukkan selesai, dilewati, perlu ditinjau, menunggu kuota, atau gagal.
   - Ticket tampil di bawah tahapnya dan bergeser saat pindah tahap.

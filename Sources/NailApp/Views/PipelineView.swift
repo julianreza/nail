@@ -5,8 +5,8 @@ import SwiftUI
 /// dengan nama tahap, nama agent, dan ticket di bawahnya. Garisnya terisi setelah
 /// tahapnya lewat, dan hanya tahap aktif yang coral.
 ///
-/// Ubinnya datar, bukan timbul, karena rel hanya menunjukkan status dan tidak bisa
-/// ditekan (spec bagian 10).
+/// Ubin tahap yang sudah selesai timbul karena bisa ditekan untuk membuka layarnya lagi,
+/// dan cekung selama layarnya terbuka. Ubin lain datar (spec bagian 10).
 ///
 /// Titik ticket yang pindah tahap bergeser dengan animasi 450 ms. Di dalam waktu yang sama
 /// garisnya terisi dan warna coral mengalir dari tahap lama ke tahap berikutnya. Dengan Reduce Motion
@@ -16,17 +16,25 @@ struct PipelineView: View {
     let items: [PipelineItem]
     /// Tahap alurnya, untuk memilih simbol tiap tahap dan mengenali tahap tanpa agent.
     let stages: [Stage]
+    /// Tahap selesai yang layarnya sedang dibuka lagi.
+    var openedID: String?
+    var onOpen: (String) -> Void = { _ in }
+    /// Menutup layar tahap lama; dipanggil saat ubin tahap aktif ditekan.
+    var onClose: () -> Void = {}
 
     /// Tinggi tetap: ubin, nama tahap, nama agent, dan deretan titik ticket beserta
     /// ruang untuk bayangan pilnya.
-    static let height: CGFloat = 134
+    static let height: CGFloat = 138
     /// Jalur yang dipakai titik ticket untuk bergeser.
     @Namespace private var rail
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Tata letak pertama langsung melompat ke tahap aktif; perpindahan sesudahnya digeser.
     @State private var settled = false
+    @FocusState private var focused: String?
 
     private static let barInset: CGFloat = 12
+    /// Ruang di atas ubin untuk cahaya ubin yang timbul.
+    private static let topInset: CGFloat = 8
     /// Kolom paling sempit: 10 tahap masih muat di jendela 1440, lebih dari itu relnya
     /// digeser mendatar.
     private static let columnMin: CGFloat = 106
@@ -61,11 +69,11 @@ struct PipelineView: View {
                 }
                 .scrollIndicators(.hidden)
                 // Tahap aktif digeser ke tengah setelah tata letak pertama, dan setiap
-                // kali tahap aktifnya berpindah.
-                .task(id: focusID) {
+                // kali tahap aktifnya berpindah. Tahap yang dibuka lagi cukup terlihat utuh.
+                .task(id: openedID ?? focusID) {
                     await Task.yield()
                     withAnimation(settled ? Theme.travel(reduceMotion) : nil) {
-                        proxy.scrollTo(focusID, anchor: .center)
+                        proxy.scrollTo(openedID ?? focusID, anchor: openedID == nil ? .center : nil)
                     }
                     settled = true
                 }
@@ -81,7 +89,7 @@ struct PipelineView: View {
     private func column(_ item: PipelineItem, width: CGFloat) -> some View {
         let isActive = item.id == activeID
         return VStack(spacing: 8) {
-            tile(item, active: isActive)
+            tileButton(item, active: isActive)
                 // Tahap berikutnya baru menyala setelah garisnya hampir penuh.
                 .animation(Theme.relay(reduceMotion, after: isActive ? Self.handoff : 0), value: isActive)
             VStack(spacing: 2) {
@@ -96,15 +104,46 @@ struct PipelineView: View {
             }
             .lineLimit(1)
             .padding(.horizontal, 4)
+            .contentShape(Rectangle())
+            .onTapGesture { press(item, active: isActive) }
             dots(item, width: width)
         }
-        .padding(.top, 4)
+        .padding(.top, Self.topInset)
         // Area geser memotong isinya, jadi bayangan pil ticket diberi ruang di sini.
         .padding(.bottom, 8)
         .frame(width: width)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(item.name), \(worker(item)), \(item.status.label)")
         .accessibilityValue(dotsLabel(item))
+        .accessibilityAddTraits(canPress(item, active: isActive) ? .isButton : [])
+        .accessibilityAddTraits(item.id == openedID ? .isSelected : [])
+        .accessibilityAction { press(item, active: isActive) }
+    }
+
+    private func canPress(_ item: PipelineItem, active: Bool) -> Bool {
+        active ? openedID != nil : item.canReopen
+    }
+
+    private func press(_ item: PipelineItem, active: Bool) {
+        guard canPress(item, active: active) else { return }
+        if active { onClose() } else { onOpen(item.id) }
+    }
+
+    /// Selalu tombol, juga saat tidak bisa ditekan, supaya ubinnya tetap view yang sama
+    /// ketika tahap aktif berubah menjadi selesai dan warnanya mengalir.
+    private func tileButton(_ item: PipelineItem, active: Bool) -> some View {
+        let reopens = item.canReopen && !active
+        return Button { press(item, active: active) } label: { tile(item, active: active) }
+            .buttonStyle(KitPressStyle(
+                shape: Self.tileShape,
+                depth: reopens ? (item.id == openedID ? .sunken : .raised) : .flat,
+                amount: 0.5,
+                fill: reopens ? Theme.knob : .clear))
+            .disabled(!canPress(item, active: active))
+            .focusable(canPress(item, active: active), interactions: .activate)
+            .focused($focused, equals: item.id)
+            .kitFocusRing(focused == item.id, Self.tileShape)
+            .help(reopens ? "Buka lagi tahap \(item.name)" : "")
     }
 
     private func tile(_ item: PipelineItem, active: Bool) -> some View {
@@ -114,9 +153,9 @@ struct PipelineView: View {
             .foregroundStyle(active ? Theme.onCoral : (waiting ? Theme.secondary : Theme.text))
             .frame(width: Self.tileSize, height: Self.tileSize)
             .markerSpot(item.id, active, radius: 13)
-            .background(active ? Color.clear : (waiting ? Theme.base : Theme.knob), in: Self.tileShape)
+            .background(active || item.canReopen ? Color.clear : (waiting ? Theme.base : Theme.knob), in: Self.tileShape)
             .overlay {
-                if !active {
+                if !active, !item.canReopen {
                     Self.tileShape.strokeBorder(
                         Theme.gutter.opacity(waiting ? 0.7 : 0.45),
                         style: StrokeStyle(lineWidth: 1, dash: waiting ? [4, 3] : []))
@@ -138,7 +177,7 @@ struct PipelineView: View {
                     .offset(x: width / 2)
             }
         }
-        .padding(.top, 4)
+        .padding(.top, Self.topInset)
     }
 
     /// Garis ke tahap berikutnya; terisi dari kiri saat tahapnya lewat.
@@ -239,7 +278,7 @@ struct PipelineView: View {
     }
 
     private func weight(_ item: PipelineItem, active: Bool) -> Font.Weight {
-        if active { return .bold }
+        if active || item.id == openedID { return .bold }
         switch item.status {
         case .waitingQuota, .failed: return .semibold
         default: return .medium

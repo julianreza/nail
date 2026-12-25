@@ -4,6 +4,8 @@ import Foundation
 public enum JobEvent: Sendable {
     case start
     case documentReady(stageID: String, text: String)
+    case designReady(stageID: String, text: String, screens: [DesignScreen])
+    case revisionRequested(stageID: String)
     case conversationAccepted(stageID: String, draft: String)
     case ticketsProposed([Ticket], specPoints: [String])
     case approved(stageID: String)

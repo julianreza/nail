@@ -33,6 +33,39 @@ enum Main {
             }
             exit(box.code)
         }
+        // Memeriksa kunci dan penyiapan HTML Stitch tanpa memakai kuota: <html masuk> <html keluar>.
+        if let flag = arguments.firstIndex(of: "--stitch-verify"), arguments.indices.contains(flag + 2) {
+            let source = arguments[flag + 1], target = arguments[flag + 2]
+            Task {
+                do {
+                    try await StitchClient(key: { await StitchKey.read() }).check()
+                    print("LULUS kunci diterima Stitch")
+                    let page = try await DesignLocalizer.localize(String(contentsOfFile: source, encoding: .utf8))
+                    try page.html.write(toFile: target, atomically: true, encoding: .utf8)
+                    print("LULUS halaman disiapkan, \(page.html.utf8.count / 1000) KB, \(page.missing) berkas gagal")
+                    // Gambar dari kanvas yang sama dengan app: tanpa skrip dan tanpa jaringan.
+                    let window = NSWindow(contentRect: CGRect(x: -20000, y: 0, width: 390, height: 884),
+                                          styleMask: .borderless, backing: .buffered, defer: false)
+                    window.contentView = NSHostingView(rootView: DesignWebView(
+                        html: page.html, pageWidth: 390, picking: false, pins: []) { _, _ in })
+                    window.orderFrontRegardless()
+                    try await Task.sleep(for: .seconds(2))
+                    func find(_ view: NSView?) -> DesignPage? {
+                        view as? DesignPage ?? view?.subviews.lazy.compactMap { find($0) }.first
+                    }
+                    if let image = try await find(window.contentView)?.takeSnapshot(configuration: nil).tiffRepresentation {
+                        try NSBitmapImageRep(data: image)?.representation(using: .png, properties: [:])?
+                            .write(to: URL(filePath: target + ".png"))
+                    }
+                    exit(page.missing == 0 ? 0 : 1)
+                } catch {
+                    print("GAGAL \(error)")
+                    exit(1)
+                }
+            }
+            NSApplication.shared.setActivationPolicy(.prohibited)
+            NSApplication.shared.run()
+        }
         if let flag = arguments.firstIndex(of: "--demo-log"), arguments.indices.contains(flag + 1) {
             DemoRun.logSeconds = Double(arguments[flag + 1]) ?? 6
         }
@@ -381,7 +414,179 @@ enum DemoRun {
             _ = await wait { window.firstResponder is NSTextView }
             try? await Task.sleep(for: .milliseconds(150))
         }
-        _ = await wait { model.attention.count == 3 }
+        _ = await wait { model.attention.count == 4 }
+
+        // Klik mouse di rel pekerjaan QRIS; titiknya dihitung dari kiri atas jendela 1440x900.
+        func click(_ x: CGFloat, _ y: CGFloat) async {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                if let event = NSEvent.mouseEvent(
+                    with: type, location: CGPoint(x: x, y: 900 - y), modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                    window.sendEvent(event)
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(900))
+        }
+        let qris = model.runners[0].id
+        model.select(.job(qris))
+        try? await Task.sleep(for: .seconds(1))
+        await click(841, 148)
+        check("klik ubin Ticket yang selesai membuka layarnya", model.openedStageID == "ticket")
+        await click(1054, 148)
+        check("ubin Test yang belum selesai tidak bisa dibuka", model.openedStageID == "ticket")
+        await click(948, 148)
+        check("klik ubin aktif kembali ke pekerjaan", model.openedStageID == nil)
+        await click(736, 186)
+        check("klik nama tahap juga membukanya", model.openedStageID == "desain-ui")
+        await press("\u{1B}", 53)
+        check("Esc menutup layar tahap", model.openedStageID == nil && model.selection == .job(qris))
+        model.select(.ticket(job: qris, id: "T01"))
+        model.toggleStage("spec", jobID: qris)
+        check("tahap bisa dibuka dari rinci ticket", model.openedStageID == "spec" && model.selectedTicketID == nil)
+        model.select(.dashboard)
+        check("pindah layar menutup tahap", model.openedStageID == nil)
+
+        // Kanvas desain: klik sungguhan di halaman desain, komentar, lalu revisi.
+        let design = model.runners[4]
+        model.select(.job(design.id))
+        func page(in view: NSView?) -> DesignPage? {
+            guard let view else { return nil }
+            return view as? DesignPage ?? view.subviews.lazy.compactMap { page(in: $0) }.first
+        }
+        func evaluate(_ script: String) async -> String? {
+            guard let page = page(in: window.contentView) else { return nil }
+            return try? await page.callAsyncJavaScript(script, arguments: [:], in: nil,
+                                                       contentWorld: DesignWebView.world) as? String
+        }
+        var ready = false
+        for _ in 0..<40 where !ready {
+            try? await Task.sleep(for: .milliseconds(100))
+            ready = await evaluate("return document.querySelector('.total')?.innerText") == "Rp 85.000"
+        }
+        check("desain tampil di kanvas", ready)
+        check("lebar halaman seperti ponsel", await evaluate("return String(Math.round(innerWidth))") == "390")
+        let pinCount = "return String(document.documentElement.lastElementChild.children.length - 1)"
+        /// Klik mouse di tengah elemen desain.
+        func click(element selector: String) async {
+            let script = "const r = document.querySelector('\(selector)').getBoundingClientRect(); return (r.left + r.width / 2) + ' ' + (r.top + r.height / 2)"
+            guard let page = page(in: window.contentView), let answer = await evaluate(script) else { return }
+            let spot = answer.split(separator: " ").compactMap { Double($0) }.map { $0 * page.pageZoom }
+            guard spot.count == 2 else { return }
+            let point = page.convert(CGPoint(x: spot[0], y: page.isFlipped ? spot[1] : page.bounds.height - spot[1]), to: nil)
+            await click(point.x, 900 - point.y)
+        }
+        await click(element: ".total")
+        check("klik tanpa mode komentar tidak membuat pin", await evaluate(pinCount) == "0")
+        await click(1002, 458)
+        await click(element: ".total")
+        check("klik elemen dalam mode komentar memasang pin", await evaluate(pinCount) == "1")
+        check("isian komentar langsung fokus", window.firstResponder is NSTextView)
+        for letter in "besar" { await press(String(letter), 0) }
+        await press("\r", 36)
+        let saved = design.designComments["desain-ui"]?.first
+        check("Return menyimpan komentar pada elemennya", saved?.text == "besar" && saved?.label == "Teks: Rp 85.000")
+        await click(1211, 490)
+        _ = await wait { design.job.stageStatus["desain-ui"] == .waitingOwner }
+        try? await Task.sleep(for: .milliseconds(700))
+        check("Minta revisi mengirim komentar dan menerima desain baru",
+              design.designComments["desain-ui"]?.first?.resolved == true
+              && design.job.designs["desain-ui"] == model.runners[0].job.designs["desain-ui"])
+        check("kanvas memuat desain baru tanpa pin lama", await evaluate("return document.querySelector('.action').style.color") == "rgb(28, 28, 26)")
+        check("pin komentar selesai hilang", await evaluate(pinCount) == "0")
+
+        // Peta ticket: pilih kartu, tulis komentar, lalu minta revisi dengan klik sungguhan.
+        model.decide(.approve(stageID: "desain-ui"), on: design)
+        _ = await wait { design.job.stageStatus["ticket"] == .waitingOwner }
+        try? await Task.sleep(for: .seconds(1))
+        await click(1021, 491)
+        func field(in view: NSView?) -> NSTextField? {
+            guard let view else { return nil }
+            if let field = view as? NSTextField, field.isEditable { return field }
+            return view.subviews.lazy.compactMap { field(in: $0) }.first
+        }
+        /// Gulung sampai bawah, supaya isian dan tombolnya terlihat.
+        func showField() async {
+            guard let area = field(in: window.contentView) else { return }
+            var outer: NSScrollView? = area.enclosingScrollView
+            while let next = outer?.superview?.enclosingScrollView { outer = next }
+            if let outer, let content = outer.documentView {
+                let bottom = content.isFlipped ? content.bounds.height - outer.contentView.bounds.height : 0
+                outer.contentView.scroll(to: CGPoint(x: 0, y: bottom))
+                outer.reflectScrolledClipView(outer.contentView)
+            }
+            try? await Task.sleep(for: .milliseconds(400))
+        }
+        await showField()
+        func fieldSpot() -> CGPoint {
+            guard let area = field(in: window.contentView) else { return .zero }
+            let box = area.convert(area.bounds, to: nil)
+            return CGPoint(x: box.minX, y: 900 - box.minY)
+        }
+        await click(fieldSpot().x + 40, fieldSpot().y - 8)
+        for letter in "struk" { await press(String(letter), 0) }
+        await press("\r", 36)
+        try? await Task.sleep(for: .milliseconds(400))
+        check("komentar tersimpan pada ticket yang diklik",
+              design.ticketComments.map(\.ticketID) == ["T02"] && design.ticketComments.first?.text == "struk")
+        check("bilah keputusan mengingatkan komentar yang belum dikirim",
+              design.caption(for: .approve(stageID: "ticket")).hasPrefix("Masih ada 1 komentar"))
+        await click(fieldSpot().x + 60, fieldSpot().y + 106)
+        _ = await wait { design.ticketComments.first?.resolved == true }
+        check("Minta revisi menghasilkan rencana ticket baru",
+              design.ticketComments.first?.resolved == true && design.job.stageStatus["ticket"] == .waitingOwner
+              && design.job.tickets.first { $0.id == "T02" }?.doneWhen.last == "struk")
+
+        // Layar Spec: pilih poin, tulis komentar, lalu minta revisi.
+        let report = model.runners[1]
+        report.acceptConversation(stageID: "grill")
+        model.select(.job(report.id))
+        _ = await wait { report.job.stageStatus["spec"] == .waitingOwner }
+        try? await Task.sleep(for: .seconds(1))
+        await click(764, 635)
+        await showField()
+        await click(fieldSpot().x + 40, fieldSpot().y - 8)
+        for letter in "struk" { await press(String(letter), 0) }
+        await press("\r", 36)
+        try? await Task.sleep(for: .milliseconds(400))
+        check("komentar tersimpan pada poin yang diklik",
+              report.documentComments["spec"]?.map(\.section) == ["S2 Bayar dengan QRIS"])
+        await showField()
+        await click(fieldSpot().x + 60, fieldSpot().y + 106)
+        _ = await wait { report.documentComments["spec"]?.first?.resolved == true }
+        check("Minta revisi menghasilkan spec baru",
+              report.documentComments["spec"]?.first?.resolved == true && report.job.stageStatus["spec"] == .waitingOwner
+              && SpecDocument(report.job.documents["spec"] ?? "")?.points[1].doneWhen.last == "struk")
+
+        // Stitch hanya dipakai pekerjaan baru, dan hanya setelah pemilik menyalakannya.
+        func designAgent() -> AgentID? { model.workflows.first { $0.id == "fitur-baru" }?.stage(Stage.designID)?.agent }
+        check("Stitch mati sebelum dinyalakan", designAgent() == .claude)
+        model.setUsesStitch(true)
+        check("sakelar Stitch mengubah Desain UI di pustaka alur", designAgent() == .stitch)
+        check("pekerjaan contoh tetap tanpa Stitch", model.runners.allSatisfy { $0.job.workflow.stage(Stage.designID)?.agent != .stitch })
+        model.setUsesStitch(false)
+        check("sakelar mati mengembalikan agent", designAgent() == .claude)
+        check("kunci dengan spasi atau tanda kutip ditolak",
+              !StitchKey.isValid("abc\" -s lain -w 12345678901") && StitchKey.isValid(String(repeating: "aZ9-_", count: 8)))
+
+        // HTML dari agent tidak boleh menjalankan skrip, membuka jaringan, atau pindah halaman.
+        let hostile = NSWindow(contentRect: CGRect(x: -20000, y: 0, width: 390, height: 600),
+                               styleMask: .borderless, backing: .buffered, defer: false)
+        hostile.isReleasedWhenClosed = false
+        hostile.contentView = NSHostingView(rootView: DesignWebView(html: """
+            <!DOCTYPE html><html><head><meta http-equiv="refresh" content="0;url=http://127.0.0.1:8765/pindah">
+            <link rel="stylesheet" href="http://127.0.0.1:8765/gaya.css"></head>
+            <body><p id="aman">aman</p><img src="http://127.0.0.1:8765/gambar.png">
+            <script>document.getElementById('aman').innerText = 'bocor'</script></body></html>
+            """, pageWidth: 390, picking: false, pins: []) { _, _ in })
+        hostile.orderFrontRegardless()
+        try? await Task.sleep(for: .seconds(1.5))
+        let safe = try? await page(in: hostile.contentView)?.callAsyncJavaScript(
+            "return document.getElementById('aman')?.innerText", arguments: [:], in: nil,
+            contentWorld: DesignWebView.world) as? String
+        check("skrip dan pindah halaman di desain diblokir", safe == "aman")
+        hostile.close()
+        model.select(.dashboard)
 
         await openPalette()
         check("isian pencarian langsung fokus", window.firstResponder is NSTextView)

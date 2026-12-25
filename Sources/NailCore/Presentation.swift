@@ -31,6 +31,9 @@ public struct PipelineItem: Identifiable, Equatable, Sendable {
         self.dots = dots
         self.overflow = overflow
     }
+
+    /// Tahap yang hasilnya sudah ada, jadi layarnya bisa dibuka lagi untuk dibaca.
+    public var canReopen: Bool { status == .done || status == .needsReview }
 }
 
 public struct Attention: Identifiable, Equatable, Sendable {

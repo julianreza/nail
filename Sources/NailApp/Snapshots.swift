@@ -58,7 +58,20 @@ enum Snapshots {
         SnapshotCase("tetes", 1100, 560, view: AnyView(tetes)),
         SnapshotCase("tetes-judul-panjang", 1000, 640, view: AnyView(screen(longTitle))),
         SnapshotCase("rel-status", 1200, 400, view: AnyView(railStatuses)),
+        SnapshotCase("tahap-selesai-percakapan", 1440, 900, settle: 2, view: AnyView(screen(reopened("Pembayaran QRIS", "brainstorm")))),
+        SnapshotCase("tahap-selesai-dokumen", 1000, 640, settle: 2, view: AnyView(screen(reopened("Pembayaran QRIS", "spec")))),
+        SnapshotCase("desain-komentar", 1440, 900, settle: 4, view: AnyView(screen(designReview))),
+        SnapshotCase("desain-sempit", 1000, 1500, settle: 4, view: AnyView(screen(designReview))),
+        SnapshotCase("desain-selesai", 1440, 1250, settle: 4, view: AnyView(screen(reopened("Pembayaran QRIS", "desain-ui")))),
+        SnapshotCase("tahap-selesai-ticket", 1440, 900, settle: 2, view: AnyView(screen(reopened("Pembayaran QRIS", "ticket")))),
+        SnapshotCase("tahap-selesai-kerja", 1440, 900, settle: 2, view: AnyView(screen(reopened("Tombol login mati", "test")))),
         SnapshotCase("percakapan", 1440, 900, view: AnyView(screen(demo(selecting: "Laporan bulanan")))),
+        SnapshotCase("spec-poin", 1440, 1200, settle: 3, view: AnyView(screen(specReview))),
+        SnapshotCase("spec-poin-sempit", 1000, 1700, settle: 3, view: AnyView(screen(specReview))),
+        SnapshotCase("dokumen-polos", 1440, 900, settle: 3, view: AnyView(screen(plainDocument))),
+        SnapshotCase("spec-selesai", 1440, 1200, settle: 3, view: AnyView(screen(reopened("Pembayaran QRIS", "spec")))),
+        SnapshotCase("peta-ticket", 1440, 1200, settle: 3, view: AnyView(screen(planReview))),
+        SnapshotCase("peta-ticket-sempit", 1000, 1400, settle: 3, view: AnyView(screen(planReview))),
         SnapshotCase("rencana-ticket-bermasalah", 1440, 900,
                      view: AnyView(screen(brokenPlan))),
         SnapshotCase("ticket-butuh-anda", 1440, 900,
@@ -136,6 +149,67 @@ enum Snapshots {
         if let runner = model.runners.first(where: { $0.job.title == title }) {
             model.select(.job(runner.id))
         }
+        return model
+    }
+
+    /// A document without numbered points, with a comment on the whole document.
+    private static var plainDocument: AppModel {
+        let sample = demo(selecting: "Tombol login mati").selected!.job
+        var job = Job(project: "nail", title: sample.title, request: sample.request, workflow: sample.workflow)
+        _ = job.apply(.start)
+        _ = job.apply(.documentReady(stageID: "cari-penyebab", text: sample.documents["cari-penyebab"] ?? ""))
+        let runner = JobRunner(job: job, adapters: [:], slots: AgentSlots(), operations: FakeOperations())
+        runner.comment(onSection: "", text: "Sebutkan sejak versi berapa.", stageID: "cari-penyebab")
+        return AppModel(runners: [runner])
+    }
+
+    /// A spec waiting for the owner, with one saved comment.
+    private static var specReview: AppModel {
+        let sample = demo(selecting: "Pembayaran QRIS").runners[0].job
+        var job = Job(project: "nail", title: sample.title, request: sample.request, workflow: sample.workflow)
+        _ = job.apply(.start)
+        for id in ["brainstorm", "grill"] {
+            _ = job.apply(.conversationAccepted(stageID: id, draft: sample.documents[id] ?? ""))
+        }
+        _ = job.apply(.documentReady(stageID: "spec", text: sample.documents["spec"] ?? ""))
+        let runner = JobRunner(job: job, adapters: [:], slots: AgentSlots(), operations: FakeOperations())
+        runner.comment(onSection: "S1 Login", text: "Kasir tetap masuk setelah app ditutup.", stageID: "spec")
+        return AppModel(runners: [runner])
+    }
+
+    /// A ticket plan waiting for the owner, with one saved comment.
+    private static var planReview: AppModel {
+        let sample = demo(selecting: "Pembayaran QRIS").runners[0].job
+        var job = Job(project: "nail", title: sample.title, request: sample.request, workflow: sample.workflow)
+        _ = job.apply(.start)
+        for id in ["brainstorm", "grill"] {
+            _ = job.apply(.conversationAccepted(stageID: id, draft: sample.documents[id] ?? ""))
+        }
+        _ = job.apply(.documentReady(stageID: "spec", text: sample.documents["spec"] ?? ""))
+        _ = job.apply(.approved(stageID: "spec"))
+        _ = job.apply(.skipped(stageID: "desain-ui"))
+        _ = job.apply(.ticketsProposed(sample.tickets.map {
+            Ticket(id: $0.id, title: $0.title, body: $0.body, doneWhen: $0.doneWhen, covers: $0.covers, dependsOn: $0.dependsOn)
+        }, specPoints: ["S1", "S2", "S3", "S4"]))
+        let runner = JobRunner(job: job, adapters: [:], slots: AgentSlots(), operations: FakeOperations())
+        runner.comment(onTicket: job.tickets[0], text: "Kasir tetap masuk setelah app ditutup.")
+        return AppModel(runners: [runner])
+    }
+
+    /// A design waiting for the owner, with two comments pinned to its elements.
+    private static var designReview: AppModel {
+        let model = demo(selecting: "Kasir di ponsel")
+        model.selected?.comment(on: ("body > main:nth-of-type(1) > section:nth-of-type(2) > svg:nth-of-type(1)", "Gambar: Kode QR"),
+                                screenID: "bayar", text: "QR terlalu kecil dan nominalnya salah.", stageID: "desain-ui")
+        model.selected?.comment(on: ("body > main:nth-of-type(1) > button:nth-of-type(1)", "Tombol: Cek status pembayaran"),
+                                screenID: "bayar", text: "Teksnya kurang kontras.", stageID: "desain-ui")
+        return model
+    }
+
+    /// A demo job with one finished stage reopened from the rail.
+    private static func reopened(_ title: String, _ stageID: String) -> AppModel {
+        let model = demo(selecting: title)
+        if let job = model.selected?.job { model.toggleStage(stageID, jobID: job.id) }
         return model
     }
 

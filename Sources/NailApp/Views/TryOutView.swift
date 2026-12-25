@@ -12,6 +12,8 @@ struct TryOutView: View {
     var model: AppModel
     let runner: JobRunner
     let stage: Stage
+    /// Coba yang sudah diterima: hanya hasil tesnya yang masih bisa dibaca.
+    var readOnly = false
 
     @State private var demoMessage: String?
 
@@ -33,6 +35,10 @@ struct TryOutView: View {
     }
 
     var body: some View {
+        if readOnly { testsCard } else { tryOut }
+    }
+
+    private var tryOut: some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .top, spacing: 28) {
                 leftColumn.frame(minWidth: 420, maxWidth: .infinity)
@@ -94,7 +100,7 @@ struct TryOutView: View {
                     .font(.nail(14))
                     .foregroundStyle(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
-                if !tests.0 {
+                if !tests.0, !readOnly {
                     Text("Perbaiki dulu lewat catatan di samping, atau terima hasilnya dengan Puas.")
                         .font(.nail(13))
                         .foregroundStyle(Theme.danger)

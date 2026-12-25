@@ -7,6 +7,7 @@ struct ActivityLog: View {
     let records: [RunRecord]
     let entries: [ActivityEntry]
     let openWaits: [UUID: Date]
+    var title = "Aktivitas"
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Kelompok yang dibuka atau ditutup sendiri oleh pemilik.
@@ -15,7 +16,7 @@ struct ActivityLog: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("Aktivitas").font(.nail(16, .bold))
+                Text(title).font(.nail(16, .bold))
                 Spacer(minLength: 8)
                 Text("\(records.count) kali jalan").font(.nail(13)).foregroundStyle(Theme.secondary)
             }
@@ -30,7 +31,7 @@ struct ActivityLog: View {
         }
         .kitCard(padding: 22, radius: Theme.sectionRadius)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Aktivitas agent, \(records.count) kali jalan")
+        .accessibilityLabel("\(title), \(records.count) kali jalan")
     }
 
     /// Dua jalan terakhir terbuka; yang lama cukup judulnya.

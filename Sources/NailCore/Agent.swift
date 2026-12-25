@@ -1,7 +1,7 @@
 import Foundation
 
-/// Satu permintaan ke agent. Sesi dan pesan hanya dipakai tahap Percakapan;
-/// tahap lain selalu mulai tanpa riwayat.
+/// Satu permintaan ke agent. Sesi hanya dipakai tahap Percakapan; pesan juga membawa
+/// komentar revisi tahap Dokumen. Tahap lain selalu mulai tanpa riwayat.
 public struct AgentRequest: Sendable {
     public let runID: UUID
     public let jobID: UUID
@@ -9,26 +9,44 @@ public struct AgentRequest: Sendable {
     public let ticket: Ticket?
     public let request: String
     public let documents: [String: String]
+    public let designs: [String: [DesignScreen]]
     public let sessionID: String?
     public let message: String?
+    /// Komentar desain yang harus dikerjakan run ini.
+    public let comments: [DesignComment]
+    /// Rencana ticket sekarang dan komentar yang harus dikerjakan, untuk revisi tahap Ticket.
+    public let plan: [Ticket]
+    public let ticketComments: [TicketComment]
+    /// Komentar per bagian dokumen yang harus dikerjakan run ini.
+    public let documentComments: [DocComment]
 
     public init(runID: UUID = UUID(), jobID: UUID, stage: Stage, ticket: Ticket? = nil,
                 request: String, documents: [String: String] = [:],
-                sessionID: String? = nil, message: String? = nil) {
+                designs: [String: [DesignScreen]] = [:],
+                sessionID: String? = nil, message: String? = nil,
+                comments: [DesignComment] = [], plan: [Ticket] = [],
+                ticketComments: [TicketComment] = [], documentComments: [DocComment] = []) {
         self.runID = runID
         self.jobID = jobID
         self.stage = stage
         self.ticket = ticket
         self.request = request
         self.documents = documents
+        self.designs = designs
         self.sessionID = sessionID
         self.message = message
+        self.comments = comments
+        self.plan = plan
+        self.ticketComments = ticketComments
+        self.documentComments = documentComments
     }
 }
 
 public enum AgentResult: Sendable {
     case conversation(reply: String, draft: String)
     case document(String)
+    /// Dokumen tahap beserta layar yang bisa dilihat dan dikomentari.
+    case design(String, screens: [DesignScreen])
     case tickets([Ticket], specPoints: [String])
     case work(changedFiles: [String])
     case verdict(passed: Bool, report: String, findings: [String])

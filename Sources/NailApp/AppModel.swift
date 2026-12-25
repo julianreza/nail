@@ -24,8 +24,13 @@ final class AppModel {
     var runners: [JobRunner]
     var workflows: [Workflow]
     private(set) var selection: Selection? {
-        didSet { if let selected { lastJobID = selected.id } }
+        didSet {
+            openedStageID = nil
+            if let selected { lastJobID = selected.id }
+        }
     }
+    /// Tahap selesai yang dibuka lagi dari rel, hanya untuk dibaca. Pindah layar menutupnya.
+    private(set) var openedStageID: String?
     /// Pekerjaan yang terakhir dibuka; menu Pekerjaan kembali ke sini.
     @ObservationIgnored private var lastJobID: UUID?
     /// Diisi saat layar Alur punya perubahan yang belum disimpan.
@@ -93,8 +98,14 @@ final class AppModel {
     static func demo(speed: Double, defaults: UserDefaults? = nil) -> AppModel {
         let settings = defaults.map { AppSettings(from: $0) } ?? AppSettings()
         let slots = AgentSlots(limit: settings.agentLimit)
-        return AppModel(runners: DemoData.runners(speed: speed, slots: slots), slots: slots,
-                        adapters: DemoData.adapters(speed: speed), settings: settings, defaults: defaults)
+        var adapters = DemoData.adapters(speed: speed)
+        // Pekerjaan contoh tetap memakai agent contoh; Stitch hanya untuk pekerjaan baru.
+        adapters[.stitch] = StitchAdapter(client: StitchClient(key: { await StitchKey.read() }), readsDocuments: false) {
+            try await DesignLocalizer.localize($0)
+        }
+        return AppModel(runners: DemoData.runners(speed: speed, slots: slots),
+                        workflows: Workflow.builtIns.map { settings.usesStitch ? $0.designed(by: .stitch) : $0 },
+                        slots: slots, adapters: adapters, settings: settings, defaults: defaults)
     }
 
     // MARK: - Membaca
@@ -198,6 +209,13 @@ final class AppModel {
         settings.keepsAwake = on
         if let defaults { settings.save(to: defaults) }
         updateSleep()
+    }
+
+    /// Alur pustaka ikut berubah, jadi pilihannya terlihat di layar Alur dan di pekerjaan baru.
+    func setUsesStitch(_ on: Bool) {
+        settings.usesStitch = on
+        if let defaults { settings.save(to: defaults) }
+        workflows = workflows.map { $0.designed(by: on ? .stitch : .claude) }
     }
 
     // MARK: - Teks yang belum dikirim
@@ -347,6 +365,13 @@ final class AppModel {
     /// Kembali dari rinci ticket ke pekerjaannya.
     func showJob(_ id: UUID) {
         select(.job(id))
+    }
+
+    /// Membuka layar tahap yang sudah selesai; menekan tahap yang sama menutupnya.
+    func toggleStage(_ stageID: String, jobID: UUID) {
+        let next = openedStageID == stageID ? nil : stageID
+        select(.job(jobID))
+        openedStageID = next
     }
 }
 
@@ -513,6 +538,10 @@ extension JobRunner {
             if job.stage(stageID)?.kind == .ticketSplit,
                let issue = checkTicketPlan(job.tickets, specPoints: job.specPoints).first(where: \.blocksApproval) {
                 return "Daftar ticket belum bisa disetujui: \(issue.message)"
+            }
+            let unsent = unsentComments(stageID: stageID)
+            if unsent > 0 {
+                return "Masih ada \(unsent) komentar yang belum dikirim. Setujui tanpa revisi?"
             }
             return "\(job.stage(stageID)?.name ?? stageID) menunggu persetujuan Anda."
         case .proceed(let stageID):

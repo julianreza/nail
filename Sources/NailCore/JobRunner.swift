@@ -77,6 +77,12 @@ public final class JobRunner: Identifiable {
     public private(set) var thinking: Set<String> = []
     /// Draf terakhir per tahap Percakapan, dipakai tombol Lanjut dan panel draf.
     public private(set) var drafts: [String: String] = [:]
+    /// Komentar pemilik pada layar desain, per tahap.
+    public private(set) var designComments: [String: [DesignComment]] = [:]
+    /// Komentar pemilik pada rencana ticket.
+    public private(set) var ticketComments: [TicketComment] = []
+    /// Komentar pemilik per bagian dokumen, per tahap.
+    public private(set) var documentComments: [String: [DocComment]] = [:]
 
     private let adapters: [AgentID: any AgentAdapter]
     private let slots: AgentSlots
@@ -172,6 +178,82 @@ public final class JobRunner: Identifiable {
         send(.conversationAccepted(stageID: stageID, draft: draft))
     }
 
+    /// Komentar hanya diterima selama desainnya menunggu pemilik.
+    @discardableResult
+    public func comment(on element: (path: String, label: String), screenID: String, text: String,
+                        stageID: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, job.stageStatus[stageID] == .waitingOwner,
+              job.designs[stageID]?.contains(where: { $0.id == screenID }) == true else { return false }
+        designComments[stageID, default: []].append(DesignComment(
+            screenID: screenID, path: element.path, label: element.label, text: trimmed))
+        return true
+    }
+
+    public func removeComment(_ id: UUID, stageID: String) {
+        guard job.stageStatus[stageID] == .waitingOwner else { return }
+        designComments[stageID]?.removeAll { $0.id == id && !$0.resolved }
+    }
+
+    /// Komentar hanya diterima selama rencananya menunggu pemilik.
+    @discardableResult
+    public func comment(onTicket ticket: Ticket, text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, planIsWaiting, job.tickets.contains(where: { $0.id == ticket.id }) else { return false }
+        ticketComments.append(TicketComment(ticketID: ticket.id, title: ticket.title, text: trimmed))
+        return true
+    }
+
+    public func removeTicketComment(_ id: UUID) {
+        guard planIsWaiting else { return }
+        ticketComments.removeAll { $0.id == id && !$0.resolved }
+    }
+
+    /// Komentar pada satu bagian dokumen; bagian kosong berarti seluruh dokumen.
+    @discardableResult
+    public func comment(onSection section: String, text: String, stageID: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, job.stage(stageID)?.kind == .document, job.documents[stageID] != nil,
+              job.stageStatus[stageID] == .waitingOwner else { return false }
+        documentComments[stageID, default: []].append(DocComment(section: section, text: trimmed))
+        return true
+    }
+
+    public func removeDocumentComment(_ id: UUID, stageID: String) {
+        guard job.stageStatus[stageID] == .waitingOwner else { return }
+        documentComments[stageID]?.removeAll { $0.id == id && !$0.resolved }
+    }
+
+    private var planIsWaiting: Bool {
+        job.workflow.stages.contains { $0.kind == .ticketSplit && job.stageStatus[$0.id] == .waitingOwner }
+    }
+
+    /// Komentar di tahap ini yang belum dikirim ke agent.
+    public func unsentComments(stageID: String) -> Int {
+        openComments(stageID).count + openTicketComments(stageID).count + openDocumentComments(stageID).count
+    }
+
+    /// Mengirim semua komentar terbuka sekaligus. Komentarnya baru dianggap selesai setelah
+    /// desain barunya datang, jadi revisi yang gagal tidak menghilangkannya.
+    public func requestRevision(stageID: String) {
+        guard job.stageStatus[stageID] == .waitingOwner,
+              unsentComments(stageID: stageID) > 0 else { return }
+        apply(.revisionRequested(stageID: stageID))
+        startRun(stageID: stageID, ticketID: nil, message: nil)
+    }
+
+    private func openComments(_ stageID: String) -> [DesignComment] {
+        (designComments[stageID] ?? []).filter { !$0.resolved }
+    }
+
+    private func openDocumentComments(_ stageID: String) -> [DocComment] {
+        (documentComments[stageID] ?? []).filter { !$0.resolved }
+    }
+
+    private func openTicketComments(_ stageID: String) -> [TicketComment] {
+        job.stage(stageID)?.kind == .ticketSplit ? ticketComments.filter { !$0.resolved } : []
+    }
+
     public func answer(_ permission: PendingPermission, _ decision: PermissionDecision) {
         permissions.removeAll { $0.id == permission.id }
         // Jawaban harus ke agent yang meminta izin, bukan ke agent pengganti tahap itu.
@@ -213,6 +295,14 @@ public final class JobRunner: Identifiable {
         dispatch(job.apply(event))
     }
 
+    private func resolveDocumentComments(_ request: AgentRequest) {
+        let sent = Set(request.documentComments.map(\.id))
+        for index in (documentComments[request.stage.id] ?? []).indices
+        where sent.contains(documentComments[request.stage.id]![index].id) {
+            documentComments[request.stage.id]![index].resolved = true
+        }
+    }
+
     private func dispatch(_ effects: [JobEffect]) {
         for effect in effects {
             switch effect {
@@ -249,11 +339,21 @@ public final class JobRunner: Identifiable {
         }
         let ticket = ticketID.flatMap { id in job.tickets.first { $0.id == id } }
         let talks = stage.kind == .conversation
+        // Dibaca di sini, supaya tahap yang diulang setelah gagal tetap mengerjakan revisinya.
+        let comments = ticketID == nil ? openComments(stageID) : []
+        let onTickets = ticketID == nil ? openTicketComments(stageID) : []
+        let onSections = ticketID == nil ? openDocumentComments(stageID) : []
+        let revision = revisionMessage(for: comments, screens: job.designs[stageID] ?? [])
+            ?? revisionMessage(for: onSections)
+            ?? revisionMessage(for: onTickets.map { DocComment(section: "\($0.ticketID) \($0.title)", text: $0.text) },
+                               subject: "rencana ticket")
         let request = AgentRequest(
             jobID: job.id, stage: stage, ticket: ticket, request: job.request,
-            documents: job.documents,
+            documents: job.documents, designs: job.designs,
             sessionID: talks ? sessions[stageID] : nil,
-            message: talks ? message : nil)
+            message: message ?? revision, comments: comments,
+            plan: onTickets.isEmpty ? [] : job.tickets, ticketComments: onTickets,
+            documentComments: onSections)
         let target: RunTarget = ticketID.map { .ticket(ticketID: $0, stageID: stageID) } ?? .stage(stageID: stageID)
         spawn(request, adapter: adapter, target: target)
     }
@@ -353,8 +453,21 @@ public final class JobRunner: Identifiable {
             chats[request.stage.id, default: []].append(ChatMessage(fromOwner: false, text: reply))
             drafts[request.stage.id] = draft
         case .document(let text):
+            resolveDocumentComments(request)
             apply(.documentReady(stageID: request.stage.id, text: text))
+        case .design(let text, let screens):
+            resolveDocumentComments(request)
+            let sent = Set(request.comments.map(\.id))
+            for index in (designComments[request.stage.id] ?? []).indices
+            where sent.contains(designComments[request.stage.id]![index].id) {
+                designComments[request.stage.id]![index].resolved = true
+            }
+            apply(.designReady(stageID: request.stage.id, text: text, screens: screens))
         case .tickets(let tickets, let points):
+            let sent = Set(request.ticketComments.map(\.id))
+            for index in ticketComments.indices where sent.contains(ticketComments[index].id) {
+                ticketComments[index].resolved = true
+            }
             apply(.ticketsProposed(tickets, specPoints: points))
         case .work(let files):
             if !files.isEmpty {

@@ -114,6 +114,7 @@ extension AgentID {
         case .claude: "Claude"
         case .codex: "Codex"
         case .hermes: "Hermes"
+        case .stitch: "Stitch"
         }
     }
 
@@ -123,6 +124,7 @@ extension AgentID {
         case .claude: "asterisk"
         case .codex: "hexagon"
         case .hermes: "bird"
+        case .stitch: "paintbrush.pointed"
         }
     }
 }

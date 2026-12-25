@@ -2,6 +2,16 @@ import Foundation
 
 public enum AgentID: String, Codable, CaseIterable, Sendable {
     case claude, codex, hermes
+    /// Google Stitch, hanya untuk tahap yang menggambar layar.
+    case stitch
+
+    /// Agent yang boleh dipilih untuk sebuah tahap.
+    public static func choices(forStage id: String) -> [AgentID] {
+        id == Stage.designID ? allCases : general
+    }
+
+    /// Agent yang bisa mengerjakan tahap apa pun.
+    public static let general: [AgentID] = [.claude, .codex, .hermes]
 }
 
 /// Jenis menentukan perilaku dan izin sebuah tahap; sisanya bebas diatur pemilik.
@@ -12,6 +22,9 @@ public enum StageKind: String, Codable, CaseIterable, Sendable {
 }
 
 public struct Stage: Identifiable, Codable, Hashable, Sendable {
+    /// Tahap yang hasilnya layar, bukan hanya teks.
+    public static let designID = "desain-ui"
+
     public var id: String
     public var name: String
     public var kind: StageKind
@@ -107,5 +120,16 @@ private extension Stage {
     static func notes(reading inputs: [String]) -> Stage {
         Stage(id: "catat", name: "Catat", kind: .document, skill: "catat", inputs: inputs,
               needsApproval: true, isOptional: true)
+    }
+}
+
+extension Workflow {
+    /// Alur yang sama dengan tahap Desain UI dikerjakan agent lain.
+    public func designed(by agent: AgentID) -> Workflow {
+        var copy = self
+        for index in copy.stages.indices where copy.stages[index].id == Stage.designID {
+            copy.stages[index].agent = agent
+        }
+        return copy
     }
 }
