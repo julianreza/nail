@@ -20,6 +20,14 @@ extension AppModel {
         }
     }
 
+    /// Setelan untuk `--data`. Nil saat Nail dibuka biasa, yang memakai setelan pemilik.
+    static var testDefaults: UserDefaults?
+
+    /// Namanya path di dalam foldernya, jadi berkasnya ikut folder itu dan sama setiap kali dibuka.
+    static func testDefaults(for folder: URL) -> UserDefaults {
+        UserDefaults(suiteName: folder.standardizedFileURL.appending(path: "setelan").path)!
+    }
+
     private static func unopened(_ error: any Error) -> String {
         "Data Nail tidak bisa dibuka: \(reason(error)). Perubahan tidak akan disimpan."
     }
@@ -114,16 +122,35 @@ extension AppModel {
         if !isSaved { saving { try store.save(saved) } }
     }
 
-    /// Menyimpan pustaka alur; dipanggil setiap kali `workflows` berubah.
-    func keepWorkflows() {
-        saving { try store?.save(WorkflowChanges(library: workflows, base: Self.baseWorkflows(settings))) }
+    /// Menyimpan pustaka alur; dipanggil setiap kali `workflows` berubah. Mengembalikan alasannya
+    /// kalau tidak tersimpan. Yang gagal dicoba lagi pada penyimpanan berikutnya dan saat app ditutup.
+    @discardableResult
+    func keepWorkflows() -> String? {
+        guard let store else { return storeProblem == nil ? nil : "Data Nail tidak bisa dibuka" }
+        do {
+            try store.save(WorkflowChanges(library: workflows, base: Self.baseWorkflows(settings)))
+            workflowsPending = false
+            return nil
+        } catch {
+            workflowsPending = true
+            return Self.reason(error)
+        }
     }
 
-    /// Kegagalan berulang cukup dikabarkan sekali.
+    /// Untuk tindakan pemilik pada alur: kegagalannya selalu dikabarkan. `what` mis. "Alur Fitur baru".
+    @discardableResult
+    func keepWorkflows(_ what: String, actionTitle: String? = nil, action: @escaping () -> Void = {}) -> Bool {
+        guard let reason = keepWorkflows() else { return true }
+        toast("\(what) tidak disimpan. \(reason).", symbol: "exclamationmark.triangle", actionTitle: actionTitle, action: action)
+        return false
+    }
+
+    /// Untuk pekerjaan dan project, yang tersimpan sendiri: kegagalan berulang cukup dikabarkan sekali.
     private func saving(_ save: () throws -> Void) {
         do {
             try save()
             saveFailed = false
+            if workflowsPending { keepWorkflows() }
         } catch {
             if !saveFailed { toast("Status tidak bisa disimpan: \(error.localizedDescription)", symbol: "exclamationmark.triangle") }
             saveFailed = true
@@ -135,6 +162,7 @@ extension AppModel {
         guard !isQuitting else { return }
         let real = runners.filter { $0.job.folder != nil }
         if let store { for runner in real { saving { try store.save(runner.saved) } } }
+        if workflowsPending { keepWorkflows() }
         isQuitting = true
         real.forEach { $0.stopAll() }
     }

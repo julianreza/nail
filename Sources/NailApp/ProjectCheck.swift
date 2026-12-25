@@ -70,6 +70,12 @@ enum ProjectCheck {
             let opened = AppModel.openStore(at: folder)
             return AppModel.demo(speed: 0, defaults: defaults, store: opened.store, storeProblem: opened.problem)
         }
+        func sql(_ statements: String, in folder: URL) {
+            var handle: OpaquePointer?
+            sqlite3_open(folder.appending(path: "nail.sqlite").path, &handle)
+            sqlite3_exec(handle, statements, nil, nil, nil)
+            sqlite3_close(handle)
+        }
         func changes(_ folder: URL) -> WorkflowChanges? { try? NailDatabase(directory: folder).load().workflows }
 
         let edited = folder("alur"), model = open(edited)
@@ -112,10 +118,7 @@ enum ProjectCheck {
         // Bisa dibuka, tetapi isinya tidak bisa dibaca.
         let unread = folder("tak-terbaca"), file = unread.appending(path: "nail.sqlite")
         _ = AppModel.openStore(at: unread)
-        var handle: OpaquePointer?
-        sqlite3_open(file.path, &handle)
-        sqlite3_exec(handle, "DROP TABLE workflowChanges", nil, nil, nil)
-        sqlite3_close(handle)
+        sql("DROP TABLE workflowChanges", in: unread)
         let before = try? Data(contentsOf: file)
         let blind = open(unread)
         _ = blind.addFolder(folder("project"))
@@ -123,6 +126,73 @@ enum ProjectCheck {
         check("data yang gagal dimuat dikabarkan dan tidak ditulisi",
               blind.storeProblem?.hasPrefix("Data Nail tidak bisa dibuka: ") == true
               && before != nil && (try? Data(contentsOf: file)) == before)
+
+        // Tanpa database, tidak satu pun tindakan alur boleh terdengar berhasil.
+        let closed = "tidak disimpan. Data Nail tidak bisa dibuka."
+        func latest(_ model: AppModel, _ act: () -> Void) -> [String] {
+            model.toasts = []
+            act()
+            return model.toasts.map(\.text)
+        }
+        check("simpan alur tanpa database dikabarkan tidak disimpan",
+              latest(blind) { blind.saveWorkflow(first) } == ["Alur Fitur toko \(closed)"])
+        check("hapus alur tanpa database dikabarkan tidak disimpan",
+              latest(blind) { blind.deleteWorkflow(first.id) } == ["Penghapusan alur Fitur toko \(closed)"])
+        let bringBack = blind.toasts.last
+        check("Urungkan tanpa database dikabarkan tidak disimpan",
+              bringBack?.actionTitle == "Urungkan"
+              && latest(blind) { bringBack?.action() } == ["Pengembalian alur Fitur toko \(closed)"]
+              && blind.workflows.first == first)
+        check("pulihkan alur tanpa database dikabarkan tidak disimpan",
+              latest(blind) { blind.restoreWorkflows() } == ["Pemulihan alur bawaan \(closed)"])
+        check("ganti Stitch tanpa database dikabarkan tidak disimpan",
+              latest(blind) { blind.setUsesStitch(true) } == ["Perubahan Stitch pada alur \(closed)"])
+        let sample = AppModel.demo(speed: 0)
+        check("app contoh tetap memakai kabar biasa", latest(sample) { sample.saveWorkflow(first) } == ["Alur Fitur toko disimpan"])
+
+        // Database menolak ditulisi, lalu pulih.
+        let block = """
+            CREATE TRIGGER tolakAlur BEFORE INSERT ON workflowChanges BEGIN SELECT RAISE(ABORT, 'ditolak'); END;
+            CREATE TRIGGER tolakKerja BEFORE INSERT ON job BEGIN SELECT RAISE(ABORT, 'ditolak'); END;
+            """
+        let unblock = "DROP TRIGGER tolakAlur; DROP TRIGGER tolakKerja;"
+        let refusing = folder("menolak"), refused = open(refusing)
+        _ = refused.addFolder(folder("toko"))
+        sql(block, in: refusing)
+        let jobTexts = latest(refused) {
+            for title in ["Satu", "Dua"] {
+                refused.prepareSchedule(project: refused.newJobProject, title: title, request: title, workflow: Workflow.builtIns[0])
+            }
+        }
+        check("kegagalan simpan pekerjaan yang berulang dikabarkan sekali",
+              jobTexts.count == 1 && jobTexts[0].hasPrefix("Status tidak bisa disimpan: "))
+        for _ in 1...2 {
+            let texts = latest(refused) { refused.saveWorkflow(first) }
+            check("alur yang gagal disimpan selalu dikabarkan",
+                  texts.count == 1 && texts[0].hasPrefix("Alur Fitur toko tidak disimpan. ") && changes(refusing) == nil)
+        }
+        sql(unblock, in: refusing)
+        _ = refused.addFolder(folder("gudang"))
+        check("alur yang tertunda ikut tersimpan pada penyimpanan berikutnya", changes(refusing)?.changed == [first])
+        sql("DELETE FROM workflowChanges", in: refusing)
+        refused.quit()
+        check("menutup app tanpa alur tertunda tidak menulis alur", changes(refusing) == nil)
+
+        let late = folder("tertunda"), pending = open(late)
+        sql(block, in: late)
+        pending.saveWorkflow(first)
+        sql(unblock, in: late)
+        check("alur tertunda belum tersimpan sebelum app ditutup", changes(late) == nil)
+        pending.quit()
+        check("menutup app menyimpan alur yang tertunda", changes(late)?.changed == [first])
+
+        // Setelan app yang dibuka dengan --data.
+        let trial = folder("setelan-uji"), other = folder("setelan-lain")
+        AppModel.demo(speed: 0, defaults: AppModel.testDefaults(for: trial)).setKeepsAwake(false)
+        check("setelan --data bertahan per folder",
+              !AppSettings(from: AppModel.testDefaults(for: trial)).keepsAwake
+              && AppSettings(from: AppModel.testDefaults(for: other)).keepsAwake)
+        AppModel.testDefaults(for: trial).removePersistentDomain(forName: trial.appending(path: "setelan").path)
 
         let old = folder("json-rusak"), projects = old.appending(path: "projects.json")
         try? Data("rusak".utf8).write(to: projects)

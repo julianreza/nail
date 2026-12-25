@@ -86,6 +86,8 @@ final class AppModel {
     var storeProblem: String?
     @ObservationIgnored let agentsForFolder: (URL) -> [AgentID: any AgentAdapter]
     @ObservationIgnored var saveFailed = false
+    /// Perubahan alur terakhir belum masuk ke database.
+    @ObservationIgnored var workflowsPending = false
     @ObservationIgnored var isQuitting = false
 
     private(set) var settings: AppSettings
@@ -244,7 +246,7 @@ final class AppModel {
         settings.usesStitch = on
         if let defaults { settings.save(to: defaults) }
         workflows = workflows.map { $0.designed(by: on ? .stitch : .claude) }
-        keepWorkflows()
+        keepWorkflows("Perubahan Stitch pada alur")
     }
 
     // MARK: - Teks yang belum dikirim
@@ -325,23 +327,24 @@ final class AppModel {
         } else {
             workflows.append(workflow)
         }
-        keepWorkflows()
-        if !saveFailed { toast("Alur \(workflow.name) disimpan") }
+        if keepWorkflows("Alur \(workflow.name)") { toast("Alur \(workflow.name) disimpan") }
     }
 
     /// Tombol "Pulihkan alur bawaan".
     func restoreWorkflows() {
         workflows = Self.baseWorkflows(settings)
-        keepWorkflows()
+        keepWorkflows("Pemulihan alur bawaan")
     }
 
     func deleteWorkflow(_ id: String) {
         guard let index = workflows.firstIndex(where: { $0.id == id }) else { return }
         let removed = workflows.remove(at: index)
-        keepWorkflows()
-        toast("Alur \(removed.name) dihapus", symbol: "trash", actionTitle: "Urungkan") {
+        let undo = {
             self.workflows.insert(removed, at: min(index, self.workflows.count))
-            self.keepWorkflows()
+            self.keepWorkflows("Pengembalian alur \(removed.name)")
+        }
+        if keepWorkflows("Penghapusan alur \(removed.name)", actionTitle: "Urungkan", action: { undo() }) {
+            toast("Alur \(removed.name) dihapus", symbol: "trash", actionTitle: "Urungkan") { undo() }
         }
     }
 

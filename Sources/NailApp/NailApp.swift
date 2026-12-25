@@ -77,6 +77,7 @@ enum Main {
                 exit(1)
             }
             AppModel.storeFolder = URL(filePath: path, directoryHint: .isDirectory)
+            AppModel.testDefaults = AppModel.testDefaults(for: AppModel.storeFolder)
         }
         if let flag = arguments.firstIndex(of: "--newjob-verify") {
             let speed = arguments.indices.contains(flag + 1) ? Double(arguments[flag + 1]) ?? 0.05 : 0.05
@@ -144,13 +145,16 @@ enum Main {
 struct NailApp: App {
     /// Pekerjaan contoh berjalan sendiri dengan jeda, supaya rel dan tombolnya bisa dicoba.
     @State private var model: AppModel
+    private let defaults = AppModel.testDefaults ?? .standard
+    /// macOS mencatat ukuran jendela di setelan pemilik; dengan `--data` tidak dicatat.
+    private let restoration: SceneRestorationBehavior = AppModel.testDefaults == nil ? .automatic : .disabled
 
     init() {
         // 2,4 detik per langkah: lebih lama dari gerakan rel (450 ms), jadi setiap
         // perpindahan tahap sempat terlihat dan tidak terpotong yang berikutnya.
         // `--demo-log` adalah pemeriksaan, jadi tidak menyentuh setelan pemilik.
         let opened = DemoRun.logSeconds > 0 ? (store: nil, problem: nil) : AppModel.openStore(at: AppModel.storeFolder)
-        let model = AppModel.demo(speed: 6, defaults: DemoRun.logSeconds > 0 ? nil : .standard,
+        let model = AppModel.demo(speed: 6, defaults: DemoRun.logSeconds > 0 ? nil : defaults,
                                   store: opened.store, storeProblem: opened.problem)
         // Pemilik mulai dari gambaran seluruhnya, bukan dari satu pekerjaan.
         model.select(.dashboard)
@@ -162,11 +166,13 @@ struct NailApp: App {
         Window("Nail", id: "utama") {
             RootView(model: model, splash: true)
                 .frame(minWidth: 1000, minHeight: 640)
+                .defaultAppStorage(defaults)
                 // `--demo-log` mencetak gerak ticket dari app yang benar-benar berjalan.
                 .task { await DemoRun.watch(model) }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1440, height: 900)
+        .restorationBehavior(restoration)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Pekerjaan Baru…") { model.beginNewJob() }
@@ -185,10 +191,12 @@ struct NailApp: App {
             KitGallery().frame(minWidth: 1000, minHeight: 700)
         }
         .defaultSize(width: 1440, height: 900)
+        .restorationBehavior(restoration)
 
         Window("Tentang Nail", id: "tentang") {
             NoticesView().frame(minWidth: 520, minHeight: 420)
         }
+        .restorationBehavior(restoration)
 
         MenuBarExtra {
             MenuBarContent(model: model)
