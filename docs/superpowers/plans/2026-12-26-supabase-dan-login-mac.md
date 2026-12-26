@@ -220,7 +220,7 @@ Permintaan: `POST /auth/v1/token?grant_type=password` dan `?grant_type=refresh_t
 - [ ] **Step 1: Tulis tes yang gagal** dengan transport tiruan dan `SessionStore` di memori: setiap baris tabel di atas; dua permintaan bersamaan dengan token habis hanya memperpanjang sesi satu kali; refresh token baru sudah tersimpan sebelum permintaan data dikirim; `save` yang gagal tidak menggagalkan login; `CloudConfig` menolak `sb_secret_`, `eyJ`, dan `http://` selain `127.0.0.1`; sandi tidak muncul di `CloudError` atau `URL`.
 - [ ] **Step 2:** Jalankan `swift test --filter CloudClientTests`. Expected: FAIL.
 - [ ] **Step 3: Implementasi.** Token akses dianggap habis 60 detik sebelum `expires_in`, dihitung dari jam Mac saat jawaban diterima. Pengalihan HTTP ditolak supaya token tidak terkirim ke alamat lain. Batas waktu permintaan 30 detik.
-- [ ] **Step 4: `KeychainItem(service:)`** memuat `read()`, `save(_:)`, dan `delete()` dari `StitchKey`, dengan nilai lewat stdin dan hanya karakter yang sekarang diizinkan. Batas panjang menjadi parameter: Stitch tetap 20 sampai 200, refresh token 8 sampai 1000. Item: `nail-supabase`; dengan `--data`: `nail-supabase-uji`.
+- [ ] **Step 4: `KeychainItem(service:)`** memuat `read()`, `save(_:)`, dan `delete()` dari `StitchKey`, dengan nilai lewat stdin dan hanya karakter yang sekarang diizinkan. Batas panjang menjadi parameter: Stitch tetap 20 sampai 200, refresh token 8 sampai 1000. Item: `nail-supabase`; dengan `--data`: `nail-supabase-uji-` ditambah sidik jari folder datanya.
 - [ ] **Step 5:** Jalankan tes, lalu `swift test`. Expected: semua PASS.
 - [ ] **Step 6:** Commit `Sign in to Supabase without a client library`.
 
