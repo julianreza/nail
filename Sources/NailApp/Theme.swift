@@ -12,6 +12,8 @@ enum Theme {
     static let light = dynamic(0xFFFFFF, 0x414147)
     static let shade = dynamic(0xCDC8C1, 0x141416)
     static let knob = dynamic(0xF1EFEC, 0x303034)
+    /// Cairan waktu kerja di tabung per hari: netral, tetapi terbaca di atas `base`.
+    static let workLiquid = dynamic(0x9A958F, 0x7A7A83)
     static let text = dynamic(0x2B2A2D, 0xECEAE6)
     static let secondary = dynamic(0x635F5B, 0xABA8A3)
     /// Warna aksen: hijau laut. Namanya tetap `coral` dari warna pertamanya, yang diganti
