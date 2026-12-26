@@ -13,7 +13,7 @@ var targets: [Target] = [
 products.append(.executable(name: "NailApp", targets: ["NailApp"]))
 targets.append(.executableTarget(
     name: "NailApp",
-    dependencies: ["NailCore", "NailStore"],
+    dependencies: ["NailCore", "NailStore", "NailCloud"],
     swiftSettings: [.defaultIsolation(MainActor.self)]
 ))
 dependencies.append(.package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.1"))
