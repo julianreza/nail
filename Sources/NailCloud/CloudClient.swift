@@ -58,9 +58,12 @@ public actor CloudClient {
     private let sessions: any SessionStore
     private let transport: Transport
 
+    /// False kalau Keychain menolak refresh token, jadi pemilik harus login lagi setelah Nail ditutup.
+    public private(set) var isSessionSaved = true
+
     private var state = State.unknown
     /// Naik setiap kali pemilik login atau keluar. Hasil dari masa sebelumnya tidak dipakai lagi.
-    private var epoch = 0
+    private(set) var epoch = 0
     /// Refresh token hanya berlaku sekali, jadi semua permintaan menunggu perpanjangan yang sama.
     private var refreshing: Task<Result<Session?, CloudError>, Never>?
     /// Penulisan terakhir ke `sessions`. Penulisan berikutnya mengantre di belakangnya.
@@ -90,7 +93,9 @@ public actor CloudClient {
         epoch += 1
         refreshing = nil
         state = .signedIn(session)
+        let current = epoch
         await store(session.refreshToken)
+        try ensureCurrent(current)
         return session.user
     }
 
@@ -152,6 +157,7 @@ public actor CloudClient {
         case .jobs: "id"
         case .messages, .questions, .documents, .comments, .runs, .attention: "job_id"
         }
+        // Semua id ada di satu alamat, jadi hanya untuk sedikit pekerjaan; sekitar 200 id mencapai batas 8 KB.
         if let column, !jobs.isEmpty {
             query.append((column, "not.in.(\(jobs.map(\.uuidString).sorted().joined(separator: ",")))"))
         }
@@ -190,6 +196,8 @@ public actor CloudClient {
         // Token yang baru diperpanjang pun ditolak.
         try ensureCurrent(started)
         if case .signedIn(let session) = state, session.accessToken == rejected { await endSession() }
+        // Pemilik bisa saja login lagi selama sesi lama dihapus.
+        try ensureCurrent(started)
         throw .signedOut
     }
 
@@ -257,7 +265,13 @@ public actor CloudClient {
     private func store(_ refreshToken: String?) async {
         let task = Task { [sessions, storing] in
             await storing?.value
-            if let refreshToken { _ = await sessions.save(refreshToken) } else { await sessions.delete() }
+            if let refreshToken, await sessions.save(refreshToken) {
+                isSessionSaved = true
+            } else {
+                // Juga saat gagal menyimpan: token yang lebih lama sudah terpakai atau milik akun lain.
+                await sessions.delete()
+                isSessionSaved = refreshToken == nil
+            }
         }
         storing = task
         await task.value

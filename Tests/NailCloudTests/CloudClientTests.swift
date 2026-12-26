@@ -14,20 +14,25 @@ private final class Events: Sendable {
     func add(_ event: String) { list.withLock { $0.append(event) } }
 }
 
-/// Keychain tiruan. `saving` dijalankan sebelum token ditulis, untuk memperlambat penyimpanan.
+/// Keychain tiruan. `saving` dan `deleting` dijalankan lebih dulu, untuk memperlambatnya.
 private actor MemorySessions: SessionStore {
     private(set) var token: String?
-    private let works: Bool
+    private var works: Bool
     private let events: Events
     private let saving: @Sendable (String) async -> Void
+    private let deleting: @Sendable () async -> Void
 
     init(_ token: String? = nil, works: Bool = true, events: Events = Events(),
-         saving: @escaping @Sendable (String) async -> Void = { _ in }) {
+         saving: @escaping @Sendable (String) async -> Void = { _ in },
+         deleting: @escaping @Sendable () async -> Void = {}) {
         self.token = token
         self.works = works
         self.events = events
         self.saving = saving
+        self.deleting = deleting
     }
+
+    func setWorks(_ works: Bool) { self.works = works }
 
     func read() -> String? { token }
 
@@ -39,7 +44,8 @@ private actor MemorySessions: SessionStore {
         return true
     }
 
-    func delete() {
+    func delete() async {
+        await deleting()
         token = nil
         events.add("hapus")
     }
@@ -213,6 +219,38 @@ private func uploaded(_ table: CloudTable, _ key: String...) -> UploadedRow {
         let server = Server(), client = try await signedIn(server, MemorySessions(works: false))
         try await client.upsert([project()])
         #expect(await server.writes.count == 1)
+    }
+
+    @Test func aFailedSaveForgetsTheOlderAccount() async throws {
+        // Token akun lama masih tersimpan karena sesinya dibuka saat internet putus.
+        let server = Server(issued: 1) { _ in throw URLError(.notConnectedToInternet) }
+        let sessions = MemorySessions("r1", works: false), client = makeClient(server, sessions)
+        await #expect(throws: CloudError.offline) { try await client.resume() }
+        await server.reply { _ in nil }
+        #expect(try await client.signIn(email: owner.email, password: password) == owner)
+        #expect(await sessions.token == nil)
+        #expect(try await makeClient(server, sessions).resume() == nil)
+    }
+
+    @Test func theClientTellsWhetherTheSessionIsSaved() async throws {
+        let server = Server(lifetimes: [0, 0]), sessions = MemorySessions(works: false)
+        let client = makeClient(server, sessions)
+        #expect(await client.isSessionSaved)
+        _ = try await client.signIn(email: owner.email, password: password)
+        #expect(await !client.isSessionSaved)
+
+        await sessions.setWorks(true)
+        try await client.upsert([project()])
+        #expect(await client.isSessionSaved)
+        #expect(await sessions.token == "r2")
+
+        await sessions.setWorks(false)
+        try await client.upsert([project()])
+        #expect(await !client.isSessionSaved)
+        #expect(await sessions.token == nil)
+
+        await client.signOut()
+        #expect(await client.isSessionSaved)
     }
 
     // MARK: - Membuka lagi sesi
@@ -435,6 +473,35 @@ private func uploaded(_ table: CloudTable, _ key: String...) -> UploadedRow {
         await gate.open()
         await #expect(throws: CloudError.signedOut) { try await entering.value }
         #expect(await sessions.token == nil)
+    }
+
+    @Test func signOutWhileASignInIsBeingStoredWins() async throws {
+        let gate = Gate(), sessions = MemorySessions { _ in await gate.pass() }
+        let client = makeClient(Server(), sessions)
+        let entering = Task { try await client.signIn(email: owner.email, password: password) }
+        await gate.arrived()
+        let before = await client.epoch
+        let leaving = Task { await client.signOut() }
+        while await client.epoch == before { await Task.yield() }
+        await gate.open()
+        await #expect(throws: CloudError.signedOut) { try await entering.value }
+        await leaving.value
+        #expect(await sessions.token == nil)
+    }
+
+    @Test func aNewSignInDuringASecondRejectionIsNotReportedAsSignedOut() async throws {
+        let server = Server(), gate = Gate(), sessions = MemorySessions(deleting: { await gate.pass() })
+        let client = try await signedIn(server, sessions)
+        await server.reply { $0.url!.path.hasPrefix("/rest/") ? (401, #"{"message":"JWT invalid"}"#) : nil }
+        let upload = Task { try await client.upsert([project()]) }
+        await gate.arrived()
+        let before = await client.epoch
+        let entering = Task { try await client.signIn(email: owner.email, password: password) }
+        while await client.epoch == before { await Task.yield() }
+        await gate.open()
+        await #expect(throws: CloudError.busy) { try await upload.value }
+        #expect(try await entering.value == owner)
+        #expect(await sessions.token == "r3")
     }
 
     // MARK: - Data API
