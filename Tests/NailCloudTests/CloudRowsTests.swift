@@ -135,7 +135,7 @@ private extension [CloudRow] {
             "message":null,"status":"queued","title":"Data"}]
             """)
         #expect(try json(#require(job.values["stages"])).contains("""
-            {"agent":"claude","id":"ticket","kind":"ticketSplit","message":null,"name":"Ticket","status":"waitingOwner"}
+            {"agent":"claude","id":"ticket","kind":"ticketSplit","message":null,"name":"Ticket","status":"done"}
             """))
 
         #expect(all.of(.messages).map { $0.values["position"] } == [.int(0), .int(1)])
@@ -162,6 +162,68 @@ private extension [CloudRow] {
         _ = job.apply(.stageFailed(stageID: "brainstorm", .notLoggedIn))
         let stages = try json(#require(rows([save(job)]).of(.jobs).first?.values["stages"]))
         #expect(stages.contains(#""message":"Claude belum login","name":"Brainstorm","status":"failed""#))
+    }
+
+    /// Termasuk rencana ticket yang sudah tersimpan, yang tampil selesai di Mac.
+    @Test func stageStatusMatchesTheMac() throws {
+        var failed = startedJob()
+        _ = failed.apply(.stageFailed(stageID: "brainstorm", .notLoggedIn))
+        let planned = try fullJob().job
+        #expect(planned.isPlanSaved)
+        for job in [planned, failed, startedJob()] {
+            let stages = try json(#require(rows([save(job)]).of(.jobs).first?.values["stages"]))
+            let sent = try #require(JSONSerialization.jsonObject(with: Data(stages.utf8)) as? [[String: Any]])
+            #expect(sent.map { $0["status"] as? String } == pipeline(for: job).map { item in
+                if case .failed = item.status { "failed" } else { "\(item.status)" }
+            })
+        }
+    }
+
+    /// Pesan gagal berasal dari baris error CLI, yang bisa menyebut folder dan sesinya.
+    @Test func failureMessagesHideFoldersAndSessions() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("penanda-\(UUID().uuidString)")
+        let real = root.appendingPathComponent("asli"), link = root.appendingPathComponent("tautan")
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let inHome = "\(home)/penanda-kerja/kasir"
+        let dashed = String(inHome.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
+        let cases = [
+            (link.path, "\(link.path)/src"), (link.path + "/", "\(link.path)/src"),
+            (link.path, "\(real.path)/src"), (link.path, "/private\(real.path)/src"),
+            ("/private\(real.path)", "\(real.path)/src"),
+            (inHome, "\(inHome)/src"), (inHome, "~/penanda-kerja/kasir/src"), (inHome, "\(dashed)/src"),
+        ]
+        for (folder, mention) in cases {
+            let message = "Gagal di \(mention), sesi penanda-sesi dan \(UUID().uuidString.lowercased()), lihat \(home)/log. Coba lagi"
+            let clean = "Gagal di (folder project)/src, sesi (id) dan (id), lihat ~/log. Coba lagi"
+            var job = startedJob(folder: folder)
+            _ = job.apply(.stageFailed(stageID: "brainstorm", .other(message)))
+            var ticketed = startedJob(folder: folder)
+            for id in ["brainstorm", "grill"] { _ = ticketed.apply(.conversationAccepted(stageID: id, draft: "x")) }
+            _ = ticketed.apply(.documentReady(stageID: "spec", text: "x"))
+            for id in ["spec", "desain-ui"] {
+                _ = ticketed.apply(.approved(stageID: id))
+                _ = ticketed.apply(.documentReady(stageID: "desain-ui", text: "x"))
+            }
+            _ = ticketed.apply(.ticketsProposed(plan, specPoints: []))
+            _ = ticketed.apply(.ticketFailed(ticketID: "T01", .other(message)))
+
+            for (job, column) in [(job, "stages"), (ticketed, "tickets")] {
+                let saved = SavedJob(
+                    job: job, createdAt: created, savedAt: created, chats: [:], drafts: [:], questions: [:],
+                    designComments: [:], ticketComments: [], documentComments: [:],
+                    sessions: ["brainstorm": "penanda-sesi"], records: [], files: DocumentFiles(), active: [])
+                let all = rows([saved])
+                #expect(try json(#require(all.of(.jobs).first?.values[column])).contains(clean))
+                #expect(all.of(.attention).map { $0.values["detail"] } == [.text(clean)])
+                #expect(try !all.contains { try json($0.values).contains("penanda") })
+                // Di Mac pesannya tetap utuh.
+                #expect(attention(for: saved).map(\.detail) == [message])
+            }
+        }
     }
 
     @Test func sampleJobsAreNotUploaded() {

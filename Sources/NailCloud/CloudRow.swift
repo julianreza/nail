@@ -61,7 +61,7 @@ func withoutNUL(_ text: String) -> String {
 func encoded(_ value: some Encodable) -> Data {
     let encoder = JSONEncoder()
     encoder.outputFormatting = .sortedKeys
-    // Isinya hanya teks, angka bulat, dan bool, jadi tidak bisa gagal.
+    // Hanya bisa gagal kalau `.json` tidak berisi JSON yang sah; buat selalu lewat `json(_:)`.
     return try! encoder.encode(value)
 }
 

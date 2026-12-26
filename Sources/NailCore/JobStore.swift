@@ -22,6 +22,45 @@ public struct SavedJob: Codable, Sendable {
     public var designs: [DesignScreen] { job.designs[Stage.designID] ?? [] }
 }
 
+extension SavedJob {
+    /// Pesan gagal tanpa letak folder dan id sesi. Isinya bisa berasal dari baris error CLI, yang
+    /// berjalan di folder project dengan id sesinya.
+    package func withoutPrivateDetails(_ message: String) -> String {
+        let homes = pathForms(FileManager.default.homeDirectoryForCurrentUser.path)
+        let folders = folder.map(pathForms) ?? []
+        // Folder di dalam folder rumah juga bisa ditulis dengan "~".
+        let short = folders.flatMap { path in
+            homes.filter { path.hasPrefix($0 + "/") }.map { "~" + path.dropFirst($0.count) }
+        }
+        var names = (folders + short + folders.map(dashed)).map { ($0, "(folder project)") }
+        names += homes.map { ($0, "~") } + homes.map { (dashed($0), "~") }
+        // Yang terpanjang dulu, supaya folder rumah tidak memotong path project di dalamnya.
+        names.sort { $0.0.count > $1.0.count }
+        names += sessions.values.filter { !$0.isEmpty }.map { ($0, "(id)") }
+        return names.reduce(message) { text, name in
+            text.replacingOccurrences(of: name.0, with: name.1, options: .caseInsensitive)
+        }
+        .replacingOccurrences(of: "[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", with: "(id)",
+                              options: [.regularExpression, .caseInsensitive])
+    }
+}
+
+/// Cara lain menulis folder yang sama: tanpa garis miring di akhir, tanpa symlink, dan dengan atau
+/// tanpa `/private`, yang di macOS menunjuk ke tempat yang sama untuk `/var` dan `/tmp`.
+private func pathForms(_ path: String) -> [String] {
+    let url = URL(fileURLWithPath: path)
+    let forms = Set([path, url.standardizedFileURL.path, url.resolvingSymlinksInPath().path].map { path in
+        let plain = path.hasPrefix("/private/") ? String(path.dropFirst("/private".count)) : path
+        return plain.hasSuffix("/") ? String(plain.dropLast()) : plain
+    })
+    return forms.filter { !$0.isEmpty }.flatMap { [$0, "/private" + $0] }
+}
+
+/// Claude menamai folder riwayatnya dengan path project yang tanda bacanya diganti "-".
+private func dashed(_ path: String) -> String {
+    String(path.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
+}
+
 /// Pembaca data lama: `projects.json` dan satu file JSON per pekerjaan.
 public struct JobStore: Sendable {
     private let directory: URL

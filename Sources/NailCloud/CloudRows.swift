@@ -38,17 +38,18 @@ private func jobRows(_ saved: SavedJob, projectID: CloudValue) -> [CloudRow] {
     func add(_ table: CloudTable, _ values: [String: CloudValue]) {
         rows.append(CloudRow(table: table, jobID: job.id, values: values))
     }
+    func diagnostic(_ message: String?) -> CloudValue { text(message.map(saved.withoutPrivateDetails)) }
 
     let tickets = job.tickets.map(ticketValues)
     add(.jobs, [
         "id": jobID, "project_id": projectID, "title": .text(job.title), "request": .text(job.request),
         "workflow_name": .text(job.workflow.name), "phase": .text(job.phase.rawValue),
-        "stages": .json(job.workflow.stages.map { stage in
-            let status = job.stageStatus[stage.id] ?? .notStarted
-            return stageValues(stage).merging(["status": .text(status.name), "message": text(status.message)]) { $1 }
+        // Statusnya sama dengan yang tampil di Mac.
+        "stages": .json(zip(job.workflow.stages, pipeline(for: job)).map { stage, item in
+            stageValues(stage).merging(["status": .text(item.status.name), "message": diagnostic(item.status.message)]) { $1 }
         }),
         "tickets": .json(zip(job.tickets, tickets).map { ticket, values in
-            values.merging(["status": .text(ticket.status.name), "message": text(ticket.status.message)]) { $1 }
+            values.merging(["status": .text(ticket.status.name), "message": diagnostic(ticket.status.message)]) { $1 }
         }),
         // Tanpa status, supaya versinya hanya berubah kalau rencananya berubah.
         "tickets_version": .text(sha256(encoded(tickets))),
@@ -103,7 +104,7 @@ private func jobRows(_ saved: SavedJob, projectID: CloudValue) -> [CloudRow] {
     for item in attention(for: saved) {
         add(.attention, [
             "id": .text(item.id), "job_id": jobID, "stage_id": text(item.stageID),
-            "ticket_id": text(item.ticketID), "title": .text(item.title), "detail": .text(item.detail),
+            "ticket_id": text(item.ticketID), "title": .text(item.title), "detail": diagnostic(item.detail),
         ])
     }
     return rows
