@@ -344,55 +344,42 @@ private struct ResultsCard: View {
 private struct WeekCard: View {
     let days: [WorkDay]
 
-    private static let height: CGFloat = 156
-    private static let width: CGFloat = 34
-
     var body: some View {
         let longest = days.map { $0.worked + $0.waited }.max() ?? 0
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 18) {
                 Text("Per hari").font(.nail(16, .bold))
                 Spacer(minLength: 12)
-                legend("Bekerja", Theme.knob, .small(0.6))
-                legend("Menunggu Anda", Theme.coral, .flat)
+                legend("Bekerja", Theme.workLiquid)
+                legend("Menunggu Anda", Theme.coral)
             }
             HStack(alignment: .bottom, spacing: 0) {
                 ForEach(Array(days.enumerated()), id: \.offset) { index, day in
-                    column(day, longest: longest, isToday: index == days.count - 1).frame(maxWidth: .infinity)
+                    column(day, index: index, longest: longest).frame(maxWidth: .infinity)
                 }
             }
         }
         .dashboardCard("Waktu kerja per hari")
     }
 
-    private func legend(_ text: String, _ color: Color, _ depth: Depth) -> some View {
+    /// Butiran dari cairan yang sama dengan di tabungnya.
+    private func legend(_ text: String, _ color: Color) -> some View {
         HStack(spacing: 8) {
-            Well(shape: Capsule(), width: 20, height: 12, depth: depth, fill: color)
+            Circle()
+                .fill(color)
+                .overlay {
+                    Circle().fill(RadialGradient(colors: [.white.opacity(0.6), .white.opacity(0), .black.opacity(0.3)],
+                                                 center: UnitPoint(x: 0.32, y: 0.28), startRadius: 0, endRadius: 11))
+                }
+                .frame(width: 14, height: 14)
             Text(text).font(.nail(13)).foregroundStyle(Theme.secondary)
         }
     }
 
-    private func column(_ day: WorkDay, longest: TimeInterval, isToday: Bool) -> some View {
-        let total = day.worked + day.waited
-        let room = Self.height - 10
-        // Hari yang berisi selalu terlihat, sependek apa pun.
-        let filled = total > 0 ? max(Self.width - 10, room * total / max(longest, 1)) : 0
-        let waited = day.waited > 0 ? max(4, filled * day.waited / total) : 0
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+    private func column(_ day: WorkDay, index: Int, longest: TimeInterval) -> some View {
+        let isToday = index == days.count - 1
         return VStack(spacing: 8) {
-            ZStack(alignment: .bottom) {
-                Well(shape: Capsule(), width: Self.width, height: Self.height)
-                if total > 0 {
-                    ZStack(alignment: .bottom) {
-                        Theme.knob
-                        Theme.coral.frame(height: waited)
-                    }
-                    .frame(width: Self.width - 10, height: filled)
-                    .clipShape(shape)
-                    .surface(shape, .small(0.8), fill: Theme.knob)
-                    .padding(.bottom, 5)
-                }
-            }
+            LiquidTube(level: TubeLevel(worked: day.worked, waited: day.waited, longest: longest, room: LiquidTube.room), index: index)
             VStack(spacing: 1) {
                 Text(isToday ? "Hari ini" : Clock.day(day.day)).font(.nail(13, isToday ? .bold : .medium))
                 Text(day.worked > 0 ? Clock.duration(day.worked) : "–")
