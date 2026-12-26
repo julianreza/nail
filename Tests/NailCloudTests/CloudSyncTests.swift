@@ -133,6 +133,36 @@ private actor MemorySessions: SessionStore {
     func delete() { token = nil }
 }
 
+/// Seperti URLSession: pembatalan langsung mengakhiri permintaan, tetapi server tetap memprosesnya.
+private final class Connection: Sendable {
+    private let count = Mutex(0)
+    var cancellations: Int { count.withLock { $0 } }
+
+    func send(_ request: URLRequest, to server: Server) async throws -> (Data, Int) {
+        let answers = AsyncThrowingStream<(Data, Int), any Error> { continuation in
+            continuation.onTermination = { reason in
+                if case .cancelled = reason { self.count.withLock { $0 += 1 } }
+            }
+            Task {
+                do {
+                    continuation.yield(try await server.answer(request))
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+        }
+        var answer: (Data, Int)?
+        for try await value in answers { answer = value }
+        guard let answer else { throw URLError(.cancelled) }
+        return answer
+    }
+}
+
+private enum Edit: Sendable, CaseIterable {
+    case add, change, delete
+}
+
 private enum Trouble: Sendable, CaseIterable {
     case offline, busy, lostAnswer
 }
@@ -143,7 +173,8 @@ private actor Server {
         var values: String
         var isDeleted = false
     }
-    enum Reply: Sendable { case normal, trouble(Trouble), answer(Int, String) }
+    /// `held` menyimpan barisnya, lalu menahan jawabannya.
+    enum Reply: Sendable { case normal, trouble(Trouble), answer(Int, String), held(Gate) }
     typealias Rule = @Sendable (URLRequest, Int) async -> Reply
 
     private(set) var stored: [String: [String: Stored]] = [:]
@@ -187,6 +218,10 @@ private actor Server {
             _ = try handle(request)
             throw URLError(.networkConnectionLost)
         case .answer(let status, let body): return (Data(body.utf8), status)
+        case .held(let gate):
+            let answer = try handle(request)
+            await gate.pass()
+            return answer
         }
         return try handle(request)
     }
@@ -261,7 +296,7 @@ private extension CloudSync {
 private final class Mac {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("nail-tes-\(UUID().uuidString)")
     let database: NailDatabase
-    let server = Server(), pauses = Pauses(), reports = Reports()
+    let server = Server(), connection = Connection(), pauses = Pauses(), reports = Reports()
     let sessions: MemorySessions
     var workflows = [Workflow.builtIns[0]]
     private(set) var sync: CloudSync!
@@ -279,7 +314,7 @@ private final class Mac {
     /// Seperti membuka Nail lagi: hanya database dan Keychain yang bertahan.
     func open(project: URL = address) {
         let client = CloudClient(config: CloudConfig(url: project.absoluteString, key: "sb_publishable_uji")!, sessions: sessions,
-                                 transport: { [server] in try await server.answer($0) })
+                                 transport: { [server, connection] in try await connection.send($0, to: server) })
         sync = CloudSync(database: database, client: client, project: project, workflows: workflows,
                          pause: { [pauses] in try await pauses.pause($0) }, report: { [reports] in reports.add($0, $1) })
     }
@@ -441,6 +476,44 @@ private final class Mac {
         #expect(failing > 15)
     }
 
+    /// Server menyimpan perubahannya, tetapi jawabannya tidak pernah tercatat. Setelah itu SQLite kembali
+    /// seperti semula, jadi selisihnya dengan catatan lama kosong.
+    @Test(arguments: Edit.allCases, [false, true])
+    fileprivate func aLostAnswerIsNotForgottenWhenTheChangeIsUndone(edit: Edit, quits: Bool) async throws {
+        let original = savedJob([message("Satu"), message("Dua")]), gate = Gate()
+        let mac = try Mac(jobs: [original])
+        try await mac.signInAndUpload()
+        let before = await mac.server.live()
+
+        var job = original
+        switch edit {
+        case .add: job.chats["brainstorm"]?.append(message("Tiga"))
+        case .change: job.chats["brainstorm"]?[0].text = "Lain"
+        case .delete: job.chats["brainstorm"]?.removeLast()
+        }
+        try mac.database.save(job)
+        await mac.server.set { _, _ in quits ? .held(gate) : .trouble(.lostAnswer) }
+        await mac.changed()
+        #expect(await mac.reports.next() == .uploading)
+        if quits { await gate.arrived() } else { #expect(await mac.pauses.next() == .seconds(5)) }
+        #expect(await mac.server.live() != before)
+
+        try mac.database.save(original)
+        await mac.server.work()
+        if quits {
+            // Jawaban untuk Nail yang lama tidak pernah datang.
+            mac.open()
+            await mac.sync.start()
+        } else {
+            #expect(await mac.reports.next() == .waiting(.offline))
+            mac.pauses.pass()
+        }
+        #expect(await mac.reports.next() == .uploading)
+        #expect(await mac.reports.next() == done)
+        #expect(await mac.server.live() == before)
+        try await mac.expectCopied()
+    }
+
     @Test func waitsGrowAndStartOverAfterSuccess() async throws {
         let mac = try Mac(jobs: [savedJob([message("Halo")])])
         try await mac.signInAndUpload()
@@ -547,11 +620,13 @@ private final class Mac {
         #expect(try await mac.server.live() != mac.expected())
         await mac.server.work()
         gate.open()
-        #expect(await mac.reports.next() == .uploading)
-        // Selesai baru dilaporkan setelah versi terbarunya terkirim.
-        #expect(await mac.reports.next() == done)
+        // Digabung dulu seperti perubahan lain; selesai baru dilaporkan setelah versi terbarunya terkirim.
+        #expect(await mac.pauses.next() == .seconds(2))
+        #expect(mac.reports.all == [.uploading])
+        mac.pauses.pass()
+        await mac.sync.settle()
         try await mac.expectCopied()
-        #expect(mac.reports.all == [.uploading, done])
+        #expect(mac.reports.all == [.uploading, .uploading, done])
     }
 
     /// Server dikosongkan dan semuanya diunggah ulang saat permintaan ke-n masih berjalan.
@@ -652,6 +727,61 @@ private final class Mac {
         try await mac.expectCopied()
     }
 
+    /// Yang dilewati saat data rusak tetap ditandai setelah datanya terbaca, walau catatannya sudah dikosongkan.
+    @Test(arguments: [false, true])
+    func skippedMarkingIsDoneOnceDataIsReadable(switchesAccount: Bool) async throws {
+        let damaged = savedJob([message("Rusak")])
+        let mac = try Mac(jobs: [savedJob([message("Halo")]), damaged]), email = switchesAccount ? budi : ani
+        try await mac.signIn(email)
+        await mac.sync.settle()
+        let before = Set(try mac.expected().keys)
+        if switchesAccount {
+            try await mac.signIn(ani)
+            await mac.sync.settle()
+        }
+        mac.execute("UPDATE job SET body = 'rusak' WHERE id = '\(damaged.job.id.uuidString)'")
+        mac.execute("UPDATE project SET name = x'ff' WHERE path = '\(toko.path)'")
+        if switchesAccount { try await mac.signIn(budi) } else { await mac.sync.uploadEverything() }
+        await mac.sync.settle()
+        #expect(await mac.server.deleted(email).isEmpty)
+
+        mac.execute("PRAGMA foreign_keys = ON; DELETE FROM job WHERE id = '\(damaged.job.id.uuidString)'")
+        mac.execute("DELETE FROM project WHERE path = '\(toko.path)'")
+        await mac.changed()
+        await mac.sync.settle()
+        #expect(mac.reports.all.last == done)
+        try await mac.expectCopied(email)
+        #expect(try await mac.server.deleted(email) == before.subtracting(mac.expected().keys))
+
+        // Hanya sekali.
+        let sent = await mac.server.writes.count
+        await mac.changed()
+        await mac.sync.settle()
+        #expect(await mac.server.writes.count == sent)
+    }
+
+    /// Penandaan susulan terputus, lalu datanya rusak lagi: yang telanjur ditandai harus aktif kembali.
+    @Test func interruptedMarkingDoesNotHideRows() async throws {
+        let mac = try Mac(jobs: [savedJob([message("Halo")])])
+        mac.execute("INSERT INTO workflowChanges (id, body) VALUES (1, 'rusak')")
+        try await mac.signInAndUpload()
+        let before = try mac.expected()
+        mac.execute("DELETE FROM workflowChanges")
+        await mac.server.set { request, _ in request.table == .documents ? .trouble(.offline) : .normal }
+        await mac.changed()
+        #expect(await mac.reports.next() == .uploading)
+        #expect(await mac.reports.next() == .waiting(.offline))
+        #expect(await mac.pauses.next() == .seconds(5))
+        #expect(await mac.server.live() != before)
+
+        mac.execute("INSERT INTO workflowChanges (id, body) VALUES (1, 'rusak')")
+        await mac.server.work()
+        mac.pauses.pass()
+        await mac.sync.settle()
+        #expect(mac.reports.all.last == done)
+        #expect(await mac.server.live() == before)
+    }
+
     @Test func uploadingEverythingRestoresAnEmptiedServer() async throws {
         let mac = try Mac(jobs: [savedJob([message("Halo")])])
         try await mac.signInAndUpload()
@@ -696,14 +826,38 @@ private final class Mac {
         await gate.arrived()
         await mac.server.work()
         try await mac.signIn(budi)
-        // Memberi putaran baru kesempatan mendahului kiriman lama; seharusnya ia menunggu.
-        for _ in 0..<5000 where await mac.server.mostAtOnce == 1 { await Task.yield() }
         gate.open()
         await mac.sync.settle()
-        #expect(await mac.server.mostAtOnce == 1)
         #expect(mac.reports.all.last == done)
         try await mac.expectCopied(budi)
         #expect(try mac.recorded(ani) == nil)
+    }
+
+    /// Kiriman lama yang masih diproses server tidak dibatalkan, dan yang baru menunggunya. Kalau tidak,
+    /// isinya bisa tiba belakangan dan menimpa yang baru.
+    @Test func aNewRoundWaitsForTheRequestInFlight() async throws {
+        var job = savedJob([message("Halo")])
+        let mac = try Mac(jobs: [job]), gate = Gate()
+        await mac.server.set { request, _ in
+            if request.isUpsertOfJobs { await gate.pass() }
+            return .normal
+        }
+        try await mac.signIn()
+        await gate.arrived()
+        await mac.server.work()
+        job.job.title = "Judul baru"
+        try mac.database.save(job)
+        await mac.sync.signOut()
+        try await mac.signIn()
+        await mac.sync.uploadEverything()
+        #expect(mac.connection.cancellations == 0)
+        // Kesempatan bagi putaran baru untuk mendahului; seharusnya ia menunggu.
+        for _ in 0..<2000 where await mac.server.mostAtOnce == 1 { await Task.yield() }
+        gate.open()
+        await mac.sync.settle()
+        #expect(mac.reports.all == [.uploading, .signedOut(expired: false), .uploading, done])
+        #expect(await mac.server.mostAtOnce == 1)
+        try await mac.expectCopied()
     }
 
     /// Client sudah memakai akun baru, tetapi `signIn` masih menunggu Keychain.
@@ -885,7 +1039,7 @@ private final class Mac {
             try await mac.signIn()
             #expect(await mac.reports.next() == .uploading)
         }
-        guard case .failed(let text) = await mac.reports.next() else {
+        guard case .unreadable(let text) = await mac.reports.next() else {
             Issue.record("Kegagalan SQLite tidak dilaporkan")
             return
         }
@@ -920,7 +1074,7 @@ private final class Mac {
         await mac.sync.round?.value
         #expect(await mac.server.writes.count == sent)
         #expect(mac.reports.all.count == 2)
-        guard case .failed = mac.reports.all.last else {
+        guard case .unreadable = mac.reports.all.last else {
             Issue.record("Kegagalan SQLite tidak dilaporkan")
             return
         }

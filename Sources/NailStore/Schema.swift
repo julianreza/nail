@@ -75,6 +75,8 @@ enum Schema {
             try db.create(table: "cloudAccount") { t in
                 t.primaryKey("id", .integer).check { $0 == 1 }
                 t.column("account", .text).notNull()
+                // False kalau data rusak membuat sebagian baris lama di server belum ditandai terhapus.
+                t.column("isFullyMarked", .boolean).notNull()
             }
         }
         return migrator

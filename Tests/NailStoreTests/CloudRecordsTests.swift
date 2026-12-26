@@ -70,21 +70,25 @@ private func row(_ key: String, _ hash: String, table: String = "messages") -> U
         let state = try TempFolder()
         let database = try NailDatabase(directory: state.url)
         #expect(try database.uploaded(account: "a") == nil)
-        try database.startUpload(account: "a")
+        try database.startUpload(account: "a", isFullyMarked: false)
         #expect(try database.uploaded(account: "a") == [])
+        #expect(try !database.isFullyMarked(account: "a"))
         #expect(try database.uploaded(account: "b") == nil)
 
         try database.recordUploaded([row("1", "x")], removed: [])
-        try database.startUpload(account: "b")
+        try database.startUpload(account: "b", isFullyMarked: true)
         #expect(try database.uploaded(account: "a") == nil)
         #expect(try database.uploaded(account: "b") == [])
+        #expect(try database.isFullyMarked(account: "b") && !database.isFullyMarked(account: "a"))
+        try database.forgetUploads()
+        #expect(try !database.isFullyMarked(account: "b"))
     }
 
     @Test func uploadedRowsAreReplacedRemovedAndForgotten() throws {
         let state = try TempFolder()
         do {
             let database = try NailDatabase(directory: state.url)
-            try database.startUpload(account: "a")
+            try database.startUpload(account: "a", isFullyMarked: true)
             try database.recordUploaded([row("1", "x"), row("2", "x"), row("1", "x", table: "runs")], removed: [])
             try database.recordUploaded([row("1", "y")], removed: [row("2", "x")])
         }

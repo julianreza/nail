@@ -11,7 +11,8 @@ public struct CloudSource: Sendable {
     public var damagedJobs: Set<UUID>
 }
 
-/// Satu baris yang sudah diterima server. `jobID` kosong untuk baris yang bukan milik pekerjaan.
+/// Satu baris yang sudah dikirim. `hash` kosong berarti jawaban servernya belum diterima, dan `jobID`
+/// kosong berarti bukan milik pekerjaan.
 public struct UploadedRow: Sendable, Equatable {
     public var table, key, jobID, hash: String
 
@@ -59,11 +60,20 @@ extension NailDatabase {
         }
     }
 
-    /// Mengosongkan catatan unggahan, lalu mencatat akun yang dipakai mulai sekarang.
-    public func startUpload(account: String) throws {
+    /// Mengosongkan catatan unggahan, lalu mencatat akun yang dipakai mulai sekarang. `isFullyMarked` false
+    /// kalau ada baris server yang belum boleh ditandai terhapus.
+    public func startUpload(account: String, isFullyMarked: Bool) throws {
         try queue.write { db in
             try Self.forgetUploads(in: db)
-            try db.execute(sql: "INSERT INTO cloudAccount (id, account) VALUES (1, ?)", arguments: [account])
+            try db.execute(sql: "INSERT INTO cloudAccount (id, account, isFullyMarked) VALUES (1, ?, ?)",
+                           arguments: [account, isFullyMarked])
+        }
+    }
+
+    /// False juga kalau akun ini belum pernah mengunggah.
+    public func isFullyMarked(account: String) throws -> Bool {
+        try queue.read { db in
+            try Bool.fetchOne(db, sql: "SELECT isFullyMarked FROM cloudAccount WHERE account = ?", arguments: [account]) ?? false
         }
     }
 

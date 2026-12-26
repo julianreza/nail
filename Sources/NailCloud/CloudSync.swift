@@ -8,8 +8,10 @@ public enum CloudStatus: Equatable, Sendable {
     case upToDate(Date)
     /// `offline` atau `busy`; dicoba lagi sendiri.
     case waiting(CloudError)
-    /// Ditolak server atau SQLite gagal; dicoba lagi saat data berubah atau diminta.
+    /// Ditolak server; dicoba lagi saat data berubah atau diminta.
     case failed(String)
+    /// SQLite gagal dibaca atau ditulis; dicoba lagi seperti `failed`.
+    case unreadable(String)
 }
 
 /// Menyamakan Supabase dengan SQLite. Yang dikirim adalah selisihnya dengan catatan `uploaded`, jadi
@@ -44,8 +46,11 @@ public actor CloudSync {
 
     private var phase = Phase.idle
     private(set) var waiting: Task<Void, Never>?
-    /// Dibatalkan berarti hasilnya tidak dicatat dan tidak dilaporkan lagi.
+    /// Tidak pernah dibatalkan: server bisa tetap memproses permintaan yang dibatalkan, dan isinya
+    /// menimpa kiriman yang lebih baru.
     private(set) var round: Task<Void, Never>?
+    /// Naik setiap kali putaran yang berjalan digantikan. Hasil putaran lama tidak dicatat atau dilaporkan.
+    private var generation = 0
     /// Ada perubahan setelah SQLite terakhir dibaca.
     private var isDirty = false
     /// Kegagalan beruntun yang dicoba lagi sendiri.
@@ -111,7 +116,7 @@ public actor CloudSync {
         guard isActive else { return }
         failures = 0
         // Putaran lama tidak boleh berlanjut, juga kalau catatannya gagal dikosongkan.
-        round?.cancel()
+        generation += 1
         do {
             try database.forgetUploads()
             startRound()
@@ -124,13 +129,13 @@ public actor CloudSync {
 
     private func startRound() {
         waiting?.cancel()
-        round?.cancel()
+        generation += 1
         phase = .running
         isDirty = false
-        round = Task { [weak self, previous = round] in
-            // Kiriman lama bisa masih berjalan; kalau tiba belakangan, isinya menimpa yang baru.
+        round = Task { [weak self, generation, previous = round] in
+            // Yang baru mulai mengirim setelah permintaan lama benar-benar selesai.
             await previous?.value
-            await self?.run()
+            await self?.run(generation)
         }
     }
 
@@ -164,14 +169,14 @@ public actor CloudSync {
             report(.failed(message), user)
         default:
             failures = 0
-            report(.failed("Data di Mac tidak bisa dibaca atau dicatat: \(error.localizedDescription)"), user)
+            report(.unreadable("Data di Mac tidak bisa dibaca atau dicatat: \(error.localizedDescription)"), user)
         }
         wait(Self.coolTime, as: .cooling)
     }
 
     private func close(expired: Bool) {
         waiting?.cancel()
-        round?.cancel()
+        generation += 1
         phase = .idle
         isActive = false
         user = nil
@@ -181,41 +186,47 @@ public actor CloudSync {
 
     // MARK: - Satu putaran
 
-    private func run() async {
-        guard !Task.isCancelled else { return }
+    private func run(_ started: Int) async {
+        guard started == generation else { return }
         let session = await client.epoch
         do {
             let user = try await client.resume()
-            try await ensureCurrent(session)
+            try await ensureCurrent(started, session)
             guard let user else { return close(expired: false) }
             self.user = user
-            var isReported = false
-            repeat {
-                isDirty = false
-                try await copy(for: user, session, &isReported)
-            } while isDirty
+            isDirty = false
+            try await copy(for: user, started, session)
             failures = 0
+            // Agent yang bekerja menyimpan terus, jadi perubahan selama putaran juga digabung dulu.
+            if isDirty { return wait(Self.gatherTime, as: .gathering) }
             phase = .idle
             report(.upToDate(.now), user)
         } catch {
             // Digantikan login, keluar, atau unggah ulang, yang mengatur kelanjutannya sendiri.
-            guard (try? await ensureCurrent(session)) != nil else { return }
+            guard (try? await ensureCurrent(started, session)) != nil else { return }
             fail(error)
         }
     }
 
     /// Diperiksa setelah setiap permintaan. Client bisa sudah berganti akun sebelum `signIn` di sini
     /// selesai, jadi masa sesinya ikut dicocokkan.
-    private func ensureCurrent(_ session: Int) async throws {
+    private func ensureCurrent(_ started: Int, _ session: Int) async throws {
         let current = await client.epoch
-        guard current == session, !Task.isCancelled else { throw CancellationError() }
+        guard current == session, started == generation else { throw CancellationError() }
     }
 
-    private func copy(for user: CloudUser, _ session: Int, _ isReported: inout Bool) async throws {
+    private func copy(for user: CloudUser, _ started: Int, _ session: Int) async throws {
         let account = "\(project.absoluteString) \(user.id.uuidString)"
         let source = try database.cloudSource()
         let rows = cloudRows(source, workflows: workflows).map(Outgoing.init)
-        let uploaded = try database.uploaded(account: account)
+        var uploaded = try database.uploaded(account: account)
+        let isReadable = source.state.unreadable == 0 && source.damagedJobs.isEmpty
+        if uploaded != nil, isReadable, try !database.isFullyMarked(account: account) {
+            // Penandaan yang dulu dilewati disusulkan sekali. Catatannya dikosongkan lebih dulu, supaya baris
+            // yang telanjur ditandai tetap dikirim lagi kalau putaran ini terputus.
+            try database.forgetUploads()
+            uploaded = nil
+        }
 
         let hashes = Dictionary(uniqueKeysWithValues: (uploaded ?? []).map { ([$0.table, $0.key], $0.hash) })
         let changed = rows.filter { hashes[$0.id] != $0.record.hash }
@@ -227,28 +238,34 @@ public actor CloudSync {
         let missing = tables.map { table in (table, gone.filter { $0.table == table.rawValue }) }.filter { !$0.1.isEmpty }
 
         if uploaded != nil, changed.isEmpty, missing.isEmpty { return }
-        if !isReported {
-            isReported = true
-            report(.uploading, user)
-        }
+        report(.uploading, user)
         if uploaded == nil {
             for table in tables {
                 try await client.markAllDeleted(in: table, except: source.damagedJobs)
-                try await ensureCurrent(session)
+                try await ensureCurrent(started, session)
             }
-            try database.startUpload(account: account)
+            try database.startUpload(account: account, isFullyMarked: isReadable)
         }
+        // Dicatat tanpa sidik jari sebelum dikirim. Kalau jawabannya hilang, server mungkin sudah berubah,
+        // jadi baris itu harus dikirim atau ditandai lagi walau SQLite kembali seperti semula.
         for batch in batches(changed) {
+            try database.recordUploaded(batch.map(\.record.unconfirmed), removed: [])
             try await client.upsert(batch.map(\.row))
-            try await ensureCurrent(session)
+            try await ensureCurrent(started, session)
             try database.recordUploaded(batch.map(\.record), removed: [])
         }
         for (table, rows) in missing {
+            try database.recordUploaded(rows.map(\.unconfirmed), removed: [])
             try await client.markDeleted(rows, in: table)
-            try await ensureCurrent(session)
+            try await ensureCurrent(started, session)
             try database.recordUploaded([], removed: rows)
         }
     }
+}
+
+private extension UploadedRow {
+    /// Sudah dikirim, tetapi belum tentu diterima. Sidik jari kosong tidak pernah cocok.
+    var unconfirmed: UploadedRow { UploadedRow(table: table, key: key, jobID: jobID, hash: "") }
 }
 
 /// Satu baris yang siap dikirim, dengan catatannya kalau diterima.
