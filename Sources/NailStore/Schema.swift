@@ -60,6 +60,23 @@ enum Schema {
                 t.column("body", .blob).notNull()
             }
         }
+        migrator.registerMigration("v2") { db in
+            try db.alter(table: "project") { t in
+                t.add(column: "cloudID", .text)
+            }
+            // Tidak merujuk ke `job`: pekerjaan yang sudah dihapus masih harus ditandai terhapus di server.
+            try db.create(table: "uploaded") { t in
+                t.column("tableName", .text).notNull()
+                t.column("key", .text).notNull()
+                t.column("jobID", .text).notNull()
+                t.column("hash", .text).notNull()
+                t.primaryKey(["tableName", "key"])
+            }
+            try db.create(table: "cloudAccount") { t in
+                t.primaryKey("id", .integer).check { $0 == 1 }
+                t.column("account", .text).notNull()
+            }
+        }
         return migrator
     }
 }

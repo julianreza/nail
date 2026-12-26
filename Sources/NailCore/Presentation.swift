@@ -74,59 +74,64 @@ public func pipeline(for job: Job) -> [PipelineItem] {
 
 @MainActor
 public func attention(in runners: [JobRunner]) -> [Attention] {
+    runners.flatMap { attention($0.job, chats: $0.chats) }
+}
+
+public func attention(for saved: SavedJob) -> [Attention] {
+    attention(saved.job, chats: saved.chats)
+}
+
+private func attention(_ job: Job, chats: [String: [ChatMessage]]) -> [Attention] {
     var items: [Attention] = []
-    for runner in runners {
-        let job = runner.job
-        for stage in job.workflow.stages where !stage.kind.isPerTicket {
-            guard let status = job.stageStatus[stage.id] else { continue }
-            let id = "\(job.id.uuidString)-\(stage.id)"
-            switch status {
-            case .waitingOwner:
-                let detail: String
-                switch stage.kind {
-                case .conversation:
-                    // Percakapan baru layak ditanyakan setelah agent menjawab.
-                    guard let chats = runner.chats[stage.id],
-                          chats.contains(where: { !$0.fromOwner }) else { continue }
-                    detail = "Menunggu balasan Anda."
-                case .ticketSplit where job.isPlanSaved:
-                    continue
-                case .tryOut:
-                    detail = "Tes gabungan sudah selesai. Coba hasilnya."
-                default:
-                    detail = "Menunggu persetujuan Anda."
-                }
-                items.append(Attention(id: id, jobID: job.id, ticketID: nil,
-                                       stageID: stage.id, title: stage.name, detail: detail))
-            case .waitingQuota:
-                items.append(Attention(id: id, jobID: job.id, ticketID: nil,
-                                       stageID: stage.id, title: stage.name, detail: "Menunggu kuota"))
-            case .failed(let message):
-                items.append(Attention(id: id, jobID: job.id, ticketID: nil,
-                                       stageID: stage.id, title: stage.name, detail: message))
+    for stage in job.workflow.stages where !stage.kind.isPerTicket {
+        guard let status = job.stageStatus[stage.id] else { continue }
+        let id = "\(job.id.uuidString)-\(stage.id)"
+        switch status {
+        case .waitingOwner:
+            let detail: String
+            switch stage.kind {
+            case .conversation:
+                // Percakapan baru layak ditanyakan setelah agent menjawab.
+                guard let chats = chats[stage.id],
+                      chats.contains(where: { !$0.fromOwner }) else { continue }
+                detail = "Menunggu balasan Anda."
+            case .ticketSplit where job.isPlanSaved:
+                continue
+            case .tryOut:
+                detail = "Tes gabungan sudah selesai. Coba hasilnya."
             default:
-                break
+                detail = "Menunggu persetujuan Anda."
             }
+            items.append(Attention(id: id, jobID: job.id, ticketID: nil,
+                                   stageID: stage.id, title: stage.name, detail: detail))
+        case .waitingQuota:
+            items.append(Attention(id: id, jobID: job.id, ticketID: nil,
+                                   stageID: stage.id, title: stage.name, detail: "Menunggu kuota"))
+        case .failed(let message):
+            items.append(Attention(id: id, jobID: job.id, ticketID: nil,
+                                   stageID: stage.id, title: stage.name, detail: message))
+        default:
+            break
         }
-        for ticket in job.tickets {
-            switch ticket.status {
-            case .needsOwner(let reason):
-                items.append(Attention(id: "\(job.id.uuidString)-\(ticket.id)", jobID: job.id,
-                                       ticketID: ticket.id, stageID: nil,
-                                       title: "\(ticket.id) \(ticket.title)", detail: reason.message))
-            case .waitingQuota:
-                items.append(Attention(id: "\(job.id.uuidString)-\(ticket.id)", jobID: job.id,
-                                       ticketID: ticket.id, stageID: nil,
-                                       title: "\(ticket.id) \(ticket.title)", detail: "Menunggu kuota"))
-            default:
-                break
-            }
+    }
+    for ticket in job.tickets {
+        switch ticket.status {
+        case .needsOwner(let reason):
+            items.append(Attention(id: "\(job.id.uuidString)-\(ticket.id)", jobID: job.id,
+                                   ticketID: ticket.id, stageID: nil,
+                                   title: "\(ticket.id) \(ticket.title)", detail: reason.message))
+        case .waitingQuota:
+            items.append(Attention(id: "\(job.id.uuidString)-\(ticket.id)", jobID: job.id,
+                                   ticketID: ticket.id, stageID: nil,
+                                   title: "\(ticket.id) \(ticket.title)", detail: "Menunggu kuota"))
+        default:
+            break
         }
-        if job.phase == .readyToMerge {
-            items.append(Attention(id: "\(job.id.uuidString)-merge", jobID: job.id, ticketID: nil,
-                                   stageID: nil, title: "Siap digabung",
-                                   detail: "Semua ticket lulus. Gabung ke branch utama?"))
-        }
+    }
+    if job.phase == .readyToMerge {
+        items.append(Attention(id: "\(job.id.uuidString)-merge", jobID: job.id, ticketID: nil,
+                               stageID: nil, title: "Siap digabung",
+                               detail: "Semua ticket lulus. Gabung ke branch utama?"))
     }
     return items
 }

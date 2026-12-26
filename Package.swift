@@ -19,6 +19,8 @@ targets.append(.executableTarget(
 dependencies.append(.package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.1"))
 targets.append(.target(name: "NailStore", dependencies: ["NailCore", .product(name: "GRDB", package: "GRDB.swift")]))
 targets.append(.testTarget(name: "NailStoreTests", dependencies: ["NailStore"]))
+targets.append(.target(name: "NailCloud", dependencies: ["NailCore", "NailStore"]))
+targets.append(.testTarget(name: "NailCloudTests", dependencies: ["NailCloud"]))
 #endif
 
 let package = Package(name: "Nail", platforms: [.macOS(.v26)], products: products,

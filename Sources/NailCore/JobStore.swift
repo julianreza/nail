@@ -1,18 +1,19 @@
 import Foundation
 
 /// Semua yang perlu diingat dari satu pekerjaan setelah app ditutup.
+/// `package` hanya untuk bagian yang dibaca NailCloud; sisanya tidak boleh keluar dari Mac.
 public struct SavedJob: Codable, Sendable {
-    var job: Job
-    let createdAt: Date
+    package internal(set) var job: Job
+    package let createdAt: Date
     public var savedAt: Date
-    var chats: [String: [ChatMessage]]
-    let drafts: [String: String]
-    let questions: [String: [AgentQuestion]]
+    package internal(set) var chats: [String: [ChatMessage]]
+    package let drafts: [String: String]
+    package let questions: [String: [AgentQuestion]]
     var designComments: [String: [DesignComment]]
-    var ticketComments: [TicketComment]
-    var documentComments: [String: [DocComment]]
+    package internal(set) var ticketComments: [TicketComment]
+    package internal(set) var documentComments: [String: [DocComment]]
     let sessions: [String: String]
-    var records: [RunRecord]
+    package internal(set) var records: [RunRecord]
     let files: DocumentFiles
     /// Tahap yang sedang dikerjakan atau antre saat disimpan.
     let active: Set<String>
