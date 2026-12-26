@@ -313,6 +313,12 @@ Perilaku:
 - [ ] **Step 1:** Minta pemilik menutup Nail. Salin `~/Library/Application Support/com.julianreza.nail` ke folder sementara. Jangan mengubah aslinya.
 - [ ] **Step 2:** Buka app dengan `--data <salinan>`. Hasil yang diharapkan: "test" dan "buat aplikasi pos" ada, dengan percakapan, dokumen, dan desain yang sama. Jangan menekan tombol yang menjalankan agent atau menulis dokumen, karena kedua pekerjaan tetap merujuk ke folder project asli.
 - [ ] **Step 3:** Ubah nama satu alur, tutup, buka lagi → namanya bertahan. Periksa `sqlite3 <salinan>/nail.sqlite 'PRAGMA integrity_check; SELECT count(*) FROM job;'` → `ok` dan `2`.
-- [ ] **Step 4:** Laporkan hasilnya dan minta izin pemilik sebelum membuka app baru dengan data asli. Sebelum itu, buat satu salinan folder data di luar folder app.
+- [ ] **Step 4:** Laporkan hasilnya dan minta izin pemilik sebelum membuka app baru dengan data asli. Sebelum app baru pertama kali dibuka dengan data asli, Nail lama harus sudah ditutup; kalau keduanya berjalan bersamaan, pekerjaan yang sama ditulis di dua tempat. Setelah Nail lama tertutup, baru buat satu salinan folder data di luar folder app.
 
-**Kembali ke versi lama:** tutup Nail dan salin isi `cadangan-json/` ke folder di atasnya. Perubahan yang dibuat setelah pindah tidak ikut kembali.
+**Kembali ke versi lama:**
+
+1. Tutup Nail dulu.
+2. Salin `cadangan-json/projects.json` ke folder di atasnya, dan `cadangan-json/jobs/<id>.json` ke `jobs/`. Salin satu versi saja per id: file tanpa akhiran angka. Kalau yang diinginkan versi yang lebih baru, misalnya `<id> 2.json`, salin file itu sebagai gantinya dengan nama `<id>.json`. Jangan menyalin seluruh isi `cadangan-json/`, karena `<id>.json` dan `<id> 2.json` akan tampil sebagai pekerjaan ganda. Hal yang sama berlaku untuk `projects 2.json`.
+3. Biarkan `nail.sqlite` di tempatnya. Versi lama tidak membacanya, dan isinya dipakai lagi saat kembali ke versi baru.
+
+Perubahan yang dibuat setelah pindah tidak ikut kembali.
