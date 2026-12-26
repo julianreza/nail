@@ -4,7 +4,7 @@ import Foundation
 public struct SavedJob: Codable, Sendable {
     var job: Job
     let createdAt: Date
-    var savedAt: Date
+    public var savedAt: Date
     var chats: [String: [ChatMessage]]
     let drafts: [String: String]
     let questions: [String: [AgentQuestion]]

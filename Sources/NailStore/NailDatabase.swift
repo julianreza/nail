@@ -196,7 +196,7 @@ public final class NailDatabase: Sendable {
     }
 
     /// Menyusun satu pekerjaan dari barisnya. Baris yang rusak membuat seluruh pekerjaan gagal dibaca.
-    private static func job(_ row: Row, in db: Database) throws -> SavedJob {
+    static func job(_ row: Row, in db: Database) throws -> SavedJob {
         let id: String = try row.decode(forColumn: "id")
         func rows<T>(_ table: String, _ value: (Row) throws -> T) throws -> [T] {
             try Row.fetchAll(db, sql: "SELECT * FROM \(table.quotedDatabaseIdentifier) WHERE jobID = ?",

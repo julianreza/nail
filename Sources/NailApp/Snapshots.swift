@@ -122,6 +122,8 @@ enum Snapshots {
         SnapshotCase("dashboard-sempit", 1000, 640, settle: 3, view: AnyView(screen(dashboardDemo))),
         SnapshotCase("dashboard-penyimpanan", 1440, 900, settle: 3, view: AnyView(screen(storeProblemDemo))),
         SnapshotCase("dashboard-penyimpanan-sempit", 1000, 640, settle: 3, view: AnyView(screen(storeProblemDemo))),
+        SnapshotCase("dashboard-penyimpanan-banyak", 1440, 900, settle: 3, view: AnyView(screen(storeProblemsDemo))),
+        SnapshotCase("dashboard-penyimpanan-banyak-sempit", 1000, 640, settle: 3, view: AnyView(screen(storeProblemsDemo))),
         SnapshotCase("dashboard-minggu", 1160, 1100, settle: 3, view: AnyView(
             DashboardScreen(model: AppModel.demo(speed: 0), windowWidth: 1160, span: .week)
                 .background(Theme.base).foregroundStyle(Theme.text))),
@@ -447,6 +449,17 @@ enum Snapshots {
 
     private static var storeProblemDemo: AppModel {
         let model = AppModel.demo(speed: 0, storeProblem: "Data Nail tidak bisa dibuka: SQLite error 26: file is not a database. Perubahan tidak akan disimpan.")
+        model.select(.dashboard)
+        return model
+    }
+
+    private static var storeProblemsDemo: AppModel {
+        let model = AppModel.demo(speed: 0, storeProblem: [
+            "Pekerjaan lama sudah masuk, tetapi file lamanya belum bisa dipindah ke cadangan.",
+            "2 file pekerjaan lama tidak bisa dibaca dan dibiarkan di tempatnya.",
+            "3 pekerjaan punya versi lebih baru dari Nail lama.",
+            "Data Nail tidak bisa dibuka: SQLite error 11: database disk image is malformed - while executing `SELECT * FROM job ORDER BY createdAt`. Perubahan tidak akan disimpan.",
+        ].joined(separator: "\n"))
         model.select(.dashboard)
         return model
     }

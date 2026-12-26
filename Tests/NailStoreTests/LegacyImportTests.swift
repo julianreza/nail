@@ -175,7 +175,7 @@ private func rowCounts(_ database: NailDatabase) throws -> [Int] {
         try database.save([ProjectFolder(name: "a", path: "/a")])
         try database.save(old.jobs[0])
         try await database.queue.write { try $0.execute(sql: "UPDATE job SET body = 'rusak'") }
-        #expect(try database.importLegacy(from: state.url) == .init(jobs: 1, unreadable: 0))
+        #expect(try database.importLegacy(from: state.url) == .init(jobs: 1, unreadable: 0, newer: 1))
         let loaded = try database.load()
         #expect(loaded.jobs.map(\.job.id) == [old.jobs[1].job.id] && loaded.unreadable == 1)
         #expect(loaded.folders.map(\.path) == ["/a", old.folder.path])
@@ -191,7 +191,8 @@ private func rowCounts(_ database: NailDatabase) throws -> [Int] {
         defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: stuck) }
         let database = try NailDatabase(directory: state.url)
 
-        #expect(throws: (any Error).self) { try database.importLegacy(from: state.url) }
+        let error = #expect(throws: NailDatabase.BackupError.self) { try database.importLegacy(from: state.url) }
+        #expect(error?.result == .init(jobs: 2, unreadable: 0))
         #expect(try rowCounts(database)[0...1] == [1, 2])
         #expect(exists(files[1], in: state) && !exists("cadangan-json/\(files[1])", in: state))
         #expect(!exists(files[0], in: state) && exists("cadangan-json/\(files[0])", in: state))
@@ -202,6 +203,53 @@ private func rowCounts(_ database: NailDatabase) throws -> [Int] {
         #expect(try rowCounts(database) == before)
         #expect(!exists(files[1], in: state) && exists("cadangan-json/\(files[1])", in: state))
         #expect(try database.importLegacy(from: state.url) == nil)
+    }
+
+    /// Nail lama yang masih dipakai menulis JSON untuk pekerjaan yang sudah ada di database.
+    @MainActor @Test(arguments: [
+        (seconds: 60.0, title: "Judul lama", damaged: false, newer: 1),
+        (seconds: 60.0, title: nil, damaged: false, newer: 0),
+        (seconds: 0.0, title: nil, damaged: false, newer: 0),
+        (seconds: 0.0, title: "Judul lama", damaged: false, newer: 0),
+        (seconds: -60.0, title: "Judul lama", damaged: false, newer: 0),
+        // Yang rusak tidak bisa dibandingkan, jadi waktunya tidak dipakai.
+        (seconds: -60.0, title: nil, damaged: true, newer: 1),
+    ])
+    func newerFileIsCountedNotMerged(seconds: Double, title: String?, damaged: Bool, newer: Int) async throws {
+        let state = try TempFolder(), project = try TempFolder()
+        var job = await sampleRunner(folder: project.url).saved
+        let database = try NailDatabase(directory: state.url)
+        try database.save(job)
+        if damaged { try await database.queue.write { try $0.execute(sql: "UPDATE job SET body = 'rusak'") } }
+        job.savedAt += seconds
+        if let title { job.job.title = title }
+        try writeJSON(job, path(job), in: state)
+        let json = try Data(contentsOf: state.url.appendingPathComponent(path(job)))
+        try writeJSON("cadangan sebelumnya", "cadangan-json/\(path(job))", in: state)
+        let earlier = try Data(contentsOf: state.url.appendingPathComponent("cadangan-json/\(path(job))"))
+        let file = state.url.appendingPathComponent("nail.sqlite"), before = try Data(contentsOf: file)
+
+        #expect(try database.importLegacy(from: state.url) == .init(jobs: 0, unreadable: 0, newer: newer))
+        #expect(try Data(contentsOf: file) == before)
+        #expect(!exists(path(job), in: state))
+        #expect(try Data(contentsOf: state.url.appendingPathComponent("cadangan-json/\(path(job))")) == earlier)
+        #expect(try Data(contentsOf: state.url.appendingPathComponent("cadangan-json/\(path(job).dropLast(5)) 2.json")) == json)
+        #expect(try database.importLegacy(from: state.url) == nil)
+    }
+
+    /// File yang lebih baru bisa sudah pindah saat file lain gagal, jadi jumlahnya ikut di error.
+    @MainActor @Test func failedMoveStillCountsNewerJobs() async throws {
+        let state = try TempFolder(), project = try TempFolder()
+        var job = await sampleRunner(folder: project.url).saved
+        let database = try NailDatabase(directory: state.url)
+        try database.save(job)
+        job.savedAt += 60
+        job.job.title = "Judul lama"
+        try writeJSON(job, path(job), in: state)
+        try Data().write(to: state.url.appendingPathComponent("cadangan-json"))
+        let error = #expect(throws: NailDatabase.BackupError.self) { try database.importLegacy(from: state.url) }
+        #expect(error?.result == .init(jobs: 0, unreadable: 0, newer: 1))
+        #expect(exists(path(job), in: state))
     }
 
     @Test func nothingToImport() throws {

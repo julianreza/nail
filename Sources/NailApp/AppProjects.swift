@@ -13,11 +13,26 @@ extension AppModel {
         let store: NailDatabase
         do { store = try NailDatabase(directory: folder) } catch { return (nil, unopened(error)) }
         do {
-            let unreadable = try store.importLegacy(from: folder)?.unreadable ?? 0
-            return (store, unreadable > 0 ? "\(unreadable) file pekerjaan lama tidak bisa dibaca dan dibiarkan di tempatnya." : nil)
+            let result = try store.importLegacy(from: folder)
+            return (store, result.flatMap { problem(of: $0) })
+        } catch let error as NailDatabase.BackupError {
+            return (store, joined(error.localizedDescription, problem(of: error.result, isBackedUp: false)))
         } catch {
             return (store, "Pekerjaan lama belum bisa dipindahkan: \(reason(error)). File lamanya tidak diubah.")
         }
+    }
+
+    private static func problem(of result: NailDatabase.ImportResult, isBackedUp: Bool = true) -> String? {
+        joined(
+            result.unreadable > 0 ? "\(result.unreadable) file pekerjaan lama tidak bisa dibaca dan dibiarkan di tempatnya." : nil,
+            result.newer > 0 ? "\(result.newer) pekerjaan punya versi lebih baru dari Nail lama."
+                + (isBackedUp ? " Versi itu disimpan di cadangan-json." : "") : nil)
+    }
+
+    /// Setiap masalah di barisnya sendiri. Nil kalau tidak ada.
+    private static func joined(_ problems: String?...) -> String? {
+        let found = problems.compactMap(\.self)
+        return found.isEmpty ? nil : found.joined(separator: "\n")
     }
 
     /// Setelan untuk `--data`. Nil saat Nail dibuka biasa, yang memakai setelan pemilik.
@@ -60,7 +75,7 @@ extension AppModel {
         let folder = folders.first { $0.path == url.path } ?? ProjectFolder(url, taken: projectNames)
         if !folders.contains(folder) {
             folders.append(folder)
-            saving { try store?.save(folders) }
+            keep(.folders)
         }
         newJobProject = folder.name
         return nil
@@ -85,7 +100,7 @@ extension AppModel {
         do { state = try store.load() } catch {
             // Yang tidak bisa dibaca tidak boleh ditimpa.
             self.store = nil
-            storeProblem = Self.unopened(error)
+            storeProblem = Self.joined(storeProblem, Self.unopened(error))
             return
         }
         folders = state.folders
@@ -101,7 +116,7 @@ extension AppModel {
             runner.syncFiles()
         }
         if state.unreadable > 0 {
-            toast("\(state.unreadable) data tersimpan tidak bisa dibaca dan dibiarkan di tempatnya", symbol: "exclamationmark.triangle")
+            storeProblem = Self.joined(storeProblem, "\(state.unreadable) data tersimpan tidak bisa dibaca dan dibiarkan di tempatnya.")
         }
     }
 
@@ -114,12 +129,12 @@ extension AppModel {
     }
 
     private func keepSaved(_ runner: JobRunner, isSaved: Bool = false) {
-        guard let store, !isQuitting else { return }
-        let saved = withObservationTracking { runner.saved } onChange: {
+        guard store != nil, !isQuitting else { return }
+        _ = withObservationTracking { runner.saved } onChange: {
             // Dipanggil sebelum nilainya berubah, jadi disimpan pada giliran berikutnya.
             Task { @MainActor [weak self] in self?.keepSaved(runner) }
         }
-        if !isSaved { saving { try store.save(saved) } }
+        if !isSaved { keep(.job(runner.id)) }
     }
 
     /// Menyimpan pustaka alur; dipanggil setiap kali `workflows` berubah. Mengembalikan alasannya
@@ -145,15 +160,31 @@ extension AppModel {
         return false
     }
 
-    /// Untuk pekerjaan dan project, yang tersimpan sendiri: kegagalan berulang cukup dikabarkan sekali.
-    private func saving(_ save: () throws -> Void) {
-        do {
-            try save()
-            saveFailed = false
-            if workflowsPending { keepWorkflows() }
-        } catch {
-            if !saveFailed { toast("Status tidak bisa disimpan: \(error.localizedDescription)", symbol: "exclamationmark.triangle") }
-            saveFailed = true
+    /// Untuk pekerjaan dan project, yang tersimpan sendiri. Yang gagal dicoba lagi setelah penyimpanan
+    /// berikutnya berhasil dan saat app ditutup; dikabarkan sekali sampai semuanya tersimpan.
+    private func keep(_ item: Unsaved) {
+        do { try write(item) } catch {
+            if unsaved.isEmpty { toast("Status tidak bisa disimpan: \(error.localizedDescription)", symbol: "exclamationmark.triangle") }
+            unsaved.insert(item)
+            return
+        }
+        unsaved.remove(item)
+        retryUnsaved()
+    }
+
+    /// Mencoba setiap yang tertunda satu kali.
+    private func retryUnsaved() {
+        for item in unsaved where (try? write(item)) != nil { unsaved.remove(item) }
+        if workflowsPending { keepWorkflows() }
+    }
+
+    /// Menulis isi yang terbaru. Pekerjaan yang sudah tidak ada di daftar tidak ditulis.
+    private func write(_ item: Unsaved) throws {
+        guard let store else { return }
+        switch item {
+        case .folders: try store.save(folders)
+        case .job(let id):
+            if let runner = runners.first(where: { $0.id == id }) { try store.save(runner.saved) }
         }
     }
 
@@ -161,8 +192,8 @@ extension AppModel {
     func quit() {
         guard !isQuitting else { return }
         let real = runners.filter { $0.job.folder != nil }
-        if let store { for runner in real { saving { try store.save(runner.saved) } } }
-        if workflowsPending { keepWorkflows() }
+        unsaved.formUnion(real.map { .job($0.id) })
+        retryUnsaved()
         isQuitting = true
         real.forEach { $0.stopAll() }
     }

@@ -6,6 +6,18 @@ extension NailDatabase {
     public struct ImportResult: Sendable, Equatable {
         public var jobs: Int
         public var unreadable: Int
+        /// Pekerjaan yang isinya di JSON berbeda dan lebih baru daripada di database. Database tetap
+        /// dipakai, dan JSON-nya disimpan di `cadangan-json/`.
+        public var newer = 0
+    }
+
+    /// Datanya sudah masuk database, tetapi tidak semua file lamanya bisa dipindah.
+    public struct BackupError: LocalizedError {
+        public let result: ImportResult
+
+        public var errorDescription: String? {
+            "Pekerjaan lama sudah masuk, tetapi file lamanya belum bisa dipindah ke cadangan."
+        }
     }
 
     private struct IncompleteImport: LocalizedError {
@@ -13,20 +25,19 @@ extension NailDatabase {
     }
 
     /// Memasukkan JSON lama di `directory` ke database; yang sudah ada di database menang. Setelah
-    /// tersimpan, file yang terbaca dipindah ke `cadangan-json/`. Kalau memindahnya gagal, pemanggilan
-    /// berikutnya memindahkan sisanya.
+    /// tersimpan, file yang terbaca dipindah ke `cadangan-json/`. Kalau memindahnya gagal, `BackupError`
+    /// dilempar dan pemanggilan berikutnya memindahkan sisanya.
     /// File yang rusak dihitung di setiap pemanggilan. Nil kalau tidak ada yang terbaca maupun yang rusak.
     public func importLegacy(from directory: URL) throws -> ImportResult? {
         let old = JobStore(directory: directory).load()
         guard !old.readFiles.isEmpty || old.unreadable > 0 else { return nil }
-        let added = try queue.write { try Self.add(old, to: $0) }
-        try Self.backUp(old.readFiles, in: directory)
-        return ImportResult(jobs: added, unreadable: old.unreadable)
+        let result = try queue.write { try Self.add(old, to: $0) }
+        do { try Self.backUp(old.readFiles, in: directory) } catch { throw BackupError(result: result) }
+        return result
     }
 
     /// Melempar kalau ada yang tidak tersimpan utuh, supaya seluruh transaksinya batal.
-    /// Mengembalikan jumlah pekerjaan yang baru.
-    private static func add(_ old: JobStore.Contents, to db: Database) throws -> Int {
+    private static func add(_ old: JobStore.Contents, to db: Database) throws -> ImportResult {
         for folder in old.folders {
             try db.execute(sql: """
                 INSERT INTO project (path, name, position)
@@ -36,10 +47,14 @@ extension NailDatabase {
         }
         var ids: [String] = []
         var added: [SavedJob] = []
+        var newer = 0
         for job in old.jobs {
             let id = try job.parts().id.uuidString
             ids.append(id)
-            if try Row.fetchOne(db, sql: "SELECT 1 FROM job WHERE id = ?", arguments: [id]) != nil { continue }
+            if let row = try Row.fetchOne(db, sql: "SELECT * FROM job WHERE id = ?", arguments: [id]) {
+                if try isNewer(job, than: try? Self.job(row, in: db)) { newer += 1 }
+                continue
+            }
             try write(job, to: db)
             added.append(job)
         }
@@ -51,7 +66,16 @@ extension NailDatabase {
         guard old.folders.allSatisfy({ paths.contains($0.path) }), ids.allSatisfy(present.contains),
               try added.allSatisfy({ rebuilt.contains(try content($0)) })
         else { throw IncompleteImport() }
-        return added.count
+        return ImportResult(jobs: added.count, unreadable: old.unreadable, newer: newer)
+    }
+
+    /// `stored` nil berarti barisnya rusak dan tidak bisa dibandingkan, jadi JSON-nya dianggap lebih baru.
+    /// Nail lama memperbarui waktu simpan saat ditutup, jadi waktu saja belum berarti isinya berubah.
+    private static func isNewer(_ job: SavedJob, than stored: SavedJob?) throws -> Bool {
+        guard var stored else { return true }
+        guard job.savedAt > stored.savedAt else { return false }
+        stored.savedAt = job.savedAt
+        return try content(job) != content(stored)
     }
 
     /// Isi satu pekerjaan dalam bentuk yang bisa dibandingkan. `active` adalah Set, jadi urutannya

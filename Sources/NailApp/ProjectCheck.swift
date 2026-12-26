@@ -208,7 +208,116 @@ enum ProjectCheck {
         let moved = open(stuck)
         check("gagal memindah file lama tetap memakai database",
               moved.store != nil && moved.folders == [kasir]
-              && moved.storeProblem?.hasPrefix("Pekerjaan lama belum bisa dipindahkan: ") == true)
+              && moved.storeProblem == "Pekerjaan lama sudah masuk, tetapi file lamanya belum bisa dipindah ke cadangan.")
+
+        // Nail lama menulis pekerjaan yang sudah ada di database.
+        let rival = folder("nail-lama"), jobs = rival.appending(path: "jobs"), current = open(rival)
+        _ = current.addFolder(folder("warung"))
+        current.prepareSchedule(project: current.newJobProject, title: "Baru", request: "Baru", workflow: Workflow.builtIns[0])
+        let twin = current.runners[0]
+        current.quit()
+        func writeOld(title: String) {
+            guard let data = try? JSONEncoder().encode(twin.saved),
+                  var object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  var job = object["job"] as? [String: Any] else { return }
+            job["title"] = title
+            object["job"] = job
+            try? files.createDirectory(at: jobs, withIntermediateDirectories: true)
+            try? JSONSerialization.data(withJSONObject: object).write(to: jobs.appending(path: "\(twin.id.uuidString).json"))
+        }
+        let newer = "1 pekerjaan punya versi lebih baru dari Nail lama."
+        writeOld(title: "Baru")
+        check("versi Nail lama yang isinya sama tidak dikabarkan", open(rival).storeProblem == nil)
+        writeOld(title: "Lama")
+        let kept = open(rival)
+        check("versi lebih baru dari Nail lama dikabarkan dan database tetap dipakai",
+              kept.storeProblem == "\(newer) Versi itu disimpan di cadangan-json." && kept.runners[0].job.title == "Baru")
+        check("kabar versi lebih baru hanya sekali", open(rival).storeProblem == nil)
+
+        // Beberapa masalah sekaligus.
+        let unreadableRow = "1 data tersimpan tidak bisa dibaca dan dibiarkan di tempatnya."
+        writeOld(title: "Lama")
+        sql("UPDATE job SET body = 'rusak'", in: rival)
+        let several = open(rival)
+        check("data rusak dan versi lebih baru sama-sama tetap terlihat di dashboard",
+              several.storeProblem == "\(newer) Versi itu disimpan di cadangan-json.\n\(unreadableRow)" && several.toasts.isEmpty)
+        check("data rusak dikabarkan setiap dibuka", open(rival).storeProblem == unreadableRow)
+        writeOld(title: "Lama")
+        try? files.removeItem(at: rival.appending(path: "cadangan-json"))
+        try? Data().write(to: rival.appending(path: "cadangan-json"))
+        try? Data("rusak".utf8).write(to: rival.appending(path: "projects.json"))
+        check("versi lebih baru yang belum bisa dipindah tidak disebut sudah di cadangan",
+              open(rival).storeProblem == [
+                  "Pekerjaan lama sudah masuk, tetapi file lamanya belum bisa dipindah ke cadangan.",
+                  "1 file pekerjaan lama tidak bisa dibaca dan dibiarkan di tempatnya.", newer, unreadableRow,
+              ].joined(separator: "\n"))
+        sql("DROP TABLE workflowChanges", in: rival)
+        let unloaded = open(rival)
+        check("kabar pemindahan tetap ada saat data gagal dimuat",
+              unloaded.store == nil && unloaded.storeProblem?.hasPrefix("Pekerjaan lama belum bisa dipindahkan: ") == true
+              && unloaded.storeProblem?.contains("\nData Nail tidak bisa dibuka: ") == true)
+
+        retries(check, folder: folder, open: { open($0) }, sql: sql)
+    }
+
+    /// Project dan pekerjaan yang gagal disimpan dicoba lagi tanpa menunggu isinya berubah.
+    private static func retries(_ check: (String, Bool) -> Void, folder: (String) -> URL,
+                                open: (URL) -> AppModel, sql: (String, URL) -> Void) {
+        func stored(_ folder: URL) -> NailDatabase.State? { try? NailDatabase(directory: folder).load() }
+        func titles(_ folder: URL) -> [String] { stored(folder)?.jobs.compactMap { try? $0.parts().title } ?? [] }
+        func add(_ title: String, to model: AppModel) {
+            model.prepareSchedule(project: model.newJobProject, title: title, request: title, workflow: Workflow.builtIns[0])
+        }
+        let blockFolders = "CREATE TRIGGER tolakProject BEFORE INSERT ON project BEGIN SELECT RAISE(ABORT, 'ditolak'); END;"
+        let blockJob = "CREATE TRIGGER tolakSatu BEFORE INSERT ON job WHEN NEW.title = 'Satu' BEGIN SELECT RAISE(ABORT, 'ditolak'); END;"
+
+        let first = folder("ulang-project"), model = open(first)
+        let toko = folder("ulang-toko")
+        sql(blockFolders, first)
+        _ = model.addFolder(toko)
+        add("Dua", to: model)
+        check("project yang gagal disimpan dikabarkan sekali",
+              model.toasts.count == 1 && stored(first)?.folders.isEmpty == true && titles(first) == ["Dua"])
+        sql("DROP TRIGGER tolakProject;", first)
+        add("Tiga", to: model)
+        check("project yang tertunda ikut tersimpan pada penyimpanan berikutnya", stored(first)?.folders == model.folders)
+        sql("DELETE FROM project;", first)
+        add("Empat", to: model)
+        model.quit()
+        check("project yang sudah tersimpan tidak ditulis lagi",
+              stored(first)?.folders.isEmpty == true && titles(first) == ["Dua", "Tiga", "Empat"])
+
+        let second = folder("ulang-tutup"), closing = open(second)
+        sql(blockFolders, second)
+        _ = closing.addFolder(toko)
+        sql("DROP TRIGGER tolakProject;", second)
+        closing.quit()
+        check("menutup app menyimpan project yang tertunda", stored(second)?.folders == closing.folders)
+
+        let third = folder("ulang-kerja"), working = open(third)
+        _ = working.addFolder(toko)
+        sql(blockJob, third)
+        add("Satu", to: working)
+        add("Dua", to: working)
+        add("Satu", to: working)
+        check("pekerjaan lain yang tersimpan tidak membuat kegagalan dikabarkan lagi",
+              working.toasts.count == 1 && titles(third) == ["Dua"])
+        let removed = working.runners.first { $0.job.title == "Satu" }?.id
+        working.runners.removeAll { $0.id == removed }
+        sql("DROP TRIGGER tolakSatu;", third)
+        add("Tiga", to: working)
+        check("pekerjaan yang tertunda tersimpan, dan yang sudah dihapus tidak kembali",
+              titles(third).sorted() == ["Dua", "Satu", "Tiga"])
+        sql("DELETE FROM job;", third)
+        add("Empat", to: working)
+        check("pekerjaan yang sudah tersimpan tidak ditulis lagi", titles(third) == ["Empat"])
+        sql(blockJob, third)
+        add("Satu", to: working)
+        check("kegagalan baru setelah pulih dikabarkan lagi", working.toasts.count == 2)
+        working.runners.removeAll { $0.job.title == "Satu" }
+        sql("DROP TRIGGER tolakSatu;", third)
+        working.quit()
+        check("menutup app tidak mengembalikan pekerjaan yang dihapus", !titles(third).contains("Satu"))
     }
 
     /// Dengan Claude asli dan model kecil: satu ide dari Brainstorm sampai rencana ticket.

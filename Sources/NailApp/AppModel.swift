@@ -82,10 +82,11 @@ final class AppModel {
     /// Nil berarti tidak ada yang dibaca maupun disimpan: untuk foto dan pemeriksaan, atau karena
     /// datanya tidak bisa dibuka (lihat `storeProblem`).
     @ObservationIgnored var store: NailDatabase?
-    /// Masalah penyimpanan yang tetap terlihat di dashboard sampai Nail dibuka lagi.
+    /// Masalah penyimpanan yang tetap terlihat di dashboard sampai Nail dibuka lagi, satu per baris.
     var storeProblem: String?
     @ObservationIgnored let agentsForFolder: (URL) -> [AgentID: any AgentAdapter]
-    @ObservationIgnored var saveFailed = false
+    /// Project dan pekerjaan yang terakhir gagal disimpan.
+    @ObservationIgnored var unsaved: Set<Unsaved> = []
     /// Perubahan alur terakhir belum masuk ke database.
     @ObservationIgnored var workflowsPending = false
     @ObservationIgnored var isQuitting = false
@@ -93,6 +94,11 @@ final class AppModel {
     private(set) var settings: AppSettings
     /// `nil` berarti setelan tidak dibaca dan tidak disimpan, untuk foto dan pemeriksaan.
     @ObservationIgnored private let defaults: UserDefaults?
+
+    enum Unsaved: Hashable {
+        case folders
+        case job(UUID)
+    }
 
     private struct AnswerDraft {
         let questions: [AgentQuestion]
