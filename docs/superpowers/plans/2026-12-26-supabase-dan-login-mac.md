@@ -22,6 +22,8 @@
 | Tindakan yang boleh dilakukan di `attention` | Ditambahkan di tahap 4 | Aturannya harus sama dengan pemeriksa keputusan yang dibuat di tahap itu |
 | Nomor versi dokumen | Sidik jari SHA-256 isinya | Tidak perlu penghitung, dan isi yang sama selalu memiliki versi yang sama |
 
+**Perubahan 27 Desember 2026:** pemilik memilih langsung memakai project "nail", tanpa Supabase lokal dan Docker. `config.toml`, `scripts/tes-supabase.sh`, tes pgTAP, dan `LocalSupabaseTests` tidak dibuat. Gantinya `supabase/tests/akses.sql`, yang selalu dibatalkan di akhir, dan pemeriksaan dengan app uji di Task 6.
+
 ## Global Constraints
 
 - `NailCore` tanpa dependency pihak ketiga, dan tesnya tetap bisa berjalan di Linux. `NailCloud` dan `NailCloudTests` berada di blok `#if os(macOS)`. Tidak ada dependency baru.
