@@ -961,7 +961,7 @@ private final class Mac {
     @Test func aRefusedSessionSendsNothingUntilTheNextLogin() async throws {
         let mac = try Mac(jobs: [savedJob([message("Halo")])])
         try await mac.signInAndUpload()
-        await mac.server.set { _, _ in .answer(401, "{}") }
+        await mac.server.set { _, _ in .answer(401, #"{"code":401,"error_code":"session_not_found","msg":"Session not found"}"#) }
         mac.workflows = Workflow.builtIns
         await mac.changed(workflows: mac.workflows)
         #expect(await mac.reports.next() == .uploading)

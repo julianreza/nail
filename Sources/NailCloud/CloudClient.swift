@@ -243,6 +243,8 @@ public actor CloudClient {
             let (data, status) = try await send(tokenRequest("refresh_token", ["refresh_token": token]))
             try ensureCurrent(started)
             if [400, 401, 403].contains(status) {
+                // Gateway atau proxy juga bisa menolak, dan itu tidak berarti sesinya berakhir.
+                guard Self.isFromAuth(data) else { throw .busy }
                 await endSession()
                 throw .signedOut
             }
@@ -332,11 +334,18 @@ public actor CloudClient {
         }
     }
 
+    /// Auth menyertakan `error_code`, atau `error` dan `error_description` untuk penolakan berbentuk OAuth.
+    private static func isFromAuth(_ data: Data) -> Bool {
+        struct OAuthProblem: Decodable { let error, error_description: String }
+        if let code = Problem(data)?.error_code, !code.isEmpty { return true }
+        return (try? JSONDecoder().decode(OAuthProblem.self, from: data)) != nil
+    }
+
     private static func failure(_ data: Data, _ status: Int) -> CloudError {
         if status == 408 || status == 429 || (500..<600).contains(status) { return .busy }
         let problem = Problem(data)
         let message = (problem?.msg ?? problem?.message ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return .rejected(message.isEmpty ? "Supabase menolak permintaan (HTTP \(status))" : message)
+        return .rejected(message.isEmpty ? "HTTP \(status)" : message)
     }
 }
 

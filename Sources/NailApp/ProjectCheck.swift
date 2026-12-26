@@ -347,6 +347,17 @@ enum ProjectCheck {
         check("setelan --data bertahan per folder",
               !AppSettings(from: AppModel.testDefaults(for: trial)).keepsAwake
               && AppSettings(from: AppModel.testDefaults(for: other)).keepsAwake)
+        // Hanya namanya; Keychain tidak dibuka.
+        func service(_ path: String) -> String {
+            KeychainItem.supabaseTrial(for: URL(filePath: path, directoryHint: .isDirectory)).service
+        }
+        let own = service(trial.path)
+        check("login --data terpisah per folder dan dari login pemilik",
+              own != service(other.path) && own.hasPrefix("nail-supabase-uji-") && KeychainItem.supabase.service == "nail-supabase")
+        check("folder --data yang ditulis berbeda memakai login yang sama",
+              own == service(trial.path + "/") && own == service(other.path + "/../setelan-uji"))
+        // Nilai tetap, supaya nama yang berubah di setiap pembukaan app ketahuan.
+        check("nama login --data sama setiap kali dibuka", service("/nail/contoh") == "nail-supabase-uji-eed9f95cb4caf0b2")
         AppModel.testDefaults(for: trial).removePersistentDomain(forName: trial.appending(path: "setelan").path)
 
         let old = folder("json-rusak"), projects = old.appending(path: "projects.json")
@@ -576,7 +587,9 @@ private actor FakeSupabase: SessionStore {
         case .hanging where !isLogin: try await Task.sleep(for: .seconds(3600))
         case .offline: throw URLError(.notConnectedToInternet)
         case .busy: return (Data(), 503)
-        case .refused: return (Data(), isLogin ? 400 : 401)
+        case .refused:
+            let body = #"{"code":400,"error_code":"refresh_token_not_found","msg":"Invalid Refresh Token: Refresh Token Not Found"}"#
+            return (Data(body.utf8), isLogin ? 400 : 401)
         case .blocked: return (Data(#"{"msg":"Akun ditangguhkan"}"#.utf8), 403)
         case .normal, .hanging: break
         }

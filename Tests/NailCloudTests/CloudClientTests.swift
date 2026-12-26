@@ -191,10 +191,10 @@ private func uploaded(_ table: CloudTable, _ key: String...) -> UploadedRow {
         (400, invalidLogin, CloudError.wrongLogin),
         (400, #"{"code":400,"error_code":"email_not_confirmed","msg":"Email not confirmed"}"#, .rejected("Email not confirmed")),
         (401, #"{"message":"Invalid API key"}"#, .rejected("Invalid API key")),
-        (422, "<html>", .rejected("Supabase menolak permintaan (HTTP 422)")),
-        (400, #"{"msg":" "}"#, .rejected("Supabase menolak permintaan (HTTP 400)")),
+        (422, "<html>", .rejected("HTTP 422")),
+        (400, #"{"msg":" "}"#, .rejected("HTTP 400")),
         (200, "<html>", .rejected("Jawaban Supabase tidak terbaca (HTTP 200)")),
-        (302, "", .rejected("Supabase menolak permintaan (HTTP 302)")),
+        (302, "", .rejected("HTTP 302")),
         (408, "", .busy), (429, #"{"msg":"Request rate limit reached"}"#, .busy), (500, "", .busy), (503, "", .busy), (599, "", .busy),
     ])
     func signInFailures(status: Int, body: String, expected: CloudError) async {
@@ -271,14 +271,33 @@ private func uploaded(_ table: CloudTable, _ key: String...) -> UploadedRow {
         #expect(request.bearer == nil)
     }
 
-    @Test(arguments: [400, 401, 403])
-    func aRejectedRefreshEndsTheSession(status: Int) async throws {
-        let server = Server(issued: 1) { _ in (status, #"{"error_code":"refresh_token_not_found","msg":"Tidak ada"}"#) }
+    @Test(arguments: [400, 401, 403], [
+        #"{"code":400,"error_code":"refresh_token_not_found","msg":"Invalid Refresh Token: Refresh Token Not Found"}"#,
+        // Bentuk OAuth, yang masih dipakai Auth untuk sebagian penolakan.
+        #"{"error":"invalid_grant","error_description":"Invalid Refresh Token: Refresh Token Not Found"}"#,
+    ])
+    func aRejectedRefreshEndsTheSession(status: Int, body: String) async throws {
+        let server = Server(issued: 1) { _ in (status, body) }
         let sessions = MemorySessions("r1"), client = makeClient(server, sessions)
         await #expect(throws: CloudError.signedOut) { try await client.resume() }
         #expect(await sessions.token == nil)
         #expect(try await client.resume() == nil)
         #expect(await server.requests.count == 1)
+    }
+
+    @Test(arguments: [400, 401, 403], [
+        "", "{}", "<html>403 Forbidden</html>",
+        #"{"message":"Invalid API key","hint":"Double check your Supabase `anon` or `service_role` API key."}"#,
+        #"{"error":"Forbidden"}"#, #"{"error_code":1020,"msg":"Access denied"}"#, #"{"code":400,"error_code":"","msg":"Bad Request"}"#,
+    ])
+    func aRefusalNotFromAuthKeepsTheSession(status: Int, body: String) async throws {
+        let server = Server(issued: 1) { _ in (status, body) }, sessions = MemorySessions("r1")
+        let client = makeClient(server, sessions)
+        await #expect(throws: CloudError.busy) { try await client.resume() }
+        #expect(await sessions.token == "r1")
+
+        await server.reply { _ in nil }
+        #expect(try await client.resume() == owner)
     }
 
     @Test(arguments: [408, 429, 500, 502, 503])
@@ -444,7 +463,10 @@ private func uploaded(_ table: CloudTable, _ key: String...) -> UploadedRow {
         await server.reply { request in
             guard request.isRefresh else { return nil }
             await gate.pass()
-            return (refreshStatus ?? 200, """
+            if let refreshStatus {
+                return (refreshStatus, #"{"code":400,"error_code":"refresh_token_already_used","msg":"Invalid Refresh Token: Already Used"}"#)
+            }
+            return (200, """
                 {"access_token":"lama","expires_in":3600,"refresh_token":"lama","user":{"id":"\(UUID())","email":"lama@example.com"}}
                 """)
         }
@@ -627,7 +649,7 @@ private func uploaded(_ table: CloudTable, _ key: String...) -> UploadedRow {
     @Test(arguments: [
         (400, #"{"code":"22P02","message":"invalid input syntax","details":"baris rahasia"}"#, CloudError.rejected("invalid input syntax")),
         (403, #"{"code":"42501","message":"permission denied for table jobs"}"#, .rejected("permission denied for table jobs")),
-        (404, "", .rejected("Supabase menolak permintaan (HTTP 404)")),
+        (404, "", .rejected("HTTP 404")),
         (408, "", .busy), (429, "", .busy), (500, "", .busy), (504, "<html>", .busy),
     ])
     func dataFailuresKeepTheSession(status: Int, body: String, expected: CloudError) async throws {

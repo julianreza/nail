@@ -160,7 +160,8 @@ struct NailApp: App {
         model.select(.dashboard)
         _model = State(initialValue: model)
         // Di `--demo-log` tidak ada `store`, jadi jaringan dan Keychain tidak dibuka.
-        model.startCloud(AppModel.bundledCloudConfig, sessions: AppModel.testDefaults == nil ? KeychainItem.supabase : .supabaseTrial)
+        model.startCloud(AppModel.bundledCloudConfig,
+                         sessions: AppModel.testDefaults == nil ? KeychainItem.supabase : .supabaseTrial(for: AppModel.storeFolder))
         model.startAppDuties()
     }
 

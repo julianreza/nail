@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import NailCloud
 
@@ -6,9 +7,15 @@ import NailCloud
 /// Dibaca lewat `/usr/bin/security`, yang juga menyimpannya. Tanda tangan app berubah di setiap
 /// build, jadi membaca langsung akan memunculkan izin Keychain setiap kali app dibangun ulang.
 nonisolated struct KeychainItem: SessionStore {
-    /// Refresh token Supabase. Dengan `--data` dipakai item terpisah.
+    /// Refresh token Supabase milik app yang dibuka biasa.
     static let supabase = KeychainItem(service: "nail-supabase")
-    static let supabaseTrial = KeychainItem(service: "nail-supabase-uji")
+
+    /// Untuk `--data`, satu item per folder. Login yang dipakai bersama membuat database kedua
+    /// menandai semua baris milik database pertama sebagai terhapus.
+    static func supabaseTrial(for folder: URL) -> KeychainItem {
+        let hash = SHA256.hash(data: Data(folder.standardizedFileURL.path.utf8))
+        return KeychainItem(service: "nail-supabase-uji-" + hash.prefix(8).map { String(format: "%02x", $0) }.joined())
+    }
 
     let service: String
     var lengths = 8...1000
