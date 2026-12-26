@@ -227,6 +227,7 @@ private final class Requests: @unchecked Sendable {
                           slots: AgentSlots(), operations: FakeOperations())
     #expect(after.job.stageStatus["brainstorm"] == .failed("Agent berhenti sebelum selesai"))
     #expect(after.records.allSatisfy { $0.end != nil })
+    #expect(saved.wasRunning && !after.saved.wasRunning)
     after.send(.stageRerun(stageID: "brainstorm"))
     await after.waitUntilIdle()
     #expect(requests.all.map(\.message) == ["Hanya admin"] && requests.all.map(\.sessionID) == ["s-brainstorm"])

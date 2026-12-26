@@ -18,6 +18,12 @@ public struct SavedJob: Codable, Sendable {
     /// Tahap yang sedang dikerjakan atau antre saat disimpan.
     let active: Set<String>
 
+    /// True kalau ada tahap atau jalan agent yang belum selesai saat disimpan. `JobRunner(saved:)`
+    /// menutupnya, jadi hasilnya berbeda dengan yang tersimpan.
+    public var wasRunning: Bool {
+        !active.isEmpty || job.stageStatus.values.contains(.running) || records.contains { $0.end == nil }
+    }
+
     public var folder: String? { job.folder }
     public var designs: [DesignScreen] { job.designs[Stage.designID] ?? [] }
 }

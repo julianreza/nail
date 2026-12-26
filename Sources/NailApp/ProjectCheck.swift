@@ -1,4 +1,5 @@
 import Foundation
+import NailCloud
 import NailCore
 import NailStore
 import SQLite3
@@ -54,6 +55,160 @@ enum ProjectCheck {
         check("file yang diubah di luar Nail ditanyakan", again.runners.first?.conflicts.first?.stageID == "spec")
         model.quit()
         again.quit()
+        await cloud(check, root: root.appending(path: "supabase"))
+    }
+
+    /// Salinan ke Supabase, dengan server dan Keychain tiruan.
+    private static func cloud(_ check: (String, Bool) -> Void, root: URL) async {
+        func folder(_ name: String) -> URL {
+            let folder = root.appending(path: name)
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            return folder
+        }
+        let toko = folder("toko")
+        let config = CloudConfig(url: "https://uji.supabase.co", key: "sb_publishable_uji")
+        /// Agentnya tidak pernah selesai.
+        func open(_ folder: URL?, _ server: FakeSupabase? = nil, config: CloudConfig? = config) -> AppModel {
+            let model = AppModel.demo(speed: 0, store: folder.flatMap { AppModel.openStore(at: $0).store }) { _ in
+                [.claude: FakeAdapter { _ in [.init(delay: .seconds(600), event: .failed(.interrupted))] }]
+            }
+            guard let server else { return model }
+            // Hanya jeda untuk menggabungkan perubahan yang dipercepat.
+            model.startCloud(config, sessions: server, transport: { try await server.answer($0) }) {
+                try await Task.sleep(for: $0 == .seconds(2) ? .milliseconds(5) : $0)
+            }
+            return model
+        }
+        func until(_ isTrue: () async -> Bool) async -> Bool {
+            for _ in 0..<300 {
+                if await isTrue() { return true }
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            return false
+        }
+        func isUpToDate(_ model: AppModel) -> Bool { if case .upToDate = model.cloudStatus { true } else { false } }
+        func add(_ title: String, to model: AppModel) {
+            model.prepareSchedule(project: model.newJobProject, title: title, request: title, workflow: Workflow.builtIns[0])
+        }
+        func stored(_ folder: URL) -> [String: SavedJob] {
+            let jobs = (try? NailDatabase(directory: folder).load().jobs) ?? []
+            return Dictionary(jobs.map { ($0.job.title, $0) }) { $1 }
+        }
+
+        // Setiap penyimpanan memicu unggahan.
+        let server = FakeSupabase(token: "lama"), model = open(folder("unggah"), server)
+        let started = await until { isUpToDate(model) }
+        check("sesi yang tersimpan dilanjutkan saat app dibuka", started && model.cloudUser?.email == "ani@example.com")
+        func sends(_ table: String, _ act: () -> Void) async -> Bool {
+            await server.forgetRows()
+            act()
+            return await until { await server.rows(table).isEmpty == false && isUpToDate(model) }
+        }
+        var sent = await sends("projects") { _ = model.addFolder(toko) }
+        check("menyimpan project memicu unggahan", sent)
+        sent = await sends("jobs") { add("Satu", to: model) }
+        check("menyimpan pekerjaan memicu unggahan", sent)
+        var workflow = model.workflows[0]
+        workflow.name = "Fitur toko"
+        sent = await sends("workflows") { model.saveWorkflow(workflow) }
+        let names = await server.rows("workflows").map { $0["name"] as? String }
+        check("menyimpan alur memicu unggahan alur yang baru", sent && names == ["Fitur toko"])
+
+        // Jaringan yang tidak pernah menjawab tidak menahan apa pun.
+        let silent = FakeSupabase(token: "lama", mode: .hanging), slow = folder("menggantung"), stuck = open(slow, silent)
+        _ = stuck.addFolder(toko)
+        add("Satu", to: stuck)
+        let isWaiting = await until { await silent.requests > 1 && stuck.cloudStatus == .uploading }
+        add("Dua", to: stuck)
+        check("transport yang tidak menjawab tidak menahan penyimpanan", isWaiting && Set(stored(slow).keys) == ["Satu", "Dua"])
+        let quitAt = Date()
+        stuck.quit()
+        check("quit() tidak menunggu unggahan", isWaiting && stuck.isQuitting && Date().timeIntervalSince(quitAt) < 1)
+        stuck.signOutOfCloud()
+        let isOut = await until { stuck.cloudStatus == .signedOut(expired: false) }
+        check("Keluar langsung terlihat walau server tidak menjawab", isOut && stuck.toasts.isEmpty)
+
+        // Nail ditutup saat agent bekerja.
+        let halted = folder("terhenti"), before = open(halted)
+        _ = before.addFolder(toko)
+        before.startJob(project: before.newJobProject, title: "Bekerja", request: "Bekerja", workflow: Workflow.builtIns[0])
+        add("Diam", to: before)
+        let wasRunning = await until { stored(halted)["Bekerja"]?.records.isEmpty == false }
+        before.quit()
+        let old = stored(halted)
+        let copy = FakeSupabase(token: "lama"), reopened = open(halted, copy)
+        let isCopied = await until { isUpToDate(reopened) }
+        let new = stored(halted)
+        func isHalted(_ status: StageStatus?) -> Bool { if case .failed = status { true } else { false } }
+        check("tahap yang terhenti tersimpan sebagai gagal saat app dibuka lagi",
+              wasRunning && old["Bekerja"]?.wasRunning == true && new["Bekerja"]?.wasRunning == false
+              && isHalted(new["Bekerja"]?.job.stageStatus["brainstorm"]))
+        check("pekerjaan lain tidak ditulis ulang", old["Diam"] != nil && old["Diam"]?.savedAt == new["Diam"]?.savedAt)
+        let uploaded = await copy.rows("jobs").first { $0["title"] as? String == "Bekerja" }
+        let statuses = (uploaded?["stages"] as? [[String: Any]] ?? []).compactMap { $0["status"] as? String }
+        let ends = await copy.rows("runs").map { $0["ended_at"] is String }
+        check("server menerima tahap yang terhenti, bukan yang berjalan",
+              isCopied && statuses.contains("failed") && !statuses.contains("running") && ends == [true])
+        let file = halted.appending(path: "nail.sqlite"), bytes = try? Data(contentsOf: file)
+        _ = open(halted)
+        try? await Task.sleep(for: .milliseconds(100))
+        check("tahap yang terhenti hanya ditulis sekali", bytes != nil && (try? Data(contentsOf: file)) == bytes)
+
+        // Server menolak sesinya.
+        let refusing = FakeSupabase(token: "lama", mode: .refused), expired = open(folder("habis"), refusing)
+        let isExpired = await until { expired.cloudStatus == .signedOut(expired: true) }
+        _ = expired.addFolder(toko)
+        add("Satu", to: expired)
+        add("Dua", to: expired)
+        try? await Task.sleep(for: .milliseconds(100))
+        let requests = await refusing.requests
+        check("sesi yang ditolak dikabarkan sekali",
+              isExpired && requests == 1 && expired.toasts.map(\.text) == ["Login Supabase habis. Masuk lagi di Setting."])
+
+        // Dibuka tanpa internet: masih login, tetapi pemiliknya belum diketahui.
+        let offline = open(folder("tanpa-internet"), FakeSupabase(token: "lama", mode: .offline))
+        let isOffline = await until { offline.cloudStatus == .waiting(.offline) }
+        check("dibuka tanpa internet tidak mengeluarkan pemilik", isOffline && offline.cloudUser == nil)
+
+        // Login.
+        let door = FakeSupabase(token: nil), visitor = open(folder("login"), door)
+        let isClosed = await until { visitor.cloudStatus == .signedOut(expired: false) }
+        check("tanpa sesi tersimpan pemilik diminta login", isClosed && visitor.toasts.isEmpty)
+        var problems: [String?] = []
+        for (mode, password) in [(FakeSupabase.Mode.normal, "salah"), (.offline, "benar"), (.busy, "benar"), (.blocked, "benar")] {
+            await door.set(mode)
+            await visitor.signInToCloud(email: "ani@example.com", password: password)
+            problems.append(visitor.cloudLoginProblem)
+        }
+        check("setiap kegagalan login punya alasannya", problems == [
+            "Email atau sandi salah.",
+            "Tidak ada internet. Coba lagi setelah tersambung.",
+            "Supabase belum bisa dihubungi. Coba lagi sebentar lagi.",
+            "Supabase menolak login: Akun ditangguhkan",
+        ] && visitor.cloudStatus == .signedOut(expired: false))
+        await door.set(.normal)
+        await door.refuseSaving()
+        let attempts = await door.requests
+        async let first: Void = visitor.signInToCloud(email: "ani@example.com", password: "benar")
+        async let second: Void = visitor.signInToCloud(email: "ani@example.com", password: "benar")
+        _ = await (first, second)
+        let isIn = await until { isUpToDate(visitor) && !visitor.isCloudSessionSaved }
+        let logins = await door.logins
+        check("klik ganda hanya login sekali", isIn && logins == 1 && attempts == 4
+              && visitor.cloudUser?.email == "ani@example.com" && visitor.cloudLoginProblem == nil && !visitor.isSigningInToCloud)
+
+        // Tanpa konfigurasi, dan app contoh yang tidak memiliki database.
+        let untouched = FakeSupabase(token: "lama")
+        let models = [open(folder("tanpa-konfigurasi"), untouched, config: nil), open(nil, untouched)]
+        for model in models {
+            _ = model.addFolder(toko)
+            add("Satu", to: model)
+            await model.signInToCloud(email: "ani@example.com", password: "benar")
+        }
+        try? await Task.sleep(for: .milliseconds(100))
+        let contacts = await untouched.requests + untouched.keychainUses
+        check("tanpa konfigurasi atau database tidak ada jaringan dan Keychain",
+              contacts == 0 && models.allSatisfy { $0.cloud == nil && $0.cloudStatus == nil })
     }
 
     /// Alur yang tersimpan, dan penyimpanan yang bermasalah.
@@ -372,5 +527,71 @@ enum ProjectCheck {
             log("\(decision.stageID ?? "") selesai, \(decision.button)")
             model.decide(decision, on: runner)
         }
+    }
+}
+
+/// Supabase dan item Keychain tiruan untuk satu akun, ani@example.com dengan sandi "benar".
+private actor FakeSupabase: SessionStore {
+    /// `hanging` hanya menahan data dan logout. `refused` menolak sesinya, `blocked` menolak loginnya.
+    nonisolated enum Mode { case normal, hanging, offline, busy, refused, blocked }
+
+    private var token: String?, mode: Mode, canSave = true
+    private var bodies: [String: Data] = [:]
+    private(set) var requests = 0, logins = 0, keychainUses = 0
+
+    init(token: String?, mode: Mode = .normal) {
+        self.token = token
+        self.mode = mode
+    }
+
+    func set(_ mode: Mode) { self.mode = mode }
+    func refuseSaving() { canSave = false }
+    func forgetRows() { bodies = [:] }
+
+    /// Baris yang terakhir diterima satu tabel.
+    func rows(_ table: String) -> sending [[String: Any]] {
+        bodies[table].flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]] } ?? []
+    }
+
+    func read() -> String? {
+        keychainUses += 1
+        return token
+    }
+
+    func save(_ refreshToken: String) -> Bool {
+        keychainUses += 1
+        if canSave { token = refreshToken }
+        return canSave
+    }
+
+    func delete() {
+        keychainUses += 1
+        token = nil
+    }
+
+    func answer(_ request: URLRequest) async throws -> (Data, Int) {
+        requests += 1
+        let isLogin = request.url!.path == "/auth/v1/token"
+        switch mode {
+        case .hanging where !isLogin: try await Task.sleep(for: .seconds(3600))
+        case .offline: throw URLError(.notConnectedToInternet)
+        case .busy: return (Data(), 503)
+        case .refused: return (Data(), isLogin ? 400 : 401)
+        case .blocked: return (Data(#"{"msg":"Akun ditangguhkan"}"#.utf8), 403)
+        case .normal, .hanging: break
+        }
+        let body = request.httpBody ?? Data()
+        guard isLogin else {
+            if request.httpMethod == "POST" { bodies[request.url!.lastPathComponent] = body }
+            return (Data(), 204)
+        }
+        if let password = try JSONDecoder().decode([String: String].self, from: body)["password"] {
+            guard password == "benar" else { return (Data(#"{"error_code":"invalid_credentials"}"#.utf8), 400) }
+            logins += 1
+        }
+        return (Data("""
+            {"access_token":"a","refresh_token":"baru","expires_in":3600,
+             "user":{"id":"6F0C7C0E-0000-4000-8000-000000000001","email":"ani@example.com"}}
+            """.utf8), 200)
     }
 }

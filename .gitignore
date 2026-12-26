@@ -3,3 +3,6 @@ build/
 shots/
 .DS_Store
 .superpowers/
+supabase.env
+supabase/.temp/
+supabase/.branches/

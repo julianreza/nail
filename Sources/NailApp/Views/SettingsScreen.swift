@@ -19,6 +19,8 @@ struct SettingsScreen: View {
                         work.frame(minWidth: Self.cardWidth)
                         VStack(spacing: 28) {
                             StitchCard(model: model)
+                            // Tanpa ini, status yang panjang membuat semua kartu bertumpuk.
+                            CloudCard(model: model).frame(idealWidth: Self.cardWidth)
                             agents
                         }
                         .frame(minWidth: Self.cardWidth)
@@ -26,6 +28,7 @@ struct SettingsScreen: View {
                     VStack(alignment: .leading, spacing: 26) {
                         work
                         StitchCard(model: model)
+                        CloudCard(model: model)
                         agents
                     }
                 }

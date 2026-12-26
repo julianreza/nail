@@ -93,7 +93,8 @@ extension AppModel {
         return addFolder(url)
     }
 
-    /// Membuka lagi project, pekerjaan, dan alur yang tersimpan, tanpa menulis apa pun.
+    /// Membuka lagi project, pekerjaan, dan alur yang tersimpan. Hanya pekerjaan yang terhenti di tengah
+    /// jalan yang ditulis, supaya yang tersimpan tidak terus "sedang berjalan".
     func restore() {
         guard let store else { return }
         let state: NailDatabase.State
@@ -112,7 +113,7 @@ extension AppModel {
             if !folders.contains(where: { $0.path == path }) {
                 folders.append(ProjectFolder(name: runner.job.project, path: path))
             }
-            insert(runner, isSaved: true)
+            insert(runner, isSaved: !saved.wasRunning)
             runner.syncFiles()
         }
         if state.unreadable > 0 {
@@ -145,6 +146,7 @@ extension AppModel {
         do {
             try store.save(WorkflowChanges(library: workflows, base: Self.baseWorkflows(settings)))
             workflowsPending = false
+            cloudChanges?.yield(workflows)
             return nil
         } catch {
             workflowsPending = true
@@ -186,9 +188,11 @@ extension AppModel {
         case .job(let id):
             if let runner = runners.first(where: { $0.id == id }) { try store.save(runner.saved) }
         }
+        cloudChanges?.yield(nil)
     }
 
     /// Menyimpan keadaan terakhir, lalu menghentikan proses agent supaya kuotanya tidak terus terpakai.
+    /// Unggahan tidak ditunggu; sisanya dikirim saat Nail dibuka lagi.
     func quit() {
         guard !isQuitting else { return }
         let real = runners.filter { $0.job.folder != nil }

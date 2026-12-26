@@ -1,4 +1,5 @@
 import Foundation
+import NailCloud
 import NailCore
 import NailStore
 import Observation
@@ -90,6 +91,20 @@ final class AppModel {
     /// Perubahan alur terakhir belum masuk ke database.
     @ObservationIgnored var workflowsPending = false
     @ObservationIgnored var isQuitting = false
+
+    // Salinan di Supabase (AppCloud.swift).
+    /// Nil tanpa `store`, tanpa konfigurasi, dan di mode pemeriksaan.
+    var cloud: CloudSync?
+    /// Nil sampai login yang tersimpan selesai diperiksa.
+    var cloudStatus: CloudStatus?
+    /// Bisa nil walau masih login, mis. dibuka tanpa internet.
+    var cloudUser: CloudUser?
+    var isCloudSessionSaved = true
+    var isSigningInToCloud = false
+    /// Alasan login terakhir gagal.
+    var cloudLoginProblem: String?
+    /// Kabar untuk `cloud`, urut penyimpanannya. Isinya daftar alur yang baru, atau nil.
+    @ObservationIgnored var cloudChanges: AsyncStream<[Workflow]?>.Continuation?
 
     private(set) var settings: AppSettings
     /// `nil` berarti setelan tidak dibaca dan tidak disimpan, untuk foto dan pemeriksaan.

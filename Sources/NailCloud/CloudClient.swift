@@ -32,7 +32,14 @@ public enum CloudError: Error, Equatable {
     case signedOut, wrongLogin, offline, busy, rejected(String)
 }
 
-public struct CloudUser: Sendable, Equatable { public let id: UUID, email: String }
+public struct CloudUser: Sendable, Equatable {
+    public let id: UUID, email: String
+
+    public init(id: UUID, email: String) {
+        self.id = id
+        self.email = email
+    }
+}
 
 /// Supabase Auth dan Data API lewat HTTP biasa. Sandi hanya ada di permintaan login.
 public actor CloudClient {

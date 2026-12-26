@@ -1,4 +1,5 @@
 import AppKit
+import NailCloud
 import NailCore
 import SwiftUI
 
@@ -144,6 +145,12 @@ enum Snapshots {
                 .background(Theme.base).foregroundStyle(Theme.text))),
         SnapshotCase("setting", 1440, 900, view: AnyView(screen(settingsDemo))),
         SnapshotCase("setting-sempit", 1000, 640, view: AnyView(screen(settingsDemo))),
+        SnapshotCase("setting-supabase-keluar", 1440, 1000, view: AnyView(screen(cloudDemo(.signedOut(expired: false))))),
+        SnapshotCase("setting-supabase-keluar-sempit", 1000, 1300, view: AnyView(screen(cloudDemo(.signedOut(expired: false))))),
+        SnapshotCase("setting-supabase-masuk", 1440, 1000, view: AnyView(screen(cloudDemo(cloudDone)))),
+        SnapshotCase("setting-supabase-masuk-sempit", 1000, 1300, view: AnyView(screen(cloudDemo(cloudDone)))),
+        SnapshotCase("setting-supabase-ditolak", 1440, 1000, view: AnyView(screen(cloudDemo(cloudRejected)))),
+        SnapshotCase("setting-supabase-ditolak-sempit", 1000, 1300, view: AnyView(screen(cloudDemo(cloudRejected)))),
         SnapshotCase("belum-dimulai", 1440, 900, view: AnyView(screen(notStarted))),
         SnapshotCase("log-aktivitas", 1440, 900, settle: 2, view: AnyView(screen(activityDemo))),
         SnapshotCase("menu-bar", 340, 0, settle: 2, view: AnyView(MenuBarView(model: menuBarDemo))),
@@ -493,6 +500,18 @@ enum Snapshots {
     private static var settingsDemo: AppModel {
         let model = AppModel.demo(speed: 0)
         model.select(.settings)
+        return model
+    }
+
+    private static let cloudDone = CloudStatus.upToDate(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 26, hour: 12, minute: 3))!)
+    private static let cloudRejected = CloudStatus.failed("new row for relation \"messages\" violates check constraint \"messages_text_check\"")
+
+    /// Hanya statusnya yang diisi; `cloud` tetap nil, jadi jaringan dan Keychain tidak dibuka.
+    private static func cloudDemo(_ status: CloudStatus) -> AppModel {
+        let model = settingsDemo
+        model.cloudStatus = status
+        if case .signedOut = status { return model }
+        model.cloudUser = CloudUser(id: UUID(), email: "pemilik@example.com")
         return model
     }
 

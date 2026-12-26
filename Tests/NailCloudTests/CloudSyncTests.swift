@@ -626,7 +626,7 @@ private final class Mac {
         mac.pauses.pass()
         await mac.sync.settle()
         try await mac.expectCopied()
-        #expect(mac.reports.all == [.uploading, .uploading, done])
+        #expect(mac.reports.all == [.uploading, done])
     }
 
     /// Server dikosongkan dan semuanya diunggah ulang saat permintaan ke-n masih berjalan.
@@ -891,6 +891,28 @@ private final class Mac {
         try await login.value
         await sync.settle()
         #expect(mac.reports.all == [.uploading, .uploading, done])
+        try await mac.expectCopied(budi)
+    }
+
+    /// Putaran barunya masih menunggu kiriman lama, tetapi pemilik sudah melihat bahwa ia masuk.
+    @Test func signingInIsReportedWhileAnOldRequestHangs() async throws {
+        let mac = try Mac(jobs: [savedJob([message("Halo")])]), gate = Gate()
+        await mac.server.set { request, _ in
+            if request.isUpsertOfJobs { await gate.pass() }
+            return .normal
+        }
+        try await mac.signIn()
+        await gate.arrived()
+        await mac.server.work()
+        await mac.sync.signOut()
+        try await mac.signIn(budi)
+        #expect(mac.reports.all == [.uploading, .signedOut(expired: false), .uploading])
+        #expect(mac.reports.user?.email == budi)
+
+        // Putarannya sendiri tidak mengulang laporan yang sama.
+        gate.open()
+        await mac.sync.settle()
+        #expect(mac.reports.all == [.uploading, .signedOut(expired: false), .uploading, done])
         try await mac.expectCopied(budi)
     }
 

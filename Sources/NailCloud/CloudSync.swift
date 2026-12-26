@@ -35,7 +35,8 @@ public actor CloudSync {
     private let client: CloudClient
     private let project: URL
     private let pause: @Sendable (Duration) async throws -> Void
-    private let report: @Sendable (CloudStatus, CloudUser?) -> Void
+    private let send: @Sendable (CloudStatus, CloudUser?) -> Void
+    private var lastReport: (status: CloudStatus, user: CloudUser?)?
     private var workflows: [Workflow]
 
     /// True sejak ada sesi yang bisa dicoba sampai pemilik keluar atau sesinya ditolak.
@@ -64,7 +65,7 @@ public actor CloudSync {
         self.project = project
         self.workflows = workflows
         self.pause = pause
-        self.report = report
+        send = report
     }
 
     deinit { waiting?.cancel() }
@@ -91,6 +92,8 @@ public actor CloudSync {
         self.user = user
         isActive = true
         failures = 0
+        // Putarannya bisa menunggu permintaan lama sampai 30 detik.
+        report(.uploading, user)
         startRound()
     }
 
@@ -123,6 +126,13 @@ public actor CloudSync {
         } catch {
             fail(error)
         }
+    }
+
+    /// `.uploading` tidak diulang, karena login sudah melaporkannya sebelum putarannya mulai.
+    private func report(_ status: CloudStatus, _ user: CloudUser?) {
+        if status == .uploading, let lastReport, lastReport == (status, user) { return }
+        lastReport = (status, user)
+        send(status, user)
     }
 
     // MARK: - Jadwal
