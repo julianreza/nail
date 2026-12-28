@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import NailCore
 
@@ -103,7 +104,7 @@ private func pass(_ id: String, _ j: inout Job) -> [JobEffect] {
 @Test func conflictIsRetriedOnce() {
     var j = small()
     passChecks("T01", &j)
-    #expect(j.apply(.ticketConflicted(ticketID: "T01")) == [.runTicketStage(ticketID: "T01", stageID: "develop")])
+    #expect(j.apply(.ticketConflicted(ticketID: "T01")) == [.runTicketStage(ticketID: "T01", stageID: "develop", mode: .resume)])
     passChecks("T01", &j)
     #expect(j.apply(.ticketConflicted(ticketID: "T01")).isEmpty && j.tickets[0].status == .needsOwner(.mergeConflict))
 }
@@ -113,7 +114,7 @@ private func pass(_ id: String, _ j: inout Job) -> [JobEffect] {
     _ = j.apply(.ticketStarted(ticketID: "T01", stageID: "develop"))
     #expect(j.apply(.ticketFailed(ticketID: "T01", .quotaExceeded)).isEmpty)
     #expect(j.tickets[0].status == .waitingQuota(stageID: "develop"))
-    #expect(j.apply(.ticketRetried(ticketID: "T01")) == [.runTicketStage(ticketID: "T01", stageID: "develop")])
+    #expect(j.apply(.ticketRetried(ticketID: "T01")) == [.runTicketStage(ticketID: "T01", stageID: "develop", mode: .restart)])
 }
 
 @Test func cancellingADependencyAsksOwner() {
@@ -122,7 +123,7 @@ private func pass(_ id: String, _ j: inout Job) -> [JobEffect] {
     _ = j.apply(.ticketCancelled(ticketID: "T01"))
     #expect(j.tickets[1].status == .needsOwner(.dependencyCancelled("T01")))
     #expect(j.apply(.workFinished(ticketID: "T01", stageID: "develop")).isEmpty)
-    #expect(j.apply(.ticketRetried(ticketID: "T02")) == [.runTicketStage(ticketID: "T02", stageID: "develop")])
+    #expect(j.apply(.ticketRetried(ticketID: "T02")) == [.runTicketStage(ticketID: "T02", stageID: "develop", mode: .restart)])
 }
 
 @Test func tryOutFeedbackLoopsThenMerges() {
@@ -135,7 +136,8 @@ private func pass(_ id: String, _ j: inout Job) -> [JobEffect] {
     _ = j.apply(.combinedTestsFinished(.init(passed: true, summary: "12 tes lulus")))
     #expect(j.apply(.approved(stageID: "coba")) == [.runStage(stageID: "catat")])
     #expect(j.apply(.skipped(stageID: "catat")).isEmpty && j.phase == .readyToMerge)
-    #expect(j.apply(.mergeConfirmed) == [.mergeToMain] && j.phase == .merged)
+    #expect(j.apply(.mergeConfirmed) == [.mergeToMain] && j.phase == .merging)
+    #expect(j.apply(.mergeFinished).isEmpty && j.phase == .merged)
 }
 
 @Test func failedStageWaitsForRerun() {
@@ -271,7 +273,7 @@ private func pass(_ id: String, _ j: inout Job) -> [JobEffect] {
     #expect(j.tickets[1].currentStageID == nil)
 
     #expect(j.apply(.ticketRetried(ticketID: "T01"))
-            == [.runTicketStage(ticketID: "T01", stageID: "develop")])
+            == [.runTicketStage(ticketID: "T01", stageID: "develop", mode: .restart)])
     #expect(pass("T01", &j) == [.runTicketStage(ticketID: "T02", stageID: "develop")])
 }
 
@@ -284,4 +286,139 @@ private func pass(_ id: String, _ j: inout Job) -> [JobEffect] {
     _ = j.apply(.combinedTestsFinished(.init(passed: true, summary: "12 tes lulus")))
     #expect(j.apply(.ticketRetried(ticketID: "T02")).isEmpty)
     #expect(j.tickets[1].status == .cancelled)
+}
+
+// MARK: - Project nyata
+
+private func readyToMerge() -> Job {
+    var j = small()
+    pass("T01", &j)
+    _ = j.apply(.combinedTestsFinished(.init(passed: true, summary: "")))
+    return j
+}
+
+@Test func mergedOnlyAfterGitSaysSo() {
+    var j = readyToMerge()
+    #expect(j.apply(.mergeFinished).isEmpty && j.phase == .readyToMerge)
+    #expect(j.apply(.mergeConfirmed) == [.mergeToMain] && j.phase == .merging)
+    #expect(j.apply(.mergeConfirmed).isEmpty)
+    #expect(j.apply(.mergeFinished).isEmpty && j.phase == .merged)
+}
+
+@Test func stoppedMergeCanBeTriedAgain() {
+    var j = readyToMerge()
+    _ = j.apply(.mergeConfirmed)
+    #expect(j.apply(.mergeStopped("x")).isEmpty && j.phase == .readyToMerge && j.mergeProblem == "x")
+    #expect(j.apply(.mergeConfirmed) == [.mergeToMain] && j.mergeProblem == nil)
+}
+
+@Test func conflictWithTargetBecomesATicket() {
+    var j = readyToMerge()
+    _ = j.apply(.gitPrepared(JobGit(target: "utama", base: "a", branch: "nail/x")))
+    _ = j.apply(.mergeConfirmed)
+    #expect(j.apply(.mergeConflicted) == [.runTicketStage(ticketID: "T02", stageID: "develop")])
+    #expect(j.phase == .active && j.combinedTests == nil)
+    #expect(j.tickets[1].title == "Selesaikan bentrok dengan utama" && j.tickets[1].resolvesTarget == true)
+    #expect(pass("T02", &j) == [.runCombinedTests])
+    _ = j.apply(.combinedTestsFinished(.init(passed: true, summary: "")))
+    #expect(j.phase == .readyToMerge)
+}
+
+@Test func retryOfAPassedTicketOnlyMerges() {
+    var j = small()
+    passChecks("T01", &j)
+    _ = j.apply(.ticketMergeFailed(ticketID: "T01", "Disk penuh."))
+    #expect(j.tickets[0].status == .needsOwner(.mergeFailed("Disk penuh.")))
+    #expect(j.apply(.ticketRetried(ticketID: "T01")) == [.mergeTicket(ticketID: "T01")])
+    #expect(j.tickets[0].status == .queued)
+}
+
+@Test func quotaHoldsTheOtherTickets() {
+    var (j, _) = withTickets(["T01", "T02", "T03", "T04"].map { Ticket(id: $0, title: $0, dependsOn: $0 == "T04" ? ["T03"] : []) })
+    _ = j.apply(.ticketStarted(ticketID: "T01", stageID: "develop"))
+    _ = j.apply(.ticketStarted(ticketID: "T03", stageID: "develop"))
+    #expect(j.apply(.ticketFailed(ticketID: "T01", .quotaExceeded)).isEmpty)
+    #expect(j.tickets.map(\.status) == [.waitingQuota(stageID: "develop"), .waitingQuota(stageID: "develop"),
+                                        .running(stageID: "develop"), .queued])
+    // Yang baru siap ikut menunggu.
+    #expect(j.apply(.workFinished(ticketID: "T03", stageID: "develop")).isEmpty)
+    #expect(j.tickets[2].status == .waitingQuota(stageID: "test"))
+    #expect(j.apply(.quotaResumed) == [("T01", "develop"), ("T02", "develop"), ("T03", "test")].map {
+        .runTicketStage(ticketID: $0.0, stageID: $0.1, mode: .resume)
+    })
+    #expect(j.apply(.quotaResumed).isEmpty)
+}
+
+/// Mengulang satu ticket berarti kuotanya sudah ada lagi.
+@Test func retryingOneTicketReleasesTheOthers() {
+    var (j, _) = withTickets([Ticket(id: "T01", title: "a"), Ticket(id: "T02", title: "b")])
+    _ = j.apply(.ticketStarted(ticketID: "T01", stageID: "develop"))
+    _ = j.apply(.ticketFailed(ticketID: "T01", .quotaExceeded))
+    #expect(j.apply(.ticketRetried(ticketID: "T02")) == [
+        .runTicketStage(ticketID: "T02", stageID: "develop", mode: .restart),
+        .runTicketStage(ticketID: "T01", stageID: "develop", mode: .resume),
+    ])
+}
+
+@Test func quotaOfOneAgentLeavesOthersAlone() {
+    var (j, _) = withTickets([Ticket(id: "T01", title: "a"), Ticket(id: "T02", title: "b")])
+    _ = j.apply(.agentChanged(stageID: "test", .codex))
+    _ = j.apply(.ticketStarted(ticketID: "T01", stageID: "develop"))
+    _ = j.apply(.workFinished(ticketID: "T01", stageID: "develop"))
+    _ = j.apply(.ticketStarted(ticketID: "T02", stageID: "develop"))
+    _ = j.apply(.ticketFailed(ticketID: "T02", .quotaExceeded))
+    #expect(j.tickets.map(\.status) == [.queued, .waitingQuota(stageID: "develop")])
+}
+
+@Test func emptyWorkNeedsTheOwner() {
+    var j = small()
+    _ = j.apply(.ticketStarted(ticketID: "T01", stageID: "develop"))
+    #expect(j.apply(.workFinished(ticketID: "T01", stageID: "develop", changed: false)).isEmpty)
+    #expect(j.tickets[0].status == .needsOwner(.noChanges))
+    _ = j.apply(.ticketContinued(ticketID: "T01"))
+    _ = j.apply(.ticketStarted(ticketID: "T01", stageID: "develop"))
+    _ = j.apply(.workFinished(ticketID: "T01", stageID: "develop"))
+    _ = j.apply(.ticketStarted(ticketID: "T01", stageID: "test"))
+    _ = j.apply(.checkFinished(ticketID: "T01", stageID: "test", passed: false, findings: ["Tombol mati"]))
+    _ = j.apply(.ticketStarted(ticketID: "T01", stageID: "develop"))
+    #expect(j.apply(.workFinished(ticketID: "T01", stageID: "develop", changed: false))
+            == [.runTicketStage(ticketID: "T01", stageID: "test")])
+}
+
+@Test func continueAndRetryDiffer() {
+    for (event, mode) in [(JobEvent.ticketContinued(ticketID: "T01"), TurnMode.resume), (.ticketRetried(ticketID: "T01"), .restart)] {
+        var j = small()
+        #expect(j.apply(event).isEmpty)
+        _ = j.apply(.ticketStarted(ticketID: "T01", stageID: "develop"))
+        _ = j.apply(.ticketFailed(ticketID: "T01", .interrupted))
+        #expect(j.apply(event) == [.runTicketStage(ticketID: "T01", stageID: "develop", mode: mode)])
+    }
+}
+
+/// Mengulang tahap Cek saja tidak ada gunanya kalau temuannya belum diperbaiki.
+@Test func retryAfterThreeFailuresGoesBackToWork() {
+    var j = small()
+    for _ in 1...3 {
+        _ = j.apply(.ticketStarted(ticketID: "T01", stageID: "develop"))
+        _ = j.apply(.workFinished(ticketID: "T01", stageID: "develop"))
+        _ = j.apply(.ticketStarted(ticketID: "T01", stageID: "test"))
+        _ = j.apply(.checkFinished(ticketID: "T01", stageID: "test", passed: false, findings: ["Tombol mati"]))
+    }
+    #expect(j.apply(.ticketRetried(ticketID: "T01")) == [.runTicketStage(ticketID: "T01", stageID: "develop", mode: .restart)])
+    #expect(j.tickets[0].findings == ["Tombol mati"])
+}
+
+@Test func recordsFromGitAreKept() {
+    var j = small()
+    let git = TicketGit(branch: "nail/x-T01", base: "a"), tests = TestRun(command: "npm test", passed: true, output: "ok")
+    _ = j.apply(.ticketRecorded(ticketID: "T01", git: git, suggestions: ["Rapikan"]))
+    _ = j.apply(.ticketRecorded(ticketID: "T01", changes: [], tests: tests))
+    #expect(j.tickets[0].git == git && j.tickets[0].tests == tests && j.tickets[0].suggestions == ["Rapikan"] && j.tickets[0].changes == [])
+}
+
+@Test func jobsSavedBeforeDevelopStillOpen() throws {
+    let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/pekerjaan-sebelum-develop.json")
+    var j = try JSONDecoder().decode(Job.self, from: Data(contentsOf: file))
+    #expect(j.isPlanSaved && j.git == nil && j.tickets.count == 2 && j.tickets[0].changes == nil)
+    #expect(j.apply(.approved(stageID: "ticket")) == [.runTicketStage(ticketID: "T01", stageID: "develop")])
 }

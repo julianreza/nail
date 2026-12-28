@@ -58,8 +58,7 @@ public func pipeline(for job: Job) -> [PipelineItem] {
     job.workflow.stages.map { stage in
         guard stage.kind.isPerTicket else {
             return PipelineItem(id: stage.id, name: stage.name, agent: stage.agent,
-                                status: stage.kind == .ticketSplit && job.isPlanSaved
-                                    ? .done : job.stageStatus[stage.id] ?? .notStarted)
+                                status: job.stageStatus[stage.id] ?? .notStarted)
         }
         let dots = job.tickets.filter { isAtStage($0) && $0.currentStageID == stage.id }
             .map { TicketItem(id: $0.id, needsOwner: needsOwner($0)) }
@@ -95,10 +94,9 @@ private func attention(_ job: Job, chats: [String: [ChatMessage]]) -> [Attention
                 guard let chats = chats[stage.id],
                       chats.contains(where: { !$0.fromOwner }) else { continue }
                 detail = "Menunggu balasan Anda."
-            case .ticketSplit where job.isPlanSaved:
-                continue
             case .tryOut:
-                detail = "Tes gabungan sudah selesai. Coba hasilnya."
+                detail = job.combinedTests?.passed == false
+                    ? "Tes gabungan gagal. Periksa hasilnya." : "Tes gabungan sudah selesai. Coba hasilnya."
             default:
                 detail = "Menunggu persetujuan Anda."
             }
@@ -131,7 +129,9 @@ private func attention(_ job: Job, chats: [String: [ChatMessage]]) -> [Attention
     if job.phase == .readyToMerge {
         items.append(Attention(id: "\(job.id.uuidString)-merge", jobID: job.id, ticketID: nil,
                                stageID: nil, title: "Siap digabung",
-                               detail: "Semua ticket lulus. Gabung ke branch utama?"))
+                               detail: job.mergeProblem != nil ? "Belum bisa digabung. Buka pekerjaannya untuk melihat sebabnya." : (job.combinedTests?.passed == false
+                                   ? "Tes gabungan gagal. Periksa dulu sebelum digabung."
+                                   : "Semua ticket lulus. Gabung ke \(job.git?.target ?? "branch utama")?")))
     }
     return items
 }

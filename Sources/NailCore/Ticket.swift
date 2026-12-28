@@ -7,6 +7,9 @@ public enum OwnerReason: Codable, Hashable, Sendable {
     case permission(String)
     case dependencyCancelled(String)
     case agentError(String)
+    /// Penggabungan gagal karena hal lain, misalnya disk penuh.
+    case mergeFailed(String)
+    case noChanges
 
     public var message: String {
         switch self {
@@ -15,7 +18,8 @@ public enum OwnerReason: Codable, Hashable, Sendable {
         case .interrupted: "Agent berhenti sebelum selesai."
         case .permission(let command): "Agent minta izin menjalankan \(command)."
         case .dependencyCancelled(let id): "\(id) yang ditunggu ticket ini sudah dibatalkan."
-        case .agentError(let detail): detail
+        case .agentError(let detail), .mergeFailed(let detail): detail
+        case .noChanges: "Agent selesai tanpa mengubah apa pun."
         }
     }
 }
@@ -29,6 +33,37 @@ public enum TicketStatus: Codable, Hashable, Sendable {
     case cancelled
 
     public var isFinished: Bool { self == .merged || self == .cancelled }
+}
+
+/// Hasil perintah tes yang dijalankan Nail. `command` nil berarti project tidak memiliki tes otomatis.
+/// Keluarannya hanya untuk layar di Mac ini.
+public struct TestRun: Codable, Hashable, Sendable {
+    public let command: String?
+    public let passed: Bool
+    public let output: String
+
+    public init(command: String?, passed: Bool, output: String) {
+        self.command = command
+        self.passed = passed
+        self.output = output
+    }
+}
+
+/// Letak hasil satu ticket di git.
+public struct TicketGit: Codable, Hashable, Sendable {
+    public var branch: String
+    /// Commit branch pekerjaan saat ticket ini dimulai.
+    public var base: String
+    /// Id tahap ke commit di awal giliran terakhirnya, untuk Ulangi.
+    public var stageStarts: [String: String]
+    public var head: String?
+
+    public init(branch: String, base: String, stageStarts: [String: String] = [:], head: String? = nil) {
+        self.branch = branch
+        self.base = base
+        self.stageStarts = stageStarts
+        self.head = head
+    }
 }
 
 public struct Ticket: Identifiable, Codable, Hashable, Sendable {
@@ -53,6 +88,17 @@ public struct Ticket: Identifiable, Codable, Hashable, Sendable {
     /// Temuan terakhir yang harus diperbaiki tahap Kerja.
     public var findings: [String] = []
     public var hasRetriedConflict = false
+    // Opsional, karena pekerjaan yang disimpan versi lama tidak memilikinya.
+    public var git: TicketGit?
+    public var tests: TestRun?
+    /// Saran Review yang tidak wajib dikerjakan.
+    public var suggestions: [String]?
+    public var changes: [FileChange]?
+    /// Ticket ini membawa isi branch tujuan ke branch pekerjaan, karena keduanya bentrok.
+    public var resolvesTarget: Bool?
+
+    /// Semua tahapnya lulus, tetapi belum digabung.
+    public var isPassed: Bool { currentStageID == nil && !reachedStages.isEmpty && status != .merged }
 
     public init(id: String, title: String, body: String = "", doneWhen: [String] = [], covers: [String] = [], dependsOn: [String] = [],
                 isScreen: Bool = false) {

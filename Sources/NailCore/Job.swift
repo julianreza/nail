@@ -6,7 +6,21 @@ public enum StageStatus: Codable, Hashable, Sendable {
 
 /// `completed`: alur tanpa tahap kode, jadi tidak ada yang digabung.
 public enum JobPhase: String, Codable, Sendable {
-    case active, readyToMerge, merged, completed
+    case active, readyToMerge, merging, merged, completed
+}
+
+/// Branch milik satu pekerjaan nyata.
+public struct JobGit: Codable, Hashable, Sendable {
+    /// Branch yang terbuka di folder project saat rencananya disetujui; ke sinilah hasilnya digabung.
+    public var target: String
+    public var base: String
+    public var branch: String
+
+    public init(target: String, base: String, branch: String) {
+        self.target = target
+        self.base = base
+        self.branch = branch
+    }
 }
 
 public struct CombinedTests: Codable, Hashable, Sendable {
@@ -24,8 +38,7 @@ public struct Job: Identifiable, Codable, Sendable {
     public var project: String
     public var title: String
     public var request: String
-    /// Folder project nyata, atau nil untuk pekerjaan contoh. Pekerjaan nyata berhenti di rencana
-    /// ticket, karena belum ada yang benar-benar mengerjakan ticketnya.
+    /// Folder project nyata, atau nil untuk pekerjaan contoh.
     public let folder: String?
     /// Salinan alur milik pekerjaan ini; menyunting alur tidak mengubahnya.
     public private(set) var workflow: Workflow
@@ -41,6 +54,10 @@ public struct Job: Identifiable, Codable, Sendable {
     public private(set) var tickets: [Ticket]
     public private(set) var specPoints: [String]
     public private(set) var combinedTests: CombinedTests?
+    /// Nil untuk pekerjaan contoh, dan sebelum ticket pertamanya mulai.
+    public private(set) var git: JobGit?
+    /// Alasan penggabungan terakhir tidak jadi.
+    public private(set) var mergeProblem: String?
 
     public init(project: String, title: String, request: String, workflow: Workflow, folder: String? = nil,
                 theme: DesignTheme? = nil) {
@@ -64,7 +81,7 @@ public struct Job: Identifiable, Codable, Sendable {
     /// `false` untuk pekerjaan yang dibuat tetapi belum dimulai, mis. yang dijadwalkan.
     public var hasStarted: Bool { !stageStatus.isEmpty || !tickets.isEmpty }
 
-    /// Rencana ticket pekerjaan nyata sudah ada, dan menunggu Develop tersedia.
+    /// Rencana ticket pekerjaan nyata menunggu persetujuan.
     public var isPlanSaved: Bool {
         folder != nil && workflow.stages.contains { $0.kind == .ticketSplit && stageStatus[$0.id] == .waitingOwner }
     }
@@ -142,7 +159,6 @@ public struct Job: Identifiable, Codable, Sendable {
         case .approved(let id):
             guard let stage = workflow.stage(id), stageStatus[id] == .waitingOwner,
                   [.document, .ticketSplit, .tryOut].contains(stage.kind) else { return [] }
-            if stage.kind == .ticketSplit, folder != nil { return [] }
             if stage.kind == .ticketSplit,
                checkTicketPlan(tickets, specPoints: specPoints).contains(where: \.blocksApproval) {
                 return []
@@ -166,7 +182,9 @@ public struct Job: Identifiable, Codable, Sendable {
 
         case .reviewConfirmed(let id):
             guard stageStatus[id] == .needsReview else { return [] }
-            stageStatus[id] = folder != nil && workflow.stage(id)?.kind == .ticketSplit ? .waitingOwner : .done
+            // Rencana yang belum dijalankan masih perlu disetujui.
+            let isPlan = workflow.stage(id)?.kind == .ticketSplit && tickets.allSatisfy(\.reachedStages.isEmpty)
+            stageStatus[id] = isPlan ? .waitingOwner : .done
             return []
 
         case .stageRerun(let id):
@@ -199,9 +217,14 @@ public struct Job: Identifiable, Codable, Sendable {
             tickets[i].status = .running(stageID: stageID)
             return []
 
-        case .workFinished(let ticketID, let stageID):
+        case .workFinished(let ticketID, let stageID, let changed):
             guard let i = ticketIndex(ticketID), tickets[i].status == .running(stageID: stageID),
                   workflow.stage(stageID)?.kind == .work else { return [] }
+            // Yang diminta memperbaiki temuan boleh menilai tidak ada yang perlu diubah; Cek yang memutuskan.
+            guard changed || !tickets[i].findings.isEmpty else {
+                tickets[i].status = .needsOwner(.noChanges)
+                return []
+            }
             guard let next = nextPerTicketStage(after: stageID) else { return queueForMerge(i) }
             return schedule(i, at: next)
 
@@ -225,9 +248,16 @@ public struct Job: Identifiable, Codable, Sendable {
         case .ticketFailed(let ticketID, let failure):
             guard let i = ticketIndex(ticketID), !tickets[i].status.isFinished else { return [] }
             let agent = tickets[i].currentStageID.flatMap(workflow.stage)?.agent ?? .claude
-            tickets[i].status = failure == .quotaExceeded
-                ? .waitingQuota(stageID: tickets[i].currentStageID ?? "")
-                : .needsOwner(failure == .interrupted ? .interrupted : .agentError(failure.message(agent: agent)))
+            guard failure == .quotaExceeded else {
+                tickets[i].status = .needsOwner(failure == .interrupted ? .interrupted : .agentError(failure.message(agent: agent)))
+                return []
+            }
+            tickets[i].status = .waitingQuota(stageID: tickets[i].currentStageID ?? "")
+            // Yang masih antre akan gagal juga. Yang sedang berjalan dibiarkan, mungkin masih sempat selesai.
+            for j in tickets.indices where tickets[j].status == .queued {
+                guard let id = tickets[j].currentStageID, workflow.stage(id)?.agent == agent else { continue }
+                tickets[j].status = .waitingQuota(stageID: id)
+            }
             return []
 
         case .permissionNeeded(let ticketID, let command):
@@ -255,38 +285,33 @@ public struct Job: Identifiable, Codable, Sendable {
                 return []
             }
             tickets[i].hasRetriedConflict = true
-            return schedule(i, at: work)
+            return schedule(i, at: work, mode: .resume)
+
+        case .ticketMergeFailed(let ticketID, let detail):
+            guard let i = ticketIndex(ticketID), !tickets[i].status.isFinished else { return [] }
+            tickets[i].status = .needsOwner(.mergeFailed(detail))
+            return []
 
         case .ticketRetried(let ticketID):
+            return again(ticketID, mode: .restart)
+
+        case .ticketContinued(let ticketID):
+            return again(ticketID, mode: .resume)
+
+        case .quotaResumed:
+            return resumeQuota { _ in true }
+
+        case .gitPrepared(let git):
+            self.git = git
+            return []
+
+        case .ticketRecorded(let ticketID, let git, let changes, let tests, let suggestions):
             guard let i = ticketIndex(ticketID) else { return [] }
-            let wasCancelled: Bool
-            switch tickets[i].status {
-            case .needsOwner, .waitingQuota:
-                wasCancelled = false
-            case .cancelled:
-                wasCancelled = true
-            default:
-                return []
-            }
-            // Setelah tes gabungan berjalan, ticket yang dibatalkan tetap dibatalkan.
-            if wasCancelled, combinedTests != nil { return [] }
-            let target = tickets[i].currentStageID ?? workflow.stages.first { $0.kind == .work }?.id
-            guard let target, let stage = workflow.stage(target) else { return [] }
-            tickets[i].attempts = [:]
-            tickets[i].hasRetriedConflict = false
-            if wasCancelled {
-                // Ticket yang dependensinya belum selesai kembali antre, bukan langsung jalan.
-                let ready = tickets[i].dependsOn.allSatisfy { id in
-                    tickets.first { $0.id == id }?.status == .merged
-                }
-                guard ready else {
-                    tickets[i].status = .queued
-                    tickets[i].currentStageID = nil
-                    tickets[i].reachedStages = []
-                    return []
-                }
-            }
-            return schedule(i, at: stage)
+            if let git { tickets[i].git = git }
+            if let changes { tickets[i].changes = changes }
+            if let tests { tickets[i].tests = tests }
+            if let suggestions { tickets[i].suggestions = suggestions }
+            return []
 
         case .ticketCancelled(let ticketID):
             guard let i = ticketIndex(ticketID), !tickets[i].status.isFinished else { return [] }
@@ -316,8 +341,32 @@ public struct Job: Identifiable, Codable, Sendable {
 
         case .mergeConfirmed:
             guard phase == .readyToMerge else { return [] }
-            phase = .merged
+            phase = .merging
+            mergeProblem = nil
             return [.mergeToMain]
+
+        case .mergeFinished:
+            guard phase == .merging else { return [] }
+            phase = .merged
+            return []
+
+        case .mergeStopped(let problem):
+            guard phase == .merging else { return [] }
+            phase = .readyToMerge
+            mergeProblem = problem
+            return []
+
+        case .mergeConflicted:
+            guard phase == .merging else { return [] }
+            phase = .active
+            combinedTests = nil
+            let target = git?.target ?? "branch utama"
+            var ticket = Ticket(id: nextTicketID(), title: "Selesaikan bentrok dengan \(target)",
+                                body: "Isi \(target) sudah berubah dan bentrok dengan pekerjaan ini. Gabungkan keduanya tanpa menghilangkan maksud salah satunya.",
+                                doneWhen: ["Tidak ada tanda bentrok yang tersisa", "Perilaku dari kedua sisi tetap ada"])
+            ticket.resolvesTarget = true
+            tickets.append(ticket)
+            return scheduleReadyTickets()
         }
     }
 
@@ -420,7 +469,6 @@ extension Job {
     }
 
     private mutating func startTickets() -> [JobEffect] {
-        guard folder == nil else { return [] }
         if tickets.isEmpty {
             tickets = [Ticket(id: "T01", title: title, body: workflow.stages.compactMap { documents[$0.id] }.last ?? request)]
         }
@@ -443,13 +491,64 @@ extension Job {
         return effects
     }
 
-    private mutating func schedule(_ i: Int, at stage: Stage) -> [JobEffect] {
-        tickets[i].status = .queued
+    /// `force` untuk permintaan pemilik, yang tidak ikut ditahan kuota.
+    private mutating func schedule(_ i: Int, at stage: Stage, mode: TurnMode = .start, force: Bool = false) -> [JobEffect] {
         tickets[i].currentStageID = stage.id
         if !tickets[i].reachedStages.contains(stage.id) {
             tickets[i].reachedStages.append(stage.id)
         }
-        return [.runTicketStage(ticketID: tickets[i].id, stageID: stage.id)]
+        let isHeld = !force && tickets.indices.contains { $0 != i && quotaAgent(of: tickets[$0]) == stage.agent }
+        tickets[i].status = isHeld ? .waitingQuota(stageID: stage.id) : .queued
+        return isHeld ? [] : [.runTicketStage(ticketID: tickets[i].id, stageID: stage.id, mode: mode)]
+    }
+
+    /// Agent yang kuotanya ditunggu ticket ini.
+    private func quotaAgent(of ticket: Ticket) -> AgentID? {
+        guard case .waitingQuota(let stageID) = ticket.status else { return nil }
+        return workflow.stage(stageID)?.agent
+    }
+
+    private mutating func resumeQuota(where matches: (AgentID) -> Bool) -> [JobEffect] {
+        var effects: [JobEffect] = []
+        for i in tickets.indices {
+            guard case .waitingQuota(let id) = tickets[i].status, let stage = workflow.stage(id), matches(stage.agent) else { continue }
+            effects += schedule(i, at: stage, mode: .resume, force: true)
+        }
+        return effects
+    }
+
+    private mutating func again(_ ticketID: String, mode: TurnMode) -> [JobEffect] {
+        guard let i = ticketIndex(ticketID) else { return [] }
+        let before = tickets[i].status
+        switch before {
+        case .needsOwner, .waitingQuota, .cancelled: break
+        default: return []
+        }
+        // Setelah tes gabungan berjalan, ticket yang dibatalkan tetap dibatalkan.
+        if before == .cancelled, combinedTests != nil { return [] }
+        tickets[i].attempts = [:]
+        tickets[i].hasRetriedConflict = false
+        if before == .cancelled {
+            // Ticket yang dependensinya belum selesai kembali antre, bukan langsung jalan.
+            let ready = tickets[i].dependsOn.allSatisfy { id in
+                tickets.first { $0.id == id }?.status == .merged
+            }
+            guard ready else {
+                tickets[i].status = .queued
+                tickets[i].currentStageID = nil
+                tickets[i].reachedStages = []
+                return []
+            }
+        }
+        // Yang sudah lulus tidak dikerjakan ulang hanya karena gagal digabung.
+        if tickets[i].isPassed { return queueForMerge(i) }
+        guard let work = workflow.stages.first(where: { $0.kind == .work }) else { return [] }
+        var target = tickets[i].currentStageID.flatMap(workflow.stage) ?? work
+        if before == .needsOwner(.tooManyAttempts) { target = previousWorkStage(before: target.id) ?? target }
+        // Pemilik menganggap kuotanya sudah ada lagi, jadi ticket lain yang menunggunya ikut dilanjutkan.
+        let wasWaiting = quotaAgent(of: tickets[i]) != nil
+        let effects = schedule(i, at: target, mode: mode, force: wasWaiting)
+        return wasWaiting ? effects + resumeQuota { $0 == target.agent } : effects
     }
 
     private mutating func queueForMerge(_ i: Int) -> [JobEffect] {

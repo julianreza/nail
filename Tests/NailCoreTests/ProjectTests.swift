@@ -64,40 +64,31 @@ private final class Requests: @unchecked Sendable {
     return runner
 }
 
-// MARK: - Batas di rencana ticket
+// MARK: - Dari rencana ke ticket
 
-@MainActor @Test func realJobStopsAtTheTicketPlan() async throws {
+@MainActor @Test func realJobWaitsForTheTicketPlan() async throws {
     let folder = try TempFolder()
     let runner = await planned(folder.url)
-    #expect(runner.job.isPlanSaved)
-    runner.send(.approved(stageID: "ticket"))
-    await runner.waitUntilIdle()
-    #expect(runner.job.isPlanSaved)
+    #expect(runner.job.isPlanSaved && runner.job.phase == .active)
     #expect(runner.job.tickets.allSatisfy { $0.status == .queued && $0.reachedStages.isEmpty })
-    #expect(runner.job.phase == .active)
-    #expect(attention(in: [runner]).isEmpty)
-    #expect(pipeline(for: runner.job).first { $0.id == "ticket" }?.status == .done)
+    #expect(attention(in: [runner]).map(\.stageID) == ["ticket"])
+    #expect(pipeline(for: runner.job).first { $0.id == "ticket" }?.status == .waitingOwner)
+    var job = runner.job
+    #expect(job.apply(.approved(stageID: "ticket")) == [.runTicketStage(ticketID: "T01", stageID: "develop")])
+    #expect(!job.isPlanSaved)
 }
 
-/// Alur yang langsung masuk Kerja, atau diubah di tengah jalan, tetap tidak menjalankan ticket.
-@Test func realJobNeverStartsTickets() {
-    let folder = URL(fileURLWithPath: "/tidak/ada")
-    var direct = realJob(folder, workflow: 2)
-    #expect(direct.apply(.start).isEmpty)
-    #expect(direct.tickets.isEmpty)
-    var edited = realJob(folder, workflow: 3)
-    _ = edited.apply(.start)
-    _ = edited.apply(.conversationAccepted(stageID: "brainstorm", draft: "x"))
-    _ = edited.apply(.conversationAccepted(stageID: "grill", draft: "x"))
-    _ = edited.apply(.documentReady(stageID: "spec", text: "x"))
-    let work = Workflow.builtIns[0].stage("develop")!
-    try? edited.editWorkflow(Workflow(id: "x", name: "x", purpose: "", stages: Workflow.builtIns[3].stages + [work]))
-    #expect(edited.apply(.approved(stageID: "spec")).isEmpty)
-    #expect(edited.tickets.isEmpty && edited.phase == .active)
+/// Alur yang langsung masuk Kerja membuat satu ticket dari permintaannya.
+@Test func realJobStartsWithoutAPlan() {
+    var direct = realJob(URL(fileURLWithPath: "/tidak/ada"), workflow: 2)
+    #expect(direct.apply(.start) == [.runTicketStage(ticketID: "T01", stageID: "develop")])
 }
 
-@Test func onlyFrontWorkflowsRunInAFolder() {
-    #expect(Workflow.builtIns.map { $0.folderIssue == nil } == [true, false, false, true])
+@Test func onlyBugWorkflowStaysClosed() {
+    #expect(Workflow.builtIns.map { $0.folderIssue == nil } == [true, false, true, true])
+    var reviewer = Workflow.builtIns[2]
+    reviewer.stages[2].agent = .codex
+    #expect(reviewer.folderIssue?.contains("Codex") == true)
     #expect(Workflow.builtIns[0].designed(by: .stitch).folderIssue == nil)
     var other = Workflow.builtIns[3]
     other.stages[0].agent = .codex

@@ -47,13 +47,8 @@ extension AgentID {
 
 extension Workflow {
     /// Alasan alur ini belum bisa dimulai di project berfolder, atau nil kalau bisa.
-    /// Yang dijalankan hanya tahap sampai rencana ticket.
     public var folderIssue: String? {
-        let end = stages.firstIndex { $0.kind.isPerTicket || $0.kind == .tryOut } ?? stages.count
-        guard end == stages.count || (end > 0 && stages[end - 1].kind == .ticketSplit) else {
-            return "Alur ini langsung mengubah kode, yang belum bisa dikerjakan Claude di Nail."
-        }
-        for stage in stages[..<end] {
+        for stage in stages where stage.kind != .tryOut {
             if stage.kind == .document, stage.canRunCommands {
                 return "\(stage.name) perlu menjalankan perintah, yang belum bisa dikerjakan Claude di Nail."
             }

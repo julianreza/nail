@@ -243,7 +243,7 @@ public final class JobRunner: Identifiable {
             if job.stageStatus[stageID] != before { cancelRuns(at: stageID) }
             dispatch(effects)
 
-        case .ticketCancelled(let ticketID), .ticketRetried(let ticketID):
+        case .ticketCancelled(let ticketID), .ticketRetried(let ticketID), .ticketContinued(let ticketID):
             let before = ticketStatus(ticketID)
             let effects = job.apply(event)
             if let before, before != ticketStatus(ticketID) { cancel(ticket: ticketID) }
@@ -432,7 +432,7 @@ public final class JobRunner: Identifiable {
             switch effect {
             case .runStage(let stageID):
                 startRun(stageID: stageID, ticketID: nil, message: nil)
-            case .runTicketStage(let ticketID, let stageID):
+            case .runTicketStage(let ticketID, let stageID, _):
                 startRun(stageID: stageID, ticketID: ticketID, message: nil)
             case .mergeTicket(let ticketID):
                 startSide { runner in
@@ -446,7 +446,10 @@ public final class JobRunner: Identifiable {
                     runner.apply(.combinedTestsFinished(result))
                 }
             case .mergeToMain:
-                startSide { runner in await runner.operations.mergeToMain(job: runner.job) }
+                startSide { runner in
+                    await runner.operations.mergeToMain(job: runner.job)
+                    runner.apply(.mergeFinished)
+                }
             }
         }
     }

@@ -135,7 +135,7 @@ private extension [CloudRow] {
             "message":null,"status":"queued","title":"Data"}]
             """)
         #expect(try json(#require(job.values["stages"])).contains("""
-            {"agent":"claude","id":"ticket","kind":"ticketSplit","message":null,"name":"Ticket","status":"done"}
+            {"agent":"claude","id":"ticket","kind":"ticketSplit","message":null,"name":"Ticket","status":"waitingOwner"}
             """))
 
         #expect(all.of(.messages).map { $0.values["position"] } == [.int(0), .int(1)])
@@ -164,7 +164,32 @@ private extension [CloudRow] {
         #expect(stages.contains(#""message":"Claude belum login","name":"Brainstorm","status":"failed""#))
     }
 
-    /// Termasuk rencana ticket yang sudah tersimpan, yang tampil selesai di Mac.
+    /// Kode, keluaran tes, dan nama file tetap di Mac.
+    @Test func codeNeverLeavesTheMac() throws {
+        var job = try fullJob().job
+        _ = job.apply(.approved(stageID: "ticket"))
+        _ = job.apply(.gitPrepared(JobGit(target: "penanda-tujuan", base: "penanda-a", branch: "penanda-b")))
+        _ = job.apply(.ticketRecorded(ticketID: "T01", git: TicketGit(branch: "penanda-c", base: "penanda-d", stageStarts: ["develop": "penanda-e"]),
+                                      changes: [FileChange(path: "penanda-file.swift", kind: .added, isSymlink: false)],
+                                      tests: TestRun(command: "penanda-perintah", passed: false, output: "penanda-keluaran"),
+                                      suggestions: ["penanda-saran"]))
+        _ = job.apply(.ticketStarted(ticketID: "T01", stageID: "develop"))
+        _ = job.apply(.workFinished(ticketID: "T01", stageID: "develop"))
+        _ = job.apply(.ticketStarted(ticketID: "T01", stageID: "test"))
+        _ = job.apply(.checkFinished(ticketID: "T01", stageID: "test", passed: false, findings: ["penanda-temuan"]))
+        #expect(try !rows([save(job)]).map { try json($0.values) }.joined().contains("penanda-"))
+
+        var small = Job(project: "kasir", title: "x", request: "x", workflow: Workflow.builtIns[2], folder: kasir.path)
+        _ = small.apply(.start)
+        _ = small.apply(.ticketMerged(ticketID: "T01"))
+        _ = small.apply(.combinedTestsFinished(.init(passed: true, summary: "penanda-ringkasan")))
+        _ = small.apply(.mergeConfirmed)
+        _ = small.apply(.mergeStopped("penanda-file.swift belum di-commit."))
+        let sent = try rows([save(small)]).map { try json($0.values) }.joined()
+        #expect(sent.contains("Belum bisa digabung") && !sent.contains("penanda-"))
+    }
+
+    /// Termasuk rencana ticket yang menunggu persetujuan.
     @Test func stageStatusMatchesTheMac() throws {
         var failed = startedJob()
         _ = failed.apply(.stageFailed(stageID: "brainstorm", .notLoggedIn))
@@ -209,6 +234,7 @@ private extension [CloudRow] {
                 _ = ticketed.apply(.documentReady(stageID: "desain-ui", text: "x"))
             }
             _ = ticketed.apply(.ticketsProposed(plan, specPoints: []))
+            _ = ticketed.apply(.approved(stageID: "ticket"))
             _ = ticketed.apply(.ticketFailed(ticketID: "T01", .other(message)))
 
             for (job, column) in [(job, "stages"), (ticketed, "tickets")] {
@@ -299,8 +325,8 @@ private extension [CloudRow] {
 
     @Test func onlyRunnableWorkflowsAreOffered() {
         let sent = rows([], folders: [], workflows: Workflow.builtIns)
-        #expect(sent.map { $0.values["id"] } == [.text("fitur-baru"), .text("matangkan-ide")])
-        #expect(sent.map { $0.values["position"] } == [.int(0), .int(1)])
+        #expect(sent.map { $0.values["id"] } == [.text("fitur-baru"), .text("perubahan-kecil"), .text("matangkan-ide")])
+        #expect(sent.map { $0.values["position"] } == [.int(0), .int(1), .int(2)])
     }
 
     @MainActor @Test func attentionMatchesTheMac() throws {
@@ -314,7 +340,7 @@ private extension [CloudRow] {
         let jobs = [answered, quiet, save(failed), save(quota), save(cancelled.job)]
         let runners = jobs.map { JobRunner(saved: $0, adapters: [:], slots: AgentSlots(), operations: FakeOperations()) }
         let expected = attention(in: runners)
-        #expect(expected.count == 4)
+        #expect(expected.count == 5)
         #expect(rows(jobs).of(.attention).map(\.values) == expected.map { item in
             ["id": .text(item.id), "job_id": .text(item.jobID.uuidString),
              "stage_id": item.stageID.map(CloudValue.text) ?? .null,
@@ -329,7 +355,7 @@ private extension [CloudRow] {
         _ = job.apply(.revisionRequested(stageID: "ticket"))
         _ = job.apply(.ticketsProposed(plan + [Ticket(id: "T02", title: "Kembar", dependsOn: ["T01"])], specPoints: []))
         _ = job.apply(.ticketCancelled(ticketID: "T01"))
-        #expect(attention(for: save(job)).count == 2)
-        #expect(rows([save(job)]).of(.attention).map { $0.values["title"] } == [.text("T02 Data")])
+        #expect(attention(for: save(job)).count == 3)
+        #expect(rows([save(job)]).of(.attention).map { $0.values["title"] } == [.text("Ticket"), .text("T02 Data")])
     }
 }

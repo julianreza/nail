@@ -86,5 +86,7 @@ private func runner(_ job: Job) -> JobRunner {
     var job = bugReadyToMerge()
     #expect(mood(of: runner(job)) == .waiting)
     _ = job.apply(.mergeConfirmed)
+    #expect(mood(of: runner(job)) != .done)
+    _ = job.apply(.mergeFinished)
     #expect(mood(of: runner(job)) == .done)
 }

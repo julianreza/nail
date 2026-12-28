@@ -1,0 +1,252 @@
+{
+  "designs" : {
+
+  },
+  "documents" : {
+    "brainstorm" : "# Ide",
+    "grill" : "# Grill",
+    "spec" : "# Spec"
+  },
+  "folder" : "\/contoh\/kasir",
+  "id" : "370CB67A-D35B-4047-9DAE-075F991F2FB6",
+  "phase" : "active",
+  "project" : "kasir",
+  "request" : "Catat penjualan toko",
+  "specPoints" : [
+    "S1"
+  ],
+  "stageStatus" : {
+    "brainstorm" : {
+      "done" : {
+
+      }
+    },
+    "desain-ui" : {
+      "skipped" : {
+
+      }
+    },
+    "grill" : {
+      "done" : {
+
+      }
+    },
+    "spec" : {
+      "done" : {
+
+      }
+    },
+    "ticket" : {
+      "waitingOwner" : {
+
+      }
+    }
+  },
+  "tickets" : [
+    {
+      "attempts" : {
+
+      },
+      "body" : "",
+      "covers" : [
+        "S1"
+      ],
+      "dependsOn" : [
+
+      ],
+      "doneWhen" : [
+        "Bisa dibuka"
+      ],
+      "findings" : [
+
+      ],
+      "hasRetriedConflict" : false,
+      "id" : "T01",
+      "isScreen" : true,
+      "reachedStages" : [
+
+      ],
+      "status" : {
+        "queued" : {
+
+        }
+      },
+      "title" : "Layar"
+    },
+    {
+      "attempts" : {
+
+      },
+      "body" : "",
+      "covers" : [
+
+      ],
+      "dependsOn" : [
+        "T01"
+      ],
+      "doneWhen" : [
+
+      ],
+      "findings" : [
+
+      ],
+      "hasRetriedConflict" : false,
+      "id" : "T02",
+      "isScreen" : false,
+      "reachedStages" : [
+
+      ],
+      "status" : {
+        "queued" : {
+
+        }
+      },
+      "title" : "Data"
+    }
+  ],
+  "title" : "Catat penjualan!",
+  "workflow" : {
+    "id" : "fitur-baru",
+    "name" : "Fitur baru",
+    "purpose" : "Dari ide sampai fitur yang siap digabung",
+    "stages" : [
+      {
+        "agent" : "claude",
+        "canRunCommands" : false,
+        "id" : "brainstorm",
+        "inputs" : [
+
+        ],
+        "isOptional" : false,
+        "kind" : "conversation",
+        "name" : "Brainstorm",
+        "needsApproval" : false,
+        "skill" : "brainstorm"
+      },
+      {
+        "agent" : "claude",
+        "canRunCommands" : false,
+        "id" : "grill",
+        "inputs" : [
+          "brainstorm"
+        ],
+        "isOptional" : false,
+        "kind" : "conversation",
+        "name" : "Grill me",
+        "needsApproval" : false,
+        "skill" : "grill"
+      },
+      {
+        "agent" : "claude",
+        "canRunCommands" : false,
+        "id" : "spec",
+        "inputs" : [
+          "brainstorm",
+          "grill"
+        ],
+        "isOptional" : false,
+        "kind" : "document",
+        "name" : "Spec",
+        "needsApproval" : true,
+        "skill" : "spec"
+      },
+      {
+        "agent" : "claude",
+        "canRunCommands" : false,
+        "id" : "desain-ui",
+        "inputs" : [
+          "spec"
+        ],
+        "isOptional" : true,
+        "kind" : "document",
+        "name" : "Desain UI",
+        "needsApproval" : true,
+        "skill" : "desain-ui"
+      },
+      {
+        "agent" : "claude",
+        "canRunCommands" : false,
+        "id" : "ticket",
+        "inputs" : [
+          "spec",
+          "desain-ui"
+        ],
+        "isOptional" : false,
+        "kind" : "ticketSplit",
+        "name" : "Ticket",
+        "needsApproval" : true,
+        "skill" : "ticket"
+      },
+      {
+        "agent" : "claude",
+        "canRunCommands" : true,
+        "id" : "develop",
+        "inputs" : [
+          "spec",
+          "desain-ui"
+        ],
+        "isOptional" : false,
+        "kind" : "work",
+        "name" : "Develop",
+        "needsApproval" : false,
+        "skill" : "develop"
+      },
+      {
+        "agent" : "claude",
+        "canRunCommands" : true,
+        "id" : "test",
+        "inputs" : [
+          "spec"
+        ],
+        "isOptional" : false,
+        "kind" : "check",
+        "name" : "Test",
+        "needsApproval" : false,
+        "skill" : "test"
+      },
+      {
+        "agent" : "claude",
+        "canRunCommands" : false,
+        "id" : "review",
+        "inputs" : [
+          "spec",
+          "desain-ui"
+        ],
+        "isOptional" : false,
+        "kind" : "check",
+        "name" : "Review",
+        "needsApproval" : false,
+        "skill" : "review"
+      },
+      {
+        "agent" : "claude",
+        "canRunCommands" : false,
+        "id" : "coba",
+        "inputs" : [
+
+        ],
+        "isOptional" : false,
+        "kind" : "tryOut",
+        "name" : "Coba",
+        "needsApproval" : true,
+        "skill" : ""
+      },
+      {
+        "agent" : "claude",
+        "canRunCommands" : false,
+        "id" : "catat",
+        "inputs" : [
+          "brainstorm",
+          "grill",
+          "spec",
+          "desain-ui"
+        ],
+        "isOptional" : true,
+        "kind" : "document",
+        "name" : "Catat",
+        "needsApproval" : true,
+        "skill" : "catat"
+      }
+    ]
+  }
+}
