@@ -28,6 +28,8 @@ public final class ManagedProcess: @unchecked Sendable {
     private let environment: [String: String]
     private let marker = UUID().uuidString
 
+    /// `stop()` bisa dipanggil dari `onCancel`, selagi Swift memegang kunci Task-nya. Melanjutkan continuation butuh kunci
+    /// yang sama, jadi itu dan kode luar lain tidak pernah dijalankan dengan `lock` dipegang.
     private let lock = NSLock()
     // Semua di bawah ini dijaga `lock`.
     private var phase = Phase.waiting
@@ -56,6 +58,8 @@ public final class ManagedProcess: @unchecked Sendable {
     /// Melempar `CancellationError` kalau sudah dihentikan lebih dulu.
     public func start(onLine: @escaping @Sendable (Data) -> Void,
                       onErrorLine: (@Sendable (Data) -> Void)? = nil) throws -> ProcessMark {
+        var afterUnlock = {}
+        defer { afterUnlock() }
         lock.lock(); defer { lock.unlock() }
         guard !isStopped else { throw CancellationError() }
         guard case .waiting = phase else { throw POSIXError(.EALREADY) }
@@ -64,7 +68,7 @@ public final class ManagedProcess: @unchecked Sendable {
             child = try Spawned(executable, arguments, in: directory, environment: environment,
                                 separateErrors: onErrorLine != nil)
         } catch {
-            end(ProcessResult(status: 127, output: "", timedOut: false))
+            afterUnlock = end(ProcessResult(status: 127, output: "", timedOut: false))
             throw error
         }
         // Prosesnya belum diambil hasilnya, jadi nomornya pasti masih miliknya walaupun sudah selesai.
@@ -75,7 +79,7 @@ public final class ManagedProcess: @unchecked Sendable {
         phase = .running
         var streams = [LineStream(child.output, onLine)]
         if let errors = child.errors, let onErrorLine { streams.append(LineStream(errors, onErrorLine)) }
-        Thread.detachNewThread { [streams] in self.follow(mark.pid, streams) }
+        afterUnlock = { [streams] in Thread.detachNewThread { self.follow(mark.pid, streams) } }
         return mark
     }
 
@@ -107,8 +111,12 @@ public final class ManagedProcess: @unchecked Sendable {
     /// Menunggu proses utamanya selesai. Anak yang ditinggalkannya tidak ditunggu.
     public func wait() async -> ProcessResult {
         await withCheckedContinuation { continuation in
-            lock.lock(); defer { lock.unlock() }
-            if case .ended(let result) = phase { continuation.resume(returning: result) } else { waiters.append(continuation) }
+            let ended: ProcessResult? = lock.withLock {
+                if case .ended(let result) = phase { return result }
+                waiters.append(continuation)
+                return nil
+            }
+            if let ended { continuation.resume(returning: ended) }
         }
     }
 
@@ -146,11 +154,13 @@ public final class ManagedProcess: @unchecked Sendable {
     /// Anak yang sudah lepas dari induk dan grupnya, seperti `server &` dari shell yang sudah selesai, dikenali dari
     /// penandanya. macOS menyembunyikan lingkungan program bawaannya (`/bin`, `/usr/bin`), jadi untuk itu tidak berlaku.
     public func stop() {
+        var afterUnlock = {}
+        defer { afterUnlock() }
         lock.lock(); defer { lock.unlock() }
         guard !isStopped else { return }
         isStopped = true
         guard let mark else {
-            if case .waiting = phase { end(ProcessResult(status: 128 + SIGTERM, output: "", timedOut: false)) }
+            if case .waiting = phase { afterUnlock = end(ProcessResult(status: 128 + SIGTERM, output: "", timedOut: false)) }
             return
         }
         // Dicatat sebelum sinyal pertama: setelah induknya mati, anak di grup lain tidak bisa ditelusuri lagi.
@@ -222,6 +232,8 @@ public final class ManagedProcess: @unchecked Sendable {
         for stream in open { stream.finish() }
         _ = hasExited(pid, waiting: true)
 
+        var afterUnlock = {}
+        defer { closeInput(); afterUnlock() }
         lock.lock(); defer { lock.unlock() }
         // Selama hasilnya belum diambil, nomor grupnya pasti masih miliknya.
         if !isStopped, kill(-pid, 0) == 0 {
@@ -230,8 +242,7 @@ public final class ManagedProcess: @unchecked Sendable {
         var status: Int32 = 0
         while waitpid(pid, &status, 0) == -1, errno == EINTR {}
         let signal = status & 0x7f
-        end(ProcessResult(status: signal == 0 ? (status >> 8) & 0xff : 128 + signal, output: tail.text, timedOut: isExpired))
-        closeInput()
+        afterUnlock = end(ProcessResult(status: signal == 0 ? (status >> 8) & 0xff : 128 + signal, output: tail.text, timedOut: isExpired))
     }
 
     /// Memeriksa tanpa mengambil hasilnya, supaya nomor prosesnya tidak dipakai ulang sebelum `lock` dipegang.
@@ -244,11 +255,11 @@ public final class ManagedProcess: @unchecked Sendable {
         return info.si_signo == SIGCHLD
     }
 
-    /// Dipanggil dengan `lock` dipegang.
-    private func end(_ result: ProcessResult) {
+    /// Dipanggil dengan `lock` dipegang. Yang dikembalikan melanjutkan semua penunggunya, dan dijalankan setelah `lock` dilepas.
+    private func end(_ result: ProcessResult) -> () -> Void {
         phase = .ended(result)
-        for waiter in waiters { waiter.resume(returning: result) }
-        waiters = []
+        defer { waiters = [] }
+        return { [waiters] in for waiter in waiters { waiter.resume(returning: result) } }
     }
 }
 

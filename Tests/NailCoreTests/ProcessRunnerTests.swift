@@ -72,6 +72,25 @@ import Testing
         #expect(ContinuousClock.now - clock < .seconds(5))
     }
 
+    /// Membatalkan tepat saat prosesnya selesai pernah membuat dua thread saling menunggu selamanya.
+    @Test func cancellingAsTheProcessEndsNeverHangs() async {
+        let rounds = 200
+        let done = Lines()
+        // Di Task sendiri, supaya macetnya menjadi tes yang gagal, bukan tes yang tidak pernah selesai.
+        Task.detached { [sh, tmp] in
+            // Anak yang ditinggalkan membuat akhir prosesnya lebih lama diurus, jadi pembatalannya lebih sering tepat di sana.
+            let script = "sleep 1 > /dev/null 2>&1 & exit 0"
+            for _ in 0..<rounds {
+                let task = Task { await ManagedProcess.run(sh, ["-c", script], in: tmp, environment: [:], timeout: nil) }
+                try? await Task.sleep(for: .microseconds(Int.random(in: 2_000...14_000)))
+                task.cancel()
+                _ = await task.value
+                done.append(Data())
+            }
+        }
+        #expect(await eventually(within: .seconds(20)) { done.all.count == rounds }, "berhenti di putaran \(done.all.count)")
+    }
+
     // MARK: Hasil
 
     @Test func timeoutReportsItself() async {
