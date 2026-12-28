@@ -165,6 +165,97 @@ import Testing
         ManagedProcess.stopLeftover(mark)
         #expect(await eventually(within: .seconds(5)) { !isAlive(mark.pid) && !isAlive(child) })
     }
+
+    // MARK: Yang lepas dari induk dan grupnya
+
+    @Test func detachedServerStopsWithTheProcess() async throws {
+        let server = try Server(); defer { server.remove() }
+        let process = shell("\(server.detached); sleep 30")
+        let pids = try await start(process, printing: 1)
+        try await requireDetached(pids[0], from: process)
+        process.stop()
+        #expect(await eventually(within: .seconds(5)) { !pids.contains(where: isAlive) })
+    }
+
+    @Test func detachedServerIgnoringTheRequestIsKilledAfterTheProcessEnded() async throws {
+        let server = try Server(); defer { server.remove() }
+        let process = shell("trap '' TERM; \(server.detached)")
+        let pids = try await start(process, printing: 1)
+        #expect(await process.wait().succeeded)
+        try await requireDetached(pids[0], from: process)
+        process.stop()
+        #expect(isAlive(pids[0]))
+        #expect(await eventually(within: .seconds(6)) { !pids.contains(where: isAlive) })
+    }
+
+    @Test func leftoverIsFoundByItsMarkerAfterTheMainProcessDied() async throws {
+        let server = try Server(); defer { server.remove() }
+        let lines = Lines()
+        let process = shell(server.detached)
+        defer { process.stop() }
+        let mark = try process.start { lines.append($0) }
+        #expect(await process.wait().succeeded)
+        let pid = try #require(lines.all.first.flatMap { Int32($0) })
+        #expect(!isAlive(mark.pid) && isAlive(pid))
+
+        // Catatan tanpa penanda hanya boleh memakai waktu mulai.
+        let old = try JSONDecoder().decode(ProcessMark.self, from: Data(#"{"pid":\#(mark.pid),"startedAt":0}"#.utf8))
+        #expect(old.marker == nil)
+        ManagedProcess.stopLeftover(old)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(isAlive(pid))
+
+        ManagedProcess.stopLeftover(try JSONDecoder().decode(ProcessMark.self, from: JSONEncoder().encode(mark)))
+        #expect(await eventually(within: .seconds(5)) { !isAlive(pid) })
+    }
+
+    @Test func markerInArgumentsAndOtherProcessesAreLeftAlone() async throws {
+        let server = try Server(); defer { server.remove() }
+        let process = shell("\(server.detached); sleep 30")
+        let lines = Lines()
+        let mark = try process.start { lines.append($0) }
+        try #require(await eventually(within: .seconds(5)) { lines.all.count == 1 })
+        let text = "NAIL_TURN=\(try #require(mark.marker))"
+        let mentions = shell("'\(server.path)' '\(text)' & echo $!; wait")
+        let other = shell("\(server.detached); sleep 30")
+        defer { mentions.stop(); other.stop() }
+        let bystanders = try await start(mentions, printing: 1) + start(other, printing: 1)
+
+        process.stop()
+        #expect(await eventually(within: .seconds(5)) { !isAlive(mark.pid) })
+        // Lewat dari batas SIGKILL, karena pencariannya diulang di sana.
+        try await Task.sleep(for: .milliseconds(3500))
+        #expect(bystanders.allSatisfy(isAlive))
+    }
+
+    private func requireDetached(_ pid: Int32, from process: ManagedProcess) async throws {
+        let row = await ManagedProcess.run(URL(fileURLWithPath: "/bin/ps"), ["-o", "ppid=,pgid=", "-p", "\(pid)"], in: tmp,
+                                           environment: [:], timeout: .seconds(5))
+        let fields = row.output.split(whereSeparator: \.isWhitespace).compactMap { Int32($0) }
+        try #require(fields == [1, pid])
+    }
+}
+
+/// Pengganti server yang dinyalakan agent. Dibangun sendiri, karena macOS menyembunyikan lingkungan program bawaannya.
+private struct Server {
+    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("nail-tes-\(UUID().uuidString)")
+    var path: String { folder.appendingPathComponent("server").path }
+    /// Menyalakannya dari shell yang langsung selesai, di grupnya sendiri, lalu mencetak pid-nya.
+    var detached: String { "(set -m; '\(path)' > /dev/null 2>&1 & echo $!)" }
+
+    init() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let source = folder.appendingPathComponent("server.c")
+        try Data("#include <unistd.h>\nint main(void) { sleep(30); return 0; }\n".utf8).write(to: source)
+        let compiler = Process()
+        compiler.executableURL = URL(fileURLWithPath: "/usr/bin/clang")
+        compiler.arguments = ["-o", path, source.path]
+        try compiler.run()
+        compiler.waitUntilExit()
+        try #require(compiler.terminationStatus == 0)
+    }
+
+    func remove() { try? FileManager.default.removeItem(at: folder) }
 }
 
 /// Baris yang dikumpulkan dari thread pembaca.

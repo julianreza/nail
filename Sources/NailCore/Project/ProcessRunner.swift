@@ -12,6 +12,10 @@ public struct ProcessResult: Sendable, Equatable {
 public struct ProcessMark: Codable, Sendable, Hashable {
     public let pid: Int32
     public let startedAt: Date
+    /// Isi `NAIL_TURN` di lingkungan proses itu dan semua keturunannya. Nil di catatan tanpa penanda.
+    public var marker: String?
+
+    static let variable = "NAIL_TURN"
 }
 
 /// Satu proses beserta anaknya. Bisa dihentikan dari thread mana pun, juga sebelum sempat mulai.
@@ -22,6 +26,7 @@ public final class ManagedProcess: @unchecked Sendable {
     private let arguments: [String]
     private let directory: URL
     private let environment: [String: String]
+    private let marker = UUID().uuidString
 
     private let lock = NSLock()
     // Semua di bawah ini dijaga `lock`.
@@ -29,6 +34,8 @@ public final class ManagedProcess: @unchecked Sendable {
     private var mark: ProcessMark?
     private var isStopped = false
     private var isExpired = false
+    /// Isi grupnya saat proses utamanya selesai, beserta waktu mulainya.
+    private var leftBehind: [Int32: Date] = [:]
     private var input: Int32?
     private var waiters: [CheckedContinuation<ProcessResult, Never>] = []
 
@@ -39,7 +46,7 @@ public final class ManagedProcess: @unchecked Sendable {
         self.executable = executable
         self.arguments = arguments
         self.directory = directory
-        self.environment = environment
+        self.environment = environment.merging([ProcessMark.variable: marker]) { $1 }
     }
 
     // MARK: Menjalankan
@@ -62,7 +69,7 @@ public final class ManagedProcess: @unchecked Sendable {
         }
         // Prosesnya belum diambil hasilnya, jadi nomornya pasti masih miliknya walaupun sudah selesai.
         let started = ProcessTable.read()[child.pid]?.startedAt ?? Date()
-        let mark = ProcessMark(pid: child.pid, startedAt: started)
+        let mark = ProcessMark(pid: child.pid, startedAt: started, marker: marker)
         self.mark = mark
         input = child.input
         phase = .running
@@ -134,7 +141,10 @@ public final class ManagedProcess: @unchecked Sendable {
     // MARK: Menghentikan
 
     /// Menghentikan proses dan semua keturunannya. Boleh dipanggil berkali-kali, juga sebelum mulai
-    /// atau setelah proses utamanya selesai: yang ditinggalkannya di grup yang sama ikut dihentikan.
+    /// atau setelah proses utamanya selesai: yang ditinggalkannya ikut dihentikan.
+    ///
+    /// Anak yang sudah lepas dari induk dan grupnya, seperti `server &` dari shell yang sudah selesai, dikenali dari
+    /// penandanya. macOS menyembunyikan lingkungan program bawaannya (`/bin`, `/usr/bin`), jadi untuk itu tidak berlaku.
     public func stop() {
         lock.lock(); defer { lock.unlock() }
         guard !isStopped else { return }
@@ -144,23 +154,30 @@ public final class ManagedProcess: @unchecked Sendable {
             return
         }
         // Dicatat sebelum sinyal pertama: setelah induknya mati, anak di grup lain tidak bisa ditelusuri lagi.
-        let family = ProcessTable.read().family(of: mark, known: [mark.pid: mark.startedAt])
+        var known = leftBehind
+        if isRunningLocked { known[mark.pid] = mark.startedAt }
+        let family = ProcessTable.read().family(known: known, group: isRunningLocked ? mark.pid : nil, marker: mark.marker)
         signalGroup(SIGTERM)
         for pid in family.keys { kill(pid, SIGTERM) }
         DispatchQueue.global().asyncAfter(deadline: .now() + Self.patience) { [self] in
             lock.lock(); defer { lock.unlock() }
+            let rest = ProcessTable.read().family(known: family, group: isRunningLocked ? mark.pid : nil, marker: mark.marker)
             signalGroup(SIGKILL)
-            ProcessTable.killRest(of: mark, known: family)
+            for pid in rest.keys { kill(pid, SIGKILL) }
         }
     }
 
-    /// Menghentikan proses dan keturunannya, hanya kalau waktu mulainya masih cocok.
+    /// Menghentikan yang tertinggal setelah Nail mati: proses utamanya kalau waktu mulainya masih cocok,
+    /// semua yang membawa penandanya, dan keturunan mereka.
     public static func stopLeftover(_ mark: ProcessMark) {
         let table = ProcessTable.read()
-        guard table.isRunning(mark) else { return }
-        let family = table.family(of: mark, known: [mark.pid: mark.startedAt])
+        let family = table.family(known: [mark.pid: mark.startedAt], group: table.isRunning(mark) ? mark.pid : nil,
+                                  marker: mark.marker)
+        guard !family.isEmpty else { return }
         for pid in family.keys { kill(pid, SIGTERM) }
-        DispatchQueue.global().asyncAfter(deadline: .now() + patience) { ProcessTable.killRest(of: mark, known: family) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + patience) {
+            for pid in ProcessTable.read().family(known: family, group: nil, marker: mark.marker).keys { kill(pid, SIGKILL) }
+        }
     }
 
     /// Yang mengabaikan permintaan berhenti dimatikan paksa setelah ini.
@@ -168,14 +185,15 @@ public final class ManagedProcess: @unchecked Sendable {
 
     /// Hanya selama proses utamanya belum diambil hasilnya; setelah itu nomor grupnya bisa menjadi milik orang lain.
     private func signalGroup(_ signal: Int32) {
-        if case .running = phase, let mark { kill(-mark.pid, signal) }
+        if isRunningLocked, let mark { kill(-mark.pid, signal) }
     }
 
     // MARK: Mengikuti sampai selesai
 
-    private var isRunning: Bool {
-        lock.withLock { if case .running = phase { true } else { false } }
-    }
+    private var isRunning: Bool { lock.withLock { isRunningLocked } }
+
+    /// Dibaca dengan `lock` dipegang.
+    private var isRunningLocked: Bool { if case .running = phase { true } else { false } }
 
     /// Membaca semua keluaran, lalu mengambil hasilnya. Berjalan di thread sendiri selama prosesnya hidup.
     private func follow(_ pid: Int32, _ streams: [LineStream]) {
@@ -205,6 +223,10 @@ public final class ManagedProcess: @unchecked Sendable {
         _ = hasExited(pid, waiting: true)
 
         lock.lock(); defer { lock.unlock() }
+        // Selama hasilnya belum diambil, nomor grupnya pasti masih miliknya.
+        if !isStopped, kill(-pid, 0) == 0 {
+            leftBehind = ProcessTable.read().family(known: [:], group: pid, marker: nil)
+        }
         var status: Int32 = 0
         while waitpid(pid, &status, 0) == -1, errno == EINTR {}
         let signal = status & 0x7f
@@ -348,15 +370,15 @@ private struct ProcessTable {
 
     func isRunning(_ mark: ProcessMark) -> Bool { matches(mark.pid, mark.startedAt) }
 
-    /// Yang masih hidup dari `known`, seisi grup `mark`, dan semua keturunannya.
-    func family(of mark: ProcessMark, known: [Int32: Date]) -> [Int32: Date] {
-        // Nomor yang sudah dipakai proses lain berarti grupnya juga bukan milik kita lagi.
-        let ownsGroup = rows[mark.pid] == nil || isRunning(mark)
+    /// Yang masih hidup dari `known`, seisi `group`, yang membawa `marker`, dan semua keturunan mereka.
+    /// `group` hanya boleh diisi selama proses utamanya masih ada, supaya bukan grup lain dengan nomor yang sama.
+    func family(known: [Int32: Date], group: Int32?, marker: String?) -> [Int32: Date] {
+        let marked = marker.map { Self.pids(rows.keys, carrying: "\(ProcessMark.variable)=\($0)") } ?? []
         var children: [Int32: [Int32]] = [:]
         for (pid, row) in rows { children[row.parent, default: []].append(pid) }
         var family: [Int32: Date] = [:]
         var next = rows.filter { pid, row in
-            (ownsGroup && row.group == mark.pid) || known[pid].map { matches(pid, $0) } == true
+            row.group == group || marked.contains(pid) || known[pid].map { matches(pid, $0) } == true
         }.map(\.key)
         while let pid = next.popLast() {
             guard family[pid] == nil, let row = rows[pid] else { continue }
@@ -366,9 +388,40 @@ private struct ProcessTable {
         return family
     }
 
-    static func killRest(of mark: ProcessMark, known: [Int32: Date]) {
-        for pid in read().family(of: mark, known: known).keys { kill(pid, SIGKILL) }
+    /// Proses yang lingkungannya berisi `entry` persis. Lingkungan bisa berisi rahasia, jadi tidak pernah disimpan atau dicatat.
+    private static func pids(_ pids: some Sequence<Int32>, carrying entry: String) -> Set<Int32> {
+        let entry = Array(entry.utf8)
+        #if canImport(Darwin)
+        var limit: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        guard sysctlbyname("kern.argmax", &limit, &size, nil, 0) == 0 else { return [] }
+        var buffer = [UInt8](repeating: 0, count: Int(limit))
+        return Set(pids.filter { pid in
+            var name = [CTL_KERN, KERN_PROCARGS2, pid]
+            var count = buffer.count
+            // Gagal untuk proses pengguna lain dan yang sudah selesai.
+            guard sysctl(&name, 3, &buffer, &count, nil, 0) == 0 else { return false }
+            return environment(in: buffer[..<count]).contains { $0.elementsEqual(entry) }
+        })
+        #else
+        return Set(pids.filter { pid in
+            guard let data = FileManager.default.contents(atPath: "/proc/\(pid)/environ") else { return false }
+            return data.split(separator: 0).contains { $0.elementsEqual(entry) }
+        })
+        #endif
     }
+
+    #if canImport(Darwin)
+    /// Susunan KERN_PROCARGS2: jumlah argumen, path program, byte nol, semua argumen, lalu lingkungan.
+    /// Argumennya dilewati menurut jumlahnya, supaya teks di sana tidak dikira lingkungan.
+    private static func environment(in bytes: ArraySlice<UInt8>) -> [ArraySlice<UInt8>] {
+        let header = MemoryLayout<Int32>.size
+        guard bytes.count > header else { return [] }
+        let arguments = bytes.withUnsafeBytes { Int($0.loadUnaligned(as: Int32.self)) }
+        let rest = bytes.dropFirst(header).drop { $0 != 0 }.drop { $0 == 0 }
+        return Array(rest.split(separator: 0, omittingEmptySubsequences: false).dropFirst(max(0, arguments)))
+    }
+    #endif
 }
 
 // MARK: - posix_spawn
