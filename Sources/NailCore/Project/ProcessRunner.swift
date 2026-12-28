@@ -321,13 +321,41 @@ private func readChunk(_ descriptor: Int32) -> Data? {
 
 // MARK: - Daftar proses
 
-/// Semua proses di komputer ini pada satu saat, dari `ps`.
+/// Semua proses di komputer ini pada satu saat. `stop()` bisa dipanggil dari main thread, jadi di macOS dibaca langsung
+/// dari kernel, bukan dengan menjalankan `ps`.
 private struct ProcessTable {
     struct Row { let parent, group: Int32; let startedAt: Date }
     private var rows: [Int32: Row] = [:]
 
     subscript(pid: Int32) -> Row? { rows[pid] }
 
+    #if canImport(Darwin)
+    /// Kosong kalau gagal dibaca. Grup prosesnya tetap bisa dihentikan tanpa daftar ini.
+    static func read() -> ProcessTable {
+        var table = ProcessTable()
+        var name = [CTL_KERN, KERN_PROC, KERN_PROC_ALL]
+        let stride = MemoryLayout<kinfo_proc>.stride
+        var size = 0
+        // Jumlahnya bisa bertambah di antara dua panggilan, jadi diberi ruang lebih dan diulang.
+        for _ in 0..<5 {
+            guard sysctl(&name, 3, nil, &size, nil, 0) == 0 else { return table }
+            var list = [kinfo_proc](repeating: kinfo_proc(), count: size / stride + 64)
+            size = list.count * stride
+            guard sysctl(&name, 3, &list, &size, nil, 0) == 0 else {
+                if errno == ENOMEM { continue }
+                return table
+            }
+            for item in list.prefix(size / stride) {
+                let start = item.kp_proc.p_un.__p_starttime
+                table.rows[item.kp_proc.p_pid] = Row(
+                    parent: item.kp_eproc.e_ppid, group: item.kp_eproc.e_pgid,
+                    startedAt: Date(timeIntervalSince1970: Double(start.tv_sec) + Double(start.tv_usec) / 1_000_000))
+            }
+            return table
+        }
+        return table
+    }
+    #else
     /// Kosong kalau `ps` tidak ada. Grup prosesnya tetap bisa dihentikan tanpa daftar ini.
     static func read() -> ProcessTable {
         var table = ProcessTable()
@@ -362,6 +390,7 @@ private struct ProcessTable {
         (time.tm_hour, time.tm_min, time.tm_sec) = (clock[0], clock[1], clock[2])
         return Date(timeIntervalSince1970: TimeInterval(timegm(&time)))
     }
+    #endif
 
     /// `ps` di Linux menghitung waktu mulai dari jam nyala, jadi bisa bergeser satu detik.
     private func matches(_ pid: Int32, _ startedAt: Date) -> Bool {
@@ -401,6 +430,8 @@ private struct ProcessTable {
             var count = buffer.count
             // Gagal untuk proses pengguna lain dan yang sudah selesai.
             guard sysctl(&name, 3, &buffer, &count, nil, 0) == 0 else { return false }
+            // Hampir semua proses tidak memuatnya sama sekali, jadi hanya yang memuatnya yang diurai.
+            guard memmem(buffer, count, entry, entry.count) != nil else { return false }
             return environment(in: buffer[..<count]).contains { $0.elementsEqual(entry) }
         })
         #else

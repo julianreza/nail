@@ -169,7 +169,7 @@ import Testing
     // MARK: Yang lepas dari induk dan grupnya
 
     @Test func detachedServerStopsWithTheProcess() async throws {
-        let server = try Server(); defer { server.remove() }
+        let server = try await Server(); defer { server.remove() }
         let process = shell("\(server.detached); sleep 30")
         let pids = try await start(process, printing: 1)
         try await requireDetached(pids[0], from: process)
@@ -178,7 +178,7 @@ import Testing
     }
 
     @Test func detachedServerIgnoringTheRequestIsKilledAfterTheProcessEnded() async throws {
-        let server = try Server(); defer { server.remove() }
+        let server = try await Server(); defer { server.remove() }
         let process = shell("trap '' TERM; \(server.detached)")
         let pids = try await start(process, printing: 1)
         #expect(await process.wait().succeeded)
@@ -189,7 +189,7 @@ import Testing
     }
 
     @Test func leftoverIsFoundByItsMarkerAfterTheMainProcessDied() async throws {
-        let server = try Server(); defer { server.remove() }
+        let server = try await Server(); defer { server.remove() }
         let lines = Lines()
         let process = shell(server.detached)
         defer { process.stop() }
@@ -210,7 +210,7 @@ import Testing
     }
 
     @Test func markerInArgumentsAndOtherProcessesAreLeftAlone() async throws {
-        let server = try Server(); defer { server.remove() }
+        let server = try await Server(); defer { server.remove() }
         let process = shell("\(server.detached); sleep 30")
         let lines = Lines()
         let mark = try process.start { lines.append($0) }
@@ -243,16 +243,13 @@ private struct Server {
     /// Menyalakannya dari shell yang langsung selesai, di grupnya sendiri, lalu mencetak pid-nya.
     var detached: String { "(set -m; '\(path)' > /dev/null 2>&1 & echo $!)" }
 
-    init() throws {
+    init() async throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let source = folder.appendingPathComponent("server.c")
         try Data("#include <unistd.h>\nint main(void) { sleep(30); return 0; }\n".utf8).write(to: source)
-        let compiler = Process()
-        compiler.executableURL = URL(fileURLWithPath: "/usr/bin/clang")
-        compiler.arguments = ["-o", path, source.path]
-        try compiler.run()
-        compiler.waitUntilExit()
-        try #require(compiler.terminationStatus == 0)
+        let built = await ManagedProcess.run(URL(fileURLWithPath: "/usr/bin/clang"), ["-o", path, source.path], in: folder,
+                                             environment: ProcessInfo.processInfo.environment, timeout: .seconds(60))
+        try #require(built.succeeded)
     }
 
     func remove() { try? FileManager.default.removeItem(at: folder) }
