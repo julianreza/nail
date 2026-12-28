@@ -5,6 +5,7 @@ import SwiftUI
 struct SettingsScreen: View {
     let model: AppModel
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var claude: AgentHealth?
 
     /// Di bawah lebar ini kartu bertumpuk.
@@ -16,7 +17,11 @@ struct SettingsScreen: View {
                 header
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: 28) {
-                        work.frame(minWidth: Self.cardWidth)
+                        VStack(spacing: 28) {
+                            look
+                            work
+                        }
+                        .frame(minWidth: Self.cardWidth)
                         VStack(spacing: 28) {
                             StitchCard(model: model)
                             // Tanpa ini, status yang panjang membuat semua kartu bertumpuk.
@@ -26,6 +31,7 @@ struct SettingsScreen: View {
                         .frame(minWidth: Self.cardWidth)
                     }
                     VStack(alignment: .leading, spacing: 26) {
+                        look
                         work
                         StitchCard(model: model)
                         CloudCard(model: model)
@@ -52,6 +58,18 @@ struct SettingsScreen: View {
             Text("Setting").font(.system(size: 28, weight: .bold)).tracking(-0.03)
             Text("Berlaku untuk semua project").font(.nail(14)).foregroundStyle(Theme.secondary)
         }
+    }
+
+    private var look: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Tampilan").font(.nail(16, .bold))
+            KitSwitch("Mode gelap", detail: model.settings.appearance == .system
+                      ? "Mengikuti Mac sampai Anda mengubahnya" : "Hanya untuk Nail", isOn: Binding(
+                get: { model.settings.appearance == .dark
+                    || model.settings.appearance == .system && colorScheme == .dark },
+                set: { model.setAppearance($0 ? .dark : .light) }))
+        }
+        .kitCard(padding: 22, radius: Theme.sectionRadius)
     }
 
     private var work: some View {

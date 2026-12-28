@@ -270,6 +270,12 @@ final class AppModel {
         keepWorkflows("Perubahan Stitch pada alur")
     }
 
+    func setAppearance(_ appearance: AppAppearance) {
+        settings.appearance = appearance
+        if let defaults { settings.save(to: defaults) }
+        applyAppearance()
+    }
+
     // MARK: - Teks yang belum dikirim
 
     func text(for jobID: UUID, stageID: String) -> String {

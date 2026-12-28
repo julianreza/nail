@@ -774,6 +774,11 @@ enum DemoRun {
         check("batas yang ditekan cepat berakhir di angka terakhir", applied == 8 && busy.settings.agentLimit == 8)
         check("setelan kembali setelah app dibuka lagi",
               AppModel.demo(speed: 0, defaults: store).settings == AppSettings(agentLimit: 8, keepsAwake: false))
+        busy.setAppearance(.dark)
+        check("tampilan gelap langsung berlaku dan tersimpan", NSApp.appearance?.name == .darkAqua
+              && AppSettings(from: store).appearance == .dark)
+        busy.setAppearance(.system)
+        check("tampilan Sistem kembali mengikuti Mac", NSApp.appearance == nil)
 
         await ProjectCheck.offline(check)
         await ProjectCheck.storage(check)

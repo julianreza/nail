@@ -42,3 +42,13 @@ private func withDefaults(_ body: (UserDefaults) -> Void) {
     settings.agentLimit = 12
     #expect(settings.agentLimit == 8)
 }
+
+@Test func appearanceFollowsTheSystemUntilChosen() {
+    withDefaults {
+        #expect(AppSettings(from: $0).appearance == .system)
+        AppSettings(appearance: .dark).save(to: $0)
+        #expect(AppSettings(from: $0).appearance == .dark)
+        $0.set("ungu", forKey: "appearance")
+        #expect(AppSettings(from: $0).appearance == .system)
+    }
+}

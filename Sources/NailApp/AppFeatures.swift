@@ -298,6 +298,7 @@ extension AppModel {
     /// Jadwal dan ringkasan kembali milik app, bukan jendela: menu bar tetap hidup
     /// walaupun jendela utama ditutup.
     func startAppDuties() {
+        applyAppearance()
         Task {
             while !Task.isCancelled {
                 runDueSchedules()
@@ -317,6 +318,15 @@ extension AppModel {
         }
         center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { self.quit() }
+        }
+    }
+
+    /// Berlaku untuk semua jendela Nail; `nil` kembali mengikuti macOS.
+    func applyAppearance() {
+        NSApplication.shared.appearance = switch settings.appearance {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
         }
     }
 }
