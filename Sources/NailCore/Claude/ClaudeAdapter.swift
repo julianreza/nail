@@ -62,107 +62,69 @@ public struct ClaudeAdapter: AgentAdapter {
             }
             let session = request.sessionID ?? UUID().uuidString.lowercased()
             let prompt = ClaudeCommand.prompt(for: request, rules: rules(), skill: skill(request.stage.skill))
-            let child = Child(ClaudeCommand.arguments(for: request, newSession: session), in: directory)
-            continuation.onTermination = { _ in child.stop() }
-            Task {
+            let arguments = ClaudeCommand.arguments(for: request, newSession: session)
+            let turn = Task {
                 guard let executable = await locate() else {
                     continuation.yield(.failed(.notInstalled))
                     return continuation.finish()
                 }
-                DispatchQueue.global().async {
-                    var reader = ClaudeReader(stage: request.stage, session: request.stage.kind == .conversation ? session : nil)
+                let reader = TurnReader(ClaudeReader(stage: request.stage,
+                                                     session: request.stage.kind == .conversation ? session : nil))
+                let process = ManagedProcess(executable, arguments, in: directory, environment: ClaudeCommand.environment())
+                // Pembatalan menghentikan prosesnya seketika, tanpa menunggu giliran Task lain.
+                await withTaskCancellationHandler {
                     do {
-                        let errors = try child.run(executable, input: prompt) { line in
+                        _ = try process.start(onLine: { line in
                             for event in reader.read(line) { continuation.yield(event) }
-                        }
-                        if let last = reader.finish(errorOutput: errors) { continuation.yield(last) }
+                        }, onErrorLine: { reader.readError($0) })
+                        process.write(Data(prompt.utf8))
+                        process.closeInput()
+                        _ = await process.wait()
+                        if let last = reader.finish() { continuation.yield(last) }
                     } catch {
                         continuation.yield(.failed(.other("Claude tidak bisa dijalankan: \(error.localizedDescription)")))
                     }
-                    continuation.finish()
+                } onCancel: {
+                    process.stop()
                 }
+                continuation.finish()
             }
+            continuation.onTermination = { _ in turn.cancel() }
         }
     }
 
-    /// Keluaran perintah singkat, atau nil kalau gagal atau lebih dari 10 detik.
+    /// Keluaran perintah singkat tanpa stderr, atau nil kalau gagal atau lebih dari 10 detik.
     private static func output(of executable: URL, _ arguments: [String]) async -> String? {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.global().async {
-                let child = Child(arguments, in: FileManager.default.temporaryDirectory)
-                DispatchQueue.global().asyncAfter(deadline: .now() + 10) { child.stop() }
-                var lines: [String] = []
-                let ran = (try? child.run(executable, input: "") { lines.append(String(decoding: $0, as: UTF8.self)) }) != nil
-                continuation.resume(returning: ran && child.succeeded ? lines.joined(separator: "\n") : nil)
-            }
-        }
+        let process = ManagedProcess(executable, arguments, in: FileManager.default.temporaryDirectory,
+                                     environment: ClaudeCommand.environment())
+        let output = TextLines()
+        guard (try? process.start(onLine: { output.append($0) }, onErrorLine: { _ in })) != nil else { return nil }
+        process.closeInput()
+        return await process.wait(timeout: .seconds(10)).succeeded ? output.text : nil
     }
 }
 
-/// Satu proses anak yang bisa dihentikan dari thread mana pun, juga sebelum sempat mulai.
-private final class Child: @unchecked Sendable {
-    private let process = Process()
+/// Keadaan satu giliran, diisi dari thread pembaca lalu diselesaikan oleh Task-nya.
+private final class TurnReader: @unchecked Sendable {
     private let lock = NSLock()
-    private var isStopped = false
-    private var hasStarted = false
+    private var reader: ClaudeReader
+    private var lastError = ""
 
-    init(_ arguments: [String], in directory: URL) {
-        process.arguments = arguments
-        process.currentDirectoryURL = directory
-        process.environment = ClaudeCommand.environment()
+    init(_ reader: ClaudeReader) { self.reader = reader }
+
+    func read(_ line: Data) -> [AgentEvent] { lock.withLock { reader.read(line) } }
+
+    func readError(_ line: Data) {
+        if !line.isEmpty { lock.withLock { lastError = String(decoding: line, as: UTF8.self) } }
     }
 
-    var succeeded: Bool { process.terminationStatus == 0 }
+    func finish() -> AgentEvent? { lock.withLock { reader.finish(errorOutput: lastError) } }
+}
 
-    /// Memblokir sampai prosesnya selesai. Mengembalikan isi stderr.
-    func run(_ executable: URL, input: String, line: (Data) -> Void) throws -> String {
-        // Lewat file yang langsung dilepas, bukan pipe: menulis ke proses yang sudah mati akan mematikan app (SIGPIPE).
-        let folder = FileManager.default.temporaryDirectory
-        let inputFile = folder.appendingPathComponent("nail-\(UUID().uuidString)")
-        let errorFile = folder.appendingPathComponent("nail-\(UUID().uuidString)")
-        defer { for file in [inputFile, errorFile] { try? FileManager.default.removeItem(at: file) } }
-        for (file, text) in [(inputFile, input), (errorFile, "")] {
-            guard FileManager.default.createFile(atPath: file.path, contents: Data(text.utf8),
-                                                 attributes: [.posixPermissions: 0o600]) else {
-                throw CocoaError(.fileWriteUnknown)
-            }
-        }
-        let output = Pipe()
-        process.executableURL = executable
-        process.standardInput = try FileHandle(forReadingFrom: inputFile)
-        process.standardError = try FileHandle(forWritingTo: errorFile)
-        process.standardOutput = output
-        guard try start() else { return "" }
+private final class TextLines: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lines: [String] = []
 
-        var buffer = Data()
-        while case let data = output.fileHandleForReading.availableData, !data.isEmpty {
-            buffer.append(data)
-            while let end = buffer.firstIndex(of: UInt8(ascii: "\n")) {
-                line(Data(buffer[buffer.startIndex..<end]))
-                buffer = Data(buffer[(end + 1)...])
-            }
-        }
-        if !buffer.isEmpty { line(buffer) }
-        process.waitUntilExit()
-        return (try? String(contentsOf: errorFile, encoding: .utf8)) ?? ""
-    }
-
-    private func start() throws -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        guard !isStopped else { return false }
-        try process.run()
-        hasStarted = true
-        return true
-    }
-
-    func stop() {
-        lock.lock(); defer { lock.unlock() }
-        isStopped = true
-        guard hasStarted, process.isRunning else { return }
-        process.terminate()
-        // Yang mengabaikan permintaan berhenti dimatikan paksa.
-        DispatchQueue.global().asyncAfter(deadline: .now() + 3) { [process] in
-            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-        }
-    }
+    var text: String { lock.withLock { lines.joined(separator: "\n") } }
+    func append(_ line: Data) { lock.withLock { lines.append(String(decoding: line, as: UTF8.self)) } }
 }

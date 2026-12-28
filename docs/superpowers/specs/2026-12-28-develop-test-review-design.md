@@ -68,10 +68,15 @@ Diuji 28 Desember 2026 dengan Claude Code 2.1.348, di folder percobaan di luar `
 - Claude Code membuat folder `.claude` di worktree dan di folder project.
 - `sandbox-exec` bawaan macOS bisa membatasi perintah yang dijalankan Nail sendiri: menulis hanya di folder tertentu, dan jaringan hanya ke Mac ini.
 
-**Belum terbukti, dan wajib dibuktikan di awal pembangunan:**
-1. Proses anak, seperti server yang dinyalakan agent, ikut berhenti saat Claude dihentikan. Percobaannya tidak menghasilkan jawaban.
-2. Penolakan baca seluruh home dengan pengecualian juga bekerja di `sandbox-exec`.
-3. Protokol izin di atas tidak ada di halaman dokumentasi yang dibaca, jadi bisa berubah antarversi. Nail memeriksanya dengan uji kecil saat versi Claude berganti. Kalau tidak cocok, Develop tidak dimulai dan alasannya tampil.
+**Tiga pembuktian di awal pembangunan**, 28 Desember 2026, dengan Claude Code 2.1.348 dan model Haiku:
+
+1. **Proses anak ikut berhenti: terbukti untuk dua bentuk yang diuji, dengan satu celah.** Server `node` yang dijalankan di depan dan lewat Bash latar belakang (`run_in_background`) sama-sama menjawab di port-nya sebelum Claude dihentikan. Setelah `stop()`, kedua port tertutup dalam 0,2 detik. Keduanya berada di grup proses lain, jadi menghentikan grup Claude saja tidak cukup; keturunannya dicatat dulu lewat `ps`.
+   **Celah:** server yang dinyalakan dengan `&` di dalam perintah (`node server.js &`) tetap hidup setelah `stop()`, di dua percobaan. Shell-nya sudah selesai, sehingga induknya menjadi `launchd` dan grupnya bukan grup Claude. Cara menanganinya belum diputuskan.
+2. **Penolakan baca seluruh home di `sandbox-exec`: terbukti, dengan satu tambahan.** `npm test`, `git status`, dan `swift build --disable-sandbox` berhasil di worktree dengan path berspasi. File lain di home, `.env` di folder project, dan daftar isi home ditolak. Hasilnya sama setelah tulis dibatasi ke worktree, cache, dan folder sementara, dan jaringan ke Mac ini.
+   - Deny lalu allow saja tidak cukup: `git` dan `swift` gagal karena folder induknya tidak bisa diperiksa. Setiap folder induk, dari home sampai worktree dan `.git`, perlu `(allow file-read-metadata (literal …))`. Ini tidak membuka daftar isi atau isi filenya.
+   - `HOME` harus menunjuk ke cache milik Nail. Dengan `HOME` asli, git berhenti karena `~/.gitconfig` tidak bisa dibaca.
+3. **Protokol izin: terbukti.** Jawaban `allow` membuat situsnya terbuka (HTTP 200) dan `deny` menolaknya. Rekamannya di `Tests/NailCoreTests/Fixtures/izin-claude.jsonl`. Isi `message` pada `deny` tidak sampai ke agent untuk izin situs; yang dilihatnya hanya "user denied".
+   Protokol ini tidak ada di halaman dokumentasi yang dibaca, jadi bisa berubah antarversi. Nail memeriksanya dengan uji kecil saat versi Claude berganti. Kalau tidak cocok, Develop tidak dimulai dan alasannya tampil.
 
 ## 6. Menyiapkan project
 

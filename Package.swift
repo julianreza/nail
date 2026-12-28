@@ -5,7 +5,8 @@ var products: [Product] = [.library(name: "NailCore", targets: ["NailCore"])]
 var dependencies: [Package.Dependency] = []
 var targets: [Target] = [
     .target(name: "NailCore"),
-    .testTarget(name: "NailCoreTests", dependencies: ["NailCore"]),
+    // Fixture dibaca lewat #filePath, jadi tidak ikut dibangun.
+    .testTarget(name: "NailCoreTests", dependencies: ["NailCore"], exclude: ["Fixtures"]),
 ]
 
 // App Mac dan penyimpanannya hanya bisa dibangun di macOS; tes NailCore tetap berjalan di Linux.
