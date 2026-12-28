@@ -158,7 +158,8 @@ import Testing
     }
 
     @Test func quotesInPathsDoNotEscapeTheProfile() async throws {
-        for name in ["a\") (allow default) (\"", "b\\", "c\\\") (allow default) (\"", "d\n(allow default)", "e'$(id)`id`", "é ;"] {
+        for name in ["a\") (allow default) (\"", "b\\", "c\\\") (allow default) (\"", "d\n(allow default)", "e'$(id)`id`", "é ;",
+                     "f\"\u{301}) (allow default) (", "g\\\u{301}"] {
             try await withPlace(worktree: name) { place in
                 await place.allows("echo isi > a.txt && git status --short", printing: "a.txt")
                 await place.refuses("cat \(quoted(place.project.path))/.env")
@@ -178,6 +179,53 @@ import Testing
             place.limits.toolFolders = [tool]
             await place.allows("\(quoted(tool.path))/alatku", printing: "alat jalan")
             await place.refuses("echo x >> \(quoted(tool.path))/alatku")
+        }
+    }
+
+    /// Folder alat yang terlalu luas, atau yang bisa diganti agent, tidak membuka apa pun.
+    @Test func overlappingToolFoldersOpenNothing() async throws {
+        try await withPlace { place in
+            let secret = "cat \(quoted(place.project.path))/.env", link = place.limits.worktree.appendingPathComponent("alat")
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: place.other)
+            for tool in [place.base, place.project, URL(fileURLWithPath: place.home), URL(fileURLWithPath: "/"), link] {
+                var wide = place
+                wide.limits.toolFolders = [tool]
+                await wide.refuses(secret)
+                await wide.refuses("cat \(quoted(place.other.path))/a.txt")
+                #expect(wide.limits.claudeSettings == place.limits.claudeSettings, "\(tool.path)")
+            }
+        }
+    }
+
+    /// Folder induk worktree yang ikut bisa ditulis tidak bisa dipindahkan lalu diganti symlink.
+    @Test func parentOfTheWorktreeCannotBeMoved() async throws {
+        try await withPlace { place in
+            var wide = place
+            wide.limits.cache = place.base.appendingPathComponent("luas")
+            let trees = wide.limits.cache.appendingPathComponent("pohon")
+            wide.limits.worktree = trees.appendingPathComponent("wt")
+            try FileManager.default.createDirectory(at: wide.limits.worktree, withIntermediateDirectories: true)
+            await wide.allows("echo x > a.txt")
+            await wide.refuses("mv \(quoted(trees.path)) \(quoted(trees.path + "2"))")
+        }
+    }
+
+    @Test func ownersTerminalsAreClosed() async throws {
+        try await withPlace { place in
+            let owner = posix_openpt(O_RDWR | O_NOCTTY)
+            try #require(owner >= 0 && grantpt(owner) == 0 && unlockpt(owner) == 0)
+            defer { close(owner) }
+            let name = String(cString: try #require(ptsname(owner)))
+            let terminal = open(name, O_RDWR | O_NOCTTY)
+            try #require(terminal >= 0)
+            defer { close(terminal) }
+            #expect(write(owner, "ketikan\n", 8) == 8)
+            for network in [SandboxNetwork.local, .open] {
+                await place.refuses("head -1 < \(name)", network: network)
+                await place.refuses("echo x > \(name)", network: network)
+            }
+            // Terminal buatan perintahnya sendiri tetap jalan.
+            await place.allows("/usr/bin/script -q /dev/null /bin/echo jalan", printing: "jalan")
         }
     }
 

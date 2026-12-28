@@ -32,7 +32,7 @@ public struct SandboxLimits: Sendable, Equatable {
                 "allowWrite": [worktree, cache],
                 "denyWrite": [git],
                 "denyRead": ["~/"],
-                "allowRead": [worktree, git, cache, "~/.gitconfig"] + toolFolders.map(Self.resolved),
+                "allowRead": [worktree, git, cache, "~/.gitconfig"] + openTools,
             ],
             "network": ["allowedDomains": sites, "allowLocalBinding": true],
         ] as [String: Any]]
@@ -50,6 +50,30 @@ public struct SandboxLimits: Sendable, Equatable {
             "COREPACK_HOME": "corepack", "PUB_CACHE": "pub", "GRADLE_USER_HOME": "gradle", "CLANG_MODULE_CACHE_PATH": "clang",
             "XDG_CACHE_HOME": "xdg",
         ].mapValues { "\(cache)/\($0)" }
+    }
+
+    /// Folder alat yang dibuka. Yang memuat home atau project, atau yang berada di dalam project, worktree, atau cache, dilewati:
+    /// membukanya ikut membuka `.env` pemilik, dan yang berada di tempat agent menulis bisa diganti symlink.
+    fileprivate var openTools: [String] {
+        let writable = [Self.owned(worktree), Self.owned(cache)]
+        let project = (Self.resolved(gitDirectory) as NSString).deletingLastPathComponent
+        let home = Self.resolved(FileManager.default.homeDirectoryForCurrentUser)
+        // Disk Mac biasanya tidak membedakan huruf besar dan kecil.
+        func contains(_ folder: String, _ path: String) -> Bool {
+            "\(path.lowercased())/".hasPrefix(folder == "/" ? "/" : "\(folder.lowercased())/")
+        }
+        return toolFolders.compactMap { tool in
+            let real = Self.resolved(tool)
+            guard ![home, project].contains(where: { contains(real, $0) }), !writable.contains(where: { contains(real, $0) }),
+                  !(writable + [project]).contains(where: { contains($0, real) }) else { return nil }
+            // Setiap folder di jalurnya diperiksa, karena symlink di worktree bisa menunjuk ke luar.
+            var folder = tool.standardizedFileURL
+            while folder.path != "/" {
+                if writable.contains(where: { contains($0, Self.owned(folder)) }) { return nil }
+                folder.deleteLastPathComponent()
+            }
+            return real
+        }
     }
 
     /// Path aslinya. Sandbox mencocokkan path setelah symlink diselesaikan, jadi `/tmp` tidak pernah cocok tetapi `/private/tmp` cocok.
@@ -109,7 +133,7 @@ public func sandboxedProcess(_ command: String, limits: SandboxLimits, network: 
     // Dibuat dari dalam sandbox, supaya symlink yang ditaruh di cache tidak membawa Nail menulis ke tempat lain.
     var script = "/bin/mkdir -p -- \"$HOME\" \"$TMPDIR\"\n"
     // `/etc/zprofile` memindahkan folder sistem ke depan PATH, sehingga alat pilihan pemilik bisa tertukar.
-    if let path = environment["PATH"] { script += "PATH='\(path.replacingOccurrences(of: "'", with: "'\\''"))'\n" }
+    if let path = environment["PATH"] { script += "PATH='\(path.replacingOccurrences(of: "'", with: "'\\''", options: .literal))'\n" }
     return ManagedProcess(URL(fileURLWithPath: "/usr/bin/sandbox-exec"),
                           ["-p", profile(limits, network), "/bin/zsh", "-lc", script + command],
                           in: URL(fileURLWithPath: SandboxLimits.owned(limits.worktree)),
@@ -120,7 +144,7 @@ public func sandboxedProcess(_ command: String, limits: SandboxLimits, network: 
 /// Layanan sistem yang tidak disebut ikut tertutup: launchd, membuka app, AppleScript, Keychain, dan clipboard.
 private func profile(_ limits: SandboxLimits, _ network: SandboxNetwork) -> String {
     let worktree = SandboxLimits.owned(limits.worktree), cache = SandboxLimits.owned(limits.cache)
-    let git = SandboxLimits.resolved(limits.gitDirectory), tools = limits.toolFolders.map(SandboxLimits.resolved)
+    let git = SandboxLimits.resolved(limits.gitDirectory), tools = limits.openTools
     let project = (git as NSString).deletingLastPathComponent
     let home = SandboxLimits.resolved(FileManager.default.homeDirectoryForCurrentUser)
     let writable = filter("subpath", [worktree, cache])
@@ -142,13 +166,16 @@ private func profile(_ limits: SandboxLimits, _ network: SandboxNetwork) -> Stri
         ; Di luar home, folder project, disk lain, dan folder sementara bersama, isinya milik sistem dan boleh dibaca.
         (allow file-read*)
         (deny file-read* \(filter("subpath", [home, project, "/Users", "/Volumes", "/private/tmp", "/private/var/tmp", "/private/var/folders"])))
+        ; Terminal, port serial, disk mentah, dan lalu lintas jaringan bisa dibaca setiap program milik pengguna yang sama.
+        ; Ketikan pemilik, termasuk password, ada di terminalnya.
+        (deny file-read* (regex #"^/dev/(ttys[0-9]|pty|tty\\.|cu\\.|bpf|r?disk|console|auditpipe)"))
         ; Git dan Swift memeriksa setiap folder induk. Ini tidak membuka daftar isinya.
         (allow file-read-metadata \(filter("literal", ["/private/tmp"] + ([worktree, cache, git] + tools).flatMap(ancestors))))
         (allow file-read* \(filter("subpath", [git] + tools)))
         (allow file-read* file-write* file-link \(writable))
         (allow network-bind network-inbound network-outbound \(writable))
-        ; Penghubung Swift tidak melihat TMPDIR dan memakai /tmp. Namanya acak dan daftar isi /tmp tertutup,
-        ; jadi milik program lain tidak bisa ditebak.
+        ; Penghubung Swift tidak melihat TMPDIR dan memakai /tmp. Folder ini bersama: di jaringan terbuka, FSEvents
+        ; memperlihatkan namanya, jadi build Swift project lain bisa dibaca dan diubah.
         (allow file-read* file-write* (regex #"^/private/tmp/TemporaryDirectory\\.[A-Za-z0-9]+(/|$)"))
 
         (allow file-write-data file-ioctl
@@ -161,7 +188,7 @@ private func profile(_ limits: SandboxLimits, _ network: SandboxNetwork) -> Stri
         ; Yang dipindahkan atau diganti symlink akan membuka tujuannya di perintah berikutnya.
         (deny file-write-create file-write-unlink \(filter("literal", [worktree, cache])))
         (deny file-write* file-link \(filter("subpath", [git])))
-        (deny file-write-unlink \(filter("literal", ancestors(git))))
+        (deny file-write-unlink \(filter("literal", [git, worktree, cache].flatMap(ancestors))))
 
         \(rules(for: network))
         """
@@ -188,7 +215,9 @@ private func rules(for network: SandboxNetwork) -> String {
 
 private func filter(_ kind: String, _ paths: [String]) -> String {
     paths.map { path in
-        let escaped = path.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        // Tanpa `.literal`, tanda kutip yang diikuti aksen dianggap huruf lain dan terlewat.
+        let escaped = path.replacingOccurrences(of: "\\", with: "\\\\", options: .literal)
+            .replacingOccurrences(of: "\"", with: "\\\"", options: .literal)
         return "(\(kind) \"\(escaped)\")"
     }.joined(separator: " ")
 }
