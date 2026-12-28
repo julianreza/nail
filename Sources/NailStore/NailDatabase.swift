@@ -87,6 +87,50 @@ public final class NailDatabase: Sendable {
         }
     }
 
+    // MARK: - Project nyata
+
+    public func profile(for path: String) throws -> ProjectProfile? {
+        try queue.read { db in
+            try Data.fetchOne(db, sql: "SELECT body FROM profile WHERE path = ?", arguments: [path])
+        }.map { try JSONDecoder().decode(ProjectProfile.self, from: $0) }
+    }
+
+    public func save(_ profile: ProjectProfile, for path: String) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let body = try encoder.encode(profile)
+        try queue.write { db in
+            try db.execute(sql: """
+                INSERT INTO profile (path, body) VALUES (?, ?) ON CONFLICT DO UPDATE SET body = excluded.body
+                """, arguments: [path, body])
+        }
+    }
+
+    /// Proses yang belum dicatat berhenti. Setelah Nail mati mendadak, isinya yang mungkin masih berjalan.
+    public func processes() throws -> [ProcessMark] {
+        try queue.read { db in
+            try Row.fetchAll(db, sql: "SELECT * FROM process").map { row in
+                ProcessMark(pid: try row.decode(forColumn: "pid"),
+                            startedAt: Date(timeIntervalSinceReferenceDate: try row.decode(forColumn: "startedAt")),
+                            marker: try row.decode(forColumn: "marker"))
+            }
+        }
+    }
+
+    public func remember(_ mark: ProcessMark) throws {
+        try queue.write { db in
+            try db.execute(sql: "INSERT OR REPLACE INTO process (pid, startedAt, marker) VALUES (?, ?, ?)",
+                           arguments: [mark.pid, mark.startedAt.timeIntervalSinceReferenceDate, mark.marker])
+        }
+    }
+
+    public func forget(_ mark: ProcessMark) throws {
+        try queue.write { db in
+            try db.execute(sql: "DELETE FROM process WHERE pid = ? AND startedAt = ?",
+                           arguments: [mark.pid, mark.startedAt.timeIntervalSinceReferenceDate])
+        }
+    }
+
     /// Alur tersimpan yang tidak bisa dibaca adalah satu-satunya salinan buatan pemilik, jadi isinya
     /// disalin dulu sebelum diganti. Salinan lama tidak pernah ditimpa.
     private func keepDamagedWorkflows(in db: Database) throws {

@@ -16,6 +16,10 @@ public struct ProcessMark: Codable, Sendable, Hashable {
     public var marker: String?
 
     static let variable = "NAIL_TURN"
+
+    public init(pid: Int32, startedAt: Date, marker: String? = nil) {
+        (self.pid, self.startedAt, self.marker) = (pid, startedAt, marker)
+    }
 }
 
 /// Satu proses beserta anaknya. Bisa dihentikan dari thread mana pun, juga sebelum sempat mulai.

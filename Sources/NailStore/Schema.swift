@@ -79,6 +79,19 @@ enum Schema {
                 t.column("isFullyMarked", .boolean).notNull()
             }
         }
+        migrator.registerMigration("v3") { db in
+            // Tidak merujuk ke `project`: profil tetap ada kalau project dikeluarkan dari daftar lalu dimasukkan lagi.
+            try db.create(table: "profile") { t in
+                t.primaryKey("path", .text)
+                t.column("body", .blob).notNull()
+            }
+            try db.create(table: "process") { t in
+                t.column("pid", .integer).notNull()
+                t.column("startedAt", .double).notNull()
+                t.column("marker", .text)
+                t.primaryKey(["pid", "startedAt"])
+            }
+        }
         return migrator
     }
 }

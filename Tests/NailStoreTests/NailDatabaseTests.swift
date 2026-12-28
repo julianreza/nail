@@ -31,6 +31,51 @@ private let fileName = "nail.sqlite"
         #expect(loaded.folders.isEmpty && loaded.jobs.isEmpty && loaded.unreadable == 0)
     }
 
+    @Test func profileSurvivesReopening() throws {
+        let state = try TempFolder()
+        var profile = ProjectProfile(setup: "npm ci", test: "npm test", copiedFiles: [".env"], testsOneByOne: true)
+        do {
+            let database = try NailDatabase(directory: state.url)
+            #expect(try database.profile(for: "/kasir") == nil)
+            try database.save(profile, for: "/kasir")
+            profile.sites = ["example.com"]
+            try database.save(profile, for: "/kasir")
+        }
+        let database = try NailDatabase(directory: state.url)
+        #expect(try database.profile(for: "/kasir") == profile && database.profile(for: "/lain") == nil)
+    }
+
+    @MainActor @Test func versionTwoDatabaseOpens() async throws {
+        let state = try TempFolder(), project = try TempFolder()
+        let runner = await sampleRunner(folder: project.url), folder = ProjectFolder(name: "kasir", path: "/kasir")
+        do {
+            let queue = try DatabaseQueue(path: state.url.appendingPathComponent(fileName).path)
+            try Schema.migrator.migrate(queue, upTo: "v2")
+            try await queue.write { [saved = runner.saved] db in
+                try NailDatabase.write(saved, to: db)
+                try NailDatabase.write([folder], to: db)
+            }
+        }
+        let database = try NailDatabase(directory: state.url), loaded = try database.load()
+        #expect(try loaded.folders == [folder] && loaded.jobs.map { try $0.parts().id } == [runner.id] && loaded.unreadable == 0)
+        #expect(try database.processes().isEmpty)
+    }
+
+    @Test func processesAreForgotten() throws {
+        let state = try TempFolder()
+        let first = ProcessMark(pid: 7, startedAt: Date(timeIntervalSinceReferenceDate: 100.25), marker: "a")
+        // Nomor yang sama dipakai ulang oleh proses lain.
+        let second = ProcessMark(pid: 7, startedAt: Date(timeIntervalSinceReferenceDate: 200))
+        do {
+            let database = try NailDatabase(directory: state.url)
+            for mark in [first, second, first] { try database.remember(mark) }
+        }
+        let database = try NailDatabase(directory: state.url)
+        #expect(try Set(database.processes()) == [first, second])
+        try database.forget(first)
+        #expect(try database.processes() == [second])
+    }
+
     @Test func projectsKeepTheirOrderAndRemovedOnesGo() throws {
         let state = try TempFolder()
         let database = try NailDatabase(directory: state.url)
