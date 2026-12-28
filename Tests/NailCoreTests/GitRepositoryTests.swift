@@ -4,6 +4,14 @@ import Testing
 
 /// Berurutan, karena puluhan git sekaligus mengganggu tes lain yang bergantung pada waktu.
 @Suite(.serialized) struct GitRepositoryTests {
+    /// `GIT_CONFIG_GLOBAL` tidak mencakup `~/.config/git/ignore` dan `attributes`.
+    @Test func machineFilesAreNotRead() async throws {
+        try await withRepo { repo in
+            let attributes = try await repo.git("var", "GIT_ATTR_GLOBAL")
+            #expect(attributes.hasPrefix(repo.base.path))
+        }
+    }
+
     // MARK: Syarat folder
 
     @Test func problemsAreNamed() async throws {
@@ -97,6 +105,28 @@ import Testing
             await #expect(throws: GitIssue.notTheRoot) {
                 try await GitRepository.prepare(at: repo.root.appendingPathComponent("sub"))
             }
+        }
+    }
+
+    /// HEAD yang rusak bukan berarti belum ada commit: `prepare` akan memasukkan semua pekerjaan pemilik.
+    @Test func damagedHeadIsNotAFirstCommit() async throws {
+        try await withRepo { repo in
+            try repo.write("a.txt", "belum di-commit\n")
+            try repo.write("baru.txt", "baru")
+            let healthy = try repo.read(".git/refs/heads/main")
+            for (file, damage) in [("refs/heads/main", "rusak\n"), ("refs/heads/main", ""),
+                                   ("refs/heads/main", String(repeating: "1", count: 40) + "\n"), ("HEAD", "rusak\n")] {
+                try repo.write(".git/\(file)", damage)
+                let before = try repo.listing(repo.root), index = try Data(contentsOf: repo.root.appendingPathComponent(".git/index"))
+                #expect(await GitRepository.issue(at: repo.root) != .noCommit)
+                await #expect(throws: GitFailure.self) { try await GitRepository.prepare(at: repo.root) }
+                #expect(try repo.listing(repo.root) == before)
+                #expect(try Data(contentsOf: repo.root.appendingPathComponent(".git/index")) == index)
+                #expect(try repo.read(".git/\(file)") == damage)
+                try repo.write(".git/refs/heads/main", healthy)
+                try repo.write(".git/HEAD", "ref: refs/heads/main\n")
+            }
+            #expect(await GitRepository.issue(at: repo.root) == nil)
         }
     }
 
@@ -328,6 +358,109 @@ import Testing
             try FileManager.default.removeItem(at: folder)
             try await repo.nail.removeWorktree(folder)
             try await repo.nail.addWorktree(folder, branch: "T01")
+
+            // Setelan pemilik bisa membuat git menulis path relatif.
+            try await repo.git("config", "worktree.useRelativePaths", "true")
+            let relative = try await repo.ticket("T02")
+            #expect(try repo.read(".git", in: relative).hasPrefix("gitdir: ../"))
+            try repo.write("a.txt", "ubah\n", in: relative)
+            #expect(try await repo.nail.commit(relative, message: "x", excluding: []) != nil)
+        }
+    }
+
+    /// Semua worktree punya repo yang sama, jadi `.git` yang diarahkan ke tetangganya harus dikenali sendiri.
+    @Test func redirectedWorktreesAreRefused() async throws {
+        try await withRepo { repo in
+            let one = try await repo.ticket("T01"), two = try await repo.ticket("T02")
+            let start = try await repo.nail.head("T01")
+            try repo.write("a.txt", "maju\n")
+            try repo.write("lain.txt", "lain")
+            let next = try #require(try await repo.nail.commit(repo.root, message: "maju", excluding: []))
+            try repo.write("a.txt", "dua\n", in: two)
+            _ = try await repo.nail.commit(two, message: "dua", excluding: [])
+            for folder in [repo.root, two] { try repo.write("belum.txt", "belum", in: folder) }
+
+            let link = one.appendingPathComponent(".git"), original = try repo.read(".git", in: one)
+            let common = repo.root.appendingPathComponent(".git"), aside = repo.base.appendingPathComponent("T01-asli")
+            let files = FileManager.default
+            let redirects: [(String, () throws -> Void)] = [
+                ("folder project", { try repo.write(".git", "gitdir: \(common.path)\n", in: one) }),
+                ("T02", { try repo.write(".git", "gitdir: \(common.path)/worktrees/T02\n", in: one) }),
+                ("symlink ke repo", { try files.createSymbolicLink(at: link, withDestinationURL: common) }),
+                ("symlink ke T02", { try files.createSymbolicLink(at: link, withDestinationURL: two.appendingPathComponent(".git")) }),
+                ("hard link ke T02", { try files.linkItem(at: two.appendingPathComponent(".git"), to: link) }),
+                ("folder palsu", {
+                    try repo.write(".git/HEAD", "ref: refs/heads/main\n", in: one)
+                    try repo.write(".git/commondir", common.path + "\n", in: one)
+                    try repo.write(".git/gitdir", link.path + "\n", in: one)
+                    try files.copyItem(at: common.appendingPathComponent("index"), to: link.appendingPathComponent("index"))
+                }),
+                ("folder menjadi symlink", {
+                    try files.moveItem(at: one, to: aside)
+                    try files.createSymbolicLink(at: one, withDestinationURL: two)
+                }),
+            ]
+            let operations: [(String, () async throws -> Void)] = [
+                ("commit", { _ = try await repo.nail.commit(one, message: "x", excluding: []) }),
+                ("merge", { _ = try await repo.nail.merge("main", into: one, keepConflict: true) }),
+                ("restore", { try await repo.nail.restore(["a.txt"], to: start, in: one) }),
+                ("reset", { try await repo.nail.reset(one, to: start, keepingAs: "x") }),
+                ("removeWorktree", { try await repo.nail.removeWorktree(one) }),
+            ]
+            func snapshot() async throws -> [String] {
+                var result = [try await repo.git("for-each-ref"), try await repo.git("worktree", "list", "--porcelain")]
+                for folder in [repo.root, two] {
+                    result += [try await repo.git("status", "--porcelain", in: folder), try repo.read("a.txt", in: folder),
+                               try repo.read("belum.txt", in: folder)]
+                }
+                return result
+            }
+            let before = try await snapshot()
+            for (redirect, apply) in redirects {
+                try files.removeItem(at: link)
+                try apply()
+                if redirect != "folder menjadi symlink" { try repo.write("a.txt", "agent\n", in: one) }
+                for (operation, run) in operations {
+                    await #expect(throws: GitFailure.self, "\(operation): \(redirect)") { try await run() }
+                    try #require(try await snapshot() == before, "\(operation): \(redirect)")
+                }
+                if redirect == "folder menjadi symlink" {
+                    try files.removeItem(at: one)
+                    try files.moveItem(at: aside, to: one)
+                    try repo.write(".git", original, in: one)
+                } else {
+                    #expect(try repo.read("a.txt", in: one) == "agent\n")
+                }
+            }
+            #expect(try await repo.nail.head("main") == next)
+            try await repo.nail.reset(one, to: start, keepingAs: "x")
+        }
+    }
+
+    /// `.git` yang diganti setelah diperiksa. Filter dipakai di sini karena berjalan di tengah perintah.
+    @Test func worktreeRedirectedMidwayStaysOnItsBranch() async throws {
+        try await withRepo { repo in
+            let folder = try await repo.ticket("T01")
+            let start = try await repo.nail.head("main"), original = try repo.read(".git", in: folder)
+            let redirect = repo.base.appendingPathComponent("alihkan")
+            try Data("gitdir: \(repo.root.path)/.git\n".utf8).write(to: redirect)
+            try await repo.git("config", "filter.alih.clean", "cp '\(redirect.path)' .git; cat")
+            try repo.write(".git/info/attributes", "a.txt filter=alih\n")
+
+            try repo.write("a.txt", "agent\n", in: folder)
+            let commit = try #require(try await repo.nail.commit(folder, message: "x", excluding: []))
+            #expect(try repo.read(".git", in: folder) != original)
+            #expect(try await repo.nail.head("main") == start)
+            #expect(try await repo.nail.head("T01") == commit)
+
+            try repo.write(".git", original, in: folder)
+            try repo.write("a.txt", "agent lagi\n", in: folder)
+            try await repo.nail.reset(folder, to: start, keepingAs: "x")
+            #expect(try repo.read(".git", in: folder) != original)
+            #expect(try await repo.nail.head("main") == start)
+            #expect(try await repo.nail.head("T01") == start)
+            #expect(try repo.read("a.txt", in: folder) == "awal\n" && repo.read("a.txt") == "awal\n")
+            #expect(try await repo.git("show", "refs/nail/cadangan/x:a.txt") == "agent lagi\n")
         }
     }
 
@@ -359,6 +492,33 @@ import Testing
             #expect(try await repo.git("rev-list", "--parents", "-n1", commit, in: one).split(separator: " ").count == 3)
             #expect(try await repo.nail.contains("T02", in: "T01"))
             #expect(try await repo.git("show", "\(commit):a.txt", in: one) == "satu dan dua\n")
+        }
+    }
+
+    /// Agent yang menjalankan `git add -A` di tengah penggabungan ikut memasukkan file yang disalin.
+    @Test func stagedCopiedFilesStayOutOfMergeCommits() async throws {
+        try await withRepo { repo in
+            let one = try await repo.stagedMerge()
+            let commit = try #require(try await repo.nail.commit(one, message: "selesai", excluding: TestRepo.copied))
+            #expect(try await repo.git("rev-list", "--parents", "-n1", commit).split(separator: " ").count == 3)
+            try await repo.expectMergeWithoutCopies(commit)
+            #expect(try repo.read(".env", in: one) == "KUNCI" && repo.read("docs/ai/diubah.md", in: one) == "KUNCI")
+            #expect(try await repo.nail.uncommitted(at: one).map(\.path) == [".env"])
+        }
+    }
+
+    /// Bentrok yang diganti folder berisi file yang disalin.
+    @Test(arguments: [false, true]) func copiedFilesInPlaceOfAConflictStayOut(isStaged: Bool) async throws {
+        try await withRepo { repo in
+            let (one, _) = try await repo.conflict()
+            _ = try await repo.nail.merge("T02", into: one, keepConflict: true)
+            try FileManager.default.removeItem(at: one.appendingPathComponent("a.txt"))
+            try repo.write("a.txt/.env", "KUNCI", in: one)
+            try repo.write("a.txt/isi.txt", "isi", in: one)
+            if isStaged { try await repo.git("add", "-A", in: one) }
+            let commit = try #require(try await repo.nail.commit(one, message: "x", excluding: ["a.txt/.env"]))
+            #expect(try await repo.git("ls-tree", "-r", "--name-only", commit) == "a.txt/isi.txt\n")
+            #expect(try repo.read("a.txt/.env", in: one) == "KUNCI")
         }
     }
 
@@ -620,6 +780,20 @@ import Testing
         }
     }
 
+    @Test func resetLeavesStagedCopiedFilesDuringAMerge() async throws {
+        try await withRepo { repo in
+            let one = try await repo.stagedMerge()
+            let head = try await repo.nail.head("T01")
+            try await repo.nail.reset(one, to: head, keepingAs: "x", excluding: TestRepo.copied)
+            try await repo.expectMergeWithoutCopies("refs/nail/cadangan/x")
+            #expect(try repo.read(".env", in: one) == "KUNCI" && repo.read("docs/ai/diubah.md", in: one) == "KUNCI")
+            #expect(try repo.read("a.txt", in: one) == "satu\n" && repo.read("docs/ai/bentrok.md", in: one) == "satu\n")
+            #expect(try repo.read("docs/ai/hapus.md", in: one) == "satu\n" && !repo.exists("docs/ai/bawaan.md", in: one))
+            #expect(try await repo.nail.head("T01") == head)
+            #expect(try await repo.git("status", "--porcelain", "--untracked-files=all", in: one) == "?? .env\n?? docs/ai/diubah.md\n")
+        }
+    }
+
     // MARK: Memajukan branch tujuan
 
     @Test func forwardMovesOnlyACleanTarget() async throws {
@@ -804,6 +978,35 @@ private struct TestRepo: Sendable {
         return (one, two)
     }
 
+    static let copied = [".env", "docs/ai"]
+
+    /// Penggabungan T02 ke T01 yang bentroknya sudah diselesaikan lalu dimasukkan semuanya ke index, beserta file yang disalin.
+    func stagedMerge() async throws -> URL {
+        let one = try await ticket("T01"), two = try await ticket("T02")
+        for (folder, text) in [(one, "satu\n"), (two, "dua\n")] {
+            for name in ["a.txt", "docs/ai/bentrok.md", "docs/ai/hapus.md"] { try write(name, text, in: folder) }
+        }
+        for name in ["docs/ai/bawaan.md", "docs/ai/diubah.md"] { try write(name, "dua\n", in: two) }
+        _ = try await nail.commit(one, message: "satu", excluding: [])
+        _ = try await nail.commit(two, message: "dua", excluding: [])
+        #expect(try await nail.merge("T02", into: one, keepConflict: true) == .conflicted)
+        for name in ["a.txt", "docs/ai/bentrok.md"] { try write(name, "selesai\n", in: one) }
+        try FileManager.default.removeItem(at: one.appendingPathComponent("docs/ai/hapus.md"))
+        for name in [".env", "docs/ai/diubah.md"] { try write(name, "KUNCI", in: one) }
+        try await git("add", "-A", in: one)
+        return one
+    }
+
+    /// Penyelesaian bentrok dan yang dibawa penggabungan ada di `commit`; isi buatan sendiri tidak.
+    func expectMergeWithoutCopies(_ commit: String) async throws {
+        #expect(try await git("ls-tree", "-r", "--name-only", commit)
+                == "a.txt\ndocs/ai/bawaan.md\ndocs/ai/bentrok.md\ndocs/ai/diubah.md\n")
+        #expect(try await git("show", "\(commit):a.txt") == "selesai\n")
+        #expect(try await git("show", "\(commit):docs/ai/bentrok.md") == "selesai\n")
+        #expect(try await git("show", "\(commit):docs/ai/diubah.md") == "dua\n")
+        #expect(try await !reachableContents().contains("KUNCI"))
+    }
+
     /// Isi semua objek yang bisa dicapai dari ref mana pun.
     func reachableContents() async throws -> String {
         let objects = try await git("rev-list", "--objects", "--no-object-names", "--all").split(separator: "\n").map(String.init)
@@ -835,7 +1038,7 @@ private func withRepo(identity: String = "[user]\nname = Uji\nemail = uji@contoh
     let base = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("nail-tes-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: base) }
     let config = base.appendingPathComponent("gitconfig")
-    let environment = ["GIT_CONFIG_GLOBAL": config.path, "GIT_CONFIG_SYSTEM": "/dev/null"]
+    let environment = ["GIT_CONFIG_GLOBAL": config.path, "GIT_CONFIG_SYSTEM": "/dev/null", "XDG_CONFIG_HOME": base.path]
     let repo = TestRepo(base: base, environment: environment)
     try repo.write("a.txt", "awal\n")
     try Data(identity.utf8).write(to: config)

@@ -41,20 +41,30 @@ public enum ForwardBlock: Error, Equatable, Sendable {
 /// Membatalkan Task tidak memotong git di tengah jalan, supaya folder tidak tertinggal setengah jadi.
 /// Operasi yang mengubah repo harus diantrekan pemanggilnya.
 public struct GitRepository: Sendable {
-    private let root: URL
+    /// Folder yang sudah diperiksa. Selain folder project, hanya `verify` yang membuatnya, dan lokasi repo-nya diberikan ke
+    /// setiap perintah: `.git` di folder itu bisa diganti agent kapan saja, jadi git tidak boleh mencarinya lagi.
+    private struct Place {
+        let url: URL
+        var environment: [String: String] = [:]
+    }
 
-    public init(root: URL) { self.root = root }
+    private let root: Place
+
+    public init(root: URL) { self.root = Place(url: root) }
 
     // MARK: Menyiapkan folder
 
     public static func issue(at root: URL) async -> GitIssue? {
         let repo = GitRepository(root: root)
-        guard let place = try? await repo.lines(["rev-parse", "--is-inside-work-tree", "--show-prefix"], in: root),
+        guard let place = try? await repo.lines(["rev-parse", "--is-inside-work-tree", "--show-prefix"], in: repo.root),
               place.first == "true" else { return .notARepository }
         guard place.dropFirst().allSatisfy(\.isEmpty) else { return .notTheRoot }
-        guard let head = try? await repo.head("HEAD") else { return .noCommit }
+        guard let head = try? await repo.head("HEAD") else {
+            // HEAD yang rusak bukan berarti belum ada commit.
+            return (try? await repo.isUnborn()) == true ? .noCommit : .notARepository
+        }
         guard (try? await repo.currentBranch()) != nil else { return .detached }
-        guard let tree = try? await repo.names(["ls-tree", "-r", "-z", head], in: root) else { return .notARepository }
+        guard let tree = try? await repo.names(["ls-tree", "-r", "-z", head], in: repo.root) else { return .notARepository }
         return tree.contains { $0.hasPrefix("160000 ") } ? .hasSubmodules : nil
     }
 
@@ -67,38 +77,45 @@ public struct GitRepository: Sendable {
             // Repo sementara di luar folder, supaya aturan .gitignore dibaca git sendiri.
             return try await withTemporaryFolder { temporary in
                 let place = ["GIT_DIR": temporary.appendingPathComponent("repo").path, "GIT_WORK_TREE": root.path]
-                try await repo.change(["init", "-q"], in: root, environment: place)
-                return try await repo.names(list, in: root, environment: place).sorted()
+                try await repo.change(["init", "-q"], in: repo.root, environment: place)
+                return try await repo.names(list, in: repo.root, environment: place).sorted()
             }
         }
-        let gone = Set(try await repo.names(["ls-files", "-z", "--deleted"], in: root))
-        return Set(try await repo.names(list + ["--cached"], in: root)).subtracting(gone).sorted()
+        let gone = Set(try await repo.names(["ls-files", "-z", "--deleted"], in: repo.root))
+        return Set(try await repo.names(list + ["--cached"], in: repo.root)).subtracting(gone).sorted()
     }
 
     /// Membuat repo dan commit pertamanya. Aman diulang; project yang sudah punya commit tidak disentuh.
     public static func prepare(at root: URL) async throws {
         let repo = GitRepository(root: root)
         let isNew = try await repo.needsInit()
-        if !isNew, (try? await repo.head("HEAD")) != nil { return }
+        if !isNew, try await !repo.isUnborn() { return }
         guard try await !filesForFirstCommit(at: root).contains(where: { $0.hasSuffix("/") }) else { throw GitIssue.hasSubmodules }
-        if isNew { try await repo.change(["init", "-q", "-b", "main"], in: root) }
-        try await repo.change(["add", "-A", "--", "."], in: root)
-        try await repo.change(commitArguments("Mulai memakai git") + ["--allow-empty"], in: root,
-                              environment: repo.identity(in: root))
+        if isNew { try await repo.change(["init", "-q", "-b", "main"], in: repo.root) }
+        try await repo.change(["add", "-A", "--", "."], in: repo.root)
+        try await repo.change(commitArguments("Mulai memakai git") + ["--allow-empty"], in: repo.root,
+                              environment: repo.identity(in: repo.root))
     }
 
     /// Salah kalau repo-nya sudah ada tetapi belum punya commit.
     private func needsInit() async throws -> Bool {
-        switch await Self.issue(at: root) {
+        switch await Self.issue(at: root.url) {
         case .notARepository:
             // Repo yang rusak tidak dibuat ulang.
-            guard fileType(at: root.appendingPathComponent(".git")) == nil else {
+            guard fileType(at: root.url.appendingPathComponent(".git")) == nil else {
                 throw GitFailure(command: "init", output: ".git sudah ada, tetapi tidak bisa dibaca")
             }
             return true
         case .notTheRoot: throw GitIssue.notTheRoot
         default: return false
         }
+    }
+
+    /// Benar hanya kalau branch yang terbuka pasti belum ada. Ref yang rusak atau tidak bisa dibaca melempar.
+    private func isUnborn() async throws -> Bool {
+        let branch = try await git(["symbolic-ref", "-q", "HEAD"], in: root, accepting: [0, 1])
+        guard branch.status == 0 else { return false }
+        return try await git(["show-ref", "--exists", branch.text], in: root, accepting: [0, 2]).status == 2
     }
 
     // MARK: Membaca
@@ -126,7 +143,7 @@ public struct GitRepository: Sendable {
 
     /// Perubahan yang belum di-commit, termasuk file baru. `docs/ai/` tidak dihitung.
     public func uncommitted(at folder: URL) async throws -> [FileChange] {
-        try await verify(folder)
+        let folder = try await verify(folder)
         return try await status(["."] + Self.leavingOut([Self.documents]), in: folder)
     }
 
@@ -148,9 +165,9 @@ public struct GitRepository: Sendable {
 
     /// File bentrok yang masih berisi tanda bentrok. Symlink tidak diikuti.
     public func conflictMarkers(in folder: URL) async throws -> [String] {
-        try await verify(folder)
+        let folder = try await verify(folder)
         return try await unmerged(in: folder).filter { path in
-            let file = folder.appendingPathComponent(path)
+            let file = folder.url.appendingPathComponent(path)
             guard fileType(at: file) == .typeRegular else { return false }
             return try Data(contentsOf: file, options: .mappedIfSafe).split(separator: UInt8(ascii: "\n")).contains { line in
                 [UInt8(ascii: "<"), UInt8(ascii: ">")].contains { mark in
@@ -184,6 +201,8 @@ public struct GitRepository: Sendable {
     /// Menghapus folder beserta isinya yang belum di-commit, seperti `.env` yang disalin. Folder project sendiri ditolak git.
     /// Folder yang sudah hilang tetap dicabut dari catatan git.
     public func removeWorktree(_ folder: URL) async throws {
+        // Folder yang diganti symlink membuat git menghapus worktree yang ditunjuknya.
+        if fileType(at: folder) != nil { _ = try await verify(folder) }
         try await change(["worktree", "remove", "--force", "--", folder.path], in: root)
     }
 
@@ -191,7 +210,7 @@ public struct GitRepository: Sendable {
 
     /// Nil kalau tidak ada yang berubah.
     public func commit(_ folder: URL, message: String, excluding: [String]) async throws -> String? {
-        try await verify(folder)
+        let folder = try await verify(folder)
         let merging = try await isMerging(folder)
         try await stage(folder, merging: merging, excluding: Self.cleaned(excluding))
 
@@ -201,21 +220,53 @@ public struct GitRepository: Sendable {
         return try await tip(of: folder)
     }
 
-    /// Memasukkan semua perubahan ke index, kecuali `excluding`.
-    private func stage(_ folder: URL, merging: Bool, excluding: [String], environment: [String: String] = [:]) async throws {
+    /// Memasukkan semua perubahan ke index, kecuali `excluding`, juga kalau sudah terlanjur di index.
+    ///
+    /// Selama penggabungan, `excluding` di index mengikuti hasil penggabungan git sendiri. Isi lain, termasuk ubahan pada file
+    /// yang dibawa penggabungan, tetap di folder saja. File bentrok berasal dari kedua branch, jadi penyelesaiannya
+    /// selalu ikut, baik sudah dimasukkan ke index maupun belum.
+    private func stage(_ folder: Place, merging: Bool, excluding: [String], environment: [String: String] = [:]) async throws {
+        var base = "HEAD", conflicts: Set<String> = []
         if merging {
-            // File bentrok berasal dari kedua branch, jadi penyelesaiannya ikut walaupun ada di `excluding`.
-            for batch in Self.batches(try await unmerged(in: folder, environment: environment)) {
-                try await change(["add", "-A", "--"] + batch, in: folder, environment: environment)
+            conflicts = Set(try await unmerged(in: folder, environment: environment))
+            if !excluding.isEmpty {
+                let result = try await mergeResult(in: folder)
+                base = result.tree
+                conflicts.formUnion(result.conflicts.filter { Self.isUnder(excluding, $0) })
             }
-        } else if !excluding.isEmpty {
-            try await change(["reset", "-q", "HEAD", "--"] + excluding.map(Self.literal), in: folder, environment: environment)
         }
+        if !excluding.isEmpty {
+            try await change(["reset", "-q", base, "--"] + excluding.map(Self.literal), in: folder, environment: environment)
+        }
+        // Bentrok yang dihapus atau diganti folder. Isi foldernya diperiksa di bawah seperti file baru lainnya.
+        let solved = conflicts.sorted().filter { Self.isPlain($0, in: folder.url) && fileType(at: folder.url.appendingPathComponent($0)) != nil }
+        for batch in Self.batches(conflicts.subtracting(solved).sorted()) {
+            try await change(["rm", "-q", "-r", "--cached", "--force", "--ignore-unmatch", "--"] + batch, in: folder, environment: environment)
+        }
+        for batch in Self.batches(solved) { try await change(["add", "--force", "--"] + batch, in: folder, environment: environment) }
+
         // Tidak memakai satu `add -A`: git menolak pengecualian yang juga diabaikan .gitignore.
         let scope = ["."] + Self.leavingOut(excluding)
         let new = try await untracked(scope, in: folder, environment: environment)
-        try await change(["add", "-u", "--"] + scope, in: folder, environment: environment)
+        // Git menganggapnya kesalahan kalau tidak ada file yang dikenal di sana.
+        if try await !names(["ls-files", "-z", "--"] + scope, in: folder, environment: environment).isEmpty {
+            try await change(["add", "-u", "--"] + scope, in: folder, environment: environment)
+        }
         for batch in Self.batches(new) { try await change(["add", "--"] + batch, in: folder, environment: environment) }
+    }
+
+    /// Hasil penggabungan yang sedang berjalan menurut git, dihitung ulang karena index mungkin sudah diubah agent.
+    private func mergeResult(in folder: Place) async throws -> (tree: String, conflicts: [String]) {
+        let other = try await git(["rev-parse", "--verify", "-q", "MERGE_HEAD"], in: folder).text
+        let output = try await change(["merge-tree", "--write-tree", "-z", "--name-only", "--no-messages", "--allow-unrelated-histories",
+                                       "HEAD", other], in: folder, accepting: [0, 1])
+        let fields = output.text.split(separator: "\0").map(String.init)
+        guard let tree = fields.first else { throw GitFailure(command: "merge-tree", output: output.log) }
+        return (tree, Array(fields.dropFirst()))
+    }
+
+    private static func isUnder(_ folders: [String], _ path: String) -> Bool {
+        folders.contains { path == $0 || path.hasPrefix($0 + "/") }
     }
 
     /// Tanpa garis miring di akhir dan tanpa yang kosong, yang bagi git berarti seluruh folder.
@@ -232,7 +283,7 @@ public struct GitRepository: Sendable {
     /// Dengan `keepConflict`, tanda bentrok dibiarkan di folder dan `commit` menyelesaikannya.
     /// Penggabungan lain yang belum selesai di folder itu tidak disentuh dan dianggap gagal.
     public func merge(_ ref: String, into folder: URL, keepConflict: Bool) async throws -> MergeOutcome {
-        try await verify(folder)
+        let folder = try await verify(folder)
         guard try await !isMerging(folder) else {
             throw GitFailure(command: "merge \(ref)", output: "penggabungan sebelumnya belum selesai")
         }
@@ -257,9 +308,9 @@ public struct GitRepository: Sendable {
 
     /// Mengembalikan `paths` ke isinya di `commit`. Yang tidak ada di sana dihapus. Folder ditolak.
     public func restore(_ paths: [String], to commit: String, in folder: URL) async throws {
-        try await verify(folder)
+        let folder = try await verify(folder)
         let commit = try await head(commit)
-        for path in paths where !Self.isPlain(path, in: folder) {
+        for path in paths where !Self.isPlain(path, in: folder.url) {
             throw GitFailure(command: "restore", output: "bukan file di folder ini: \(path)")
         }
         var known: Set<String> = []
@@ -272,7 +323,7 @@ public struct GitRepository: Sendable {
         }
         for path in new {
             // Menghapus symlink-nya sendiri, bukan tujuannya.
-            let file = folder.appendingPathComponent(path).path
+            let file = folder.url.appendingPathComponent(path).path
             guard unlink(file) == 0 || errno == ENOENT || errno == ENOTDIR else {
                 throw GitFailure(command: "unlink \(path)", output: String(cString: strerror(errno)))
             }
@@ -293,7 +344,7 @@ public struct GitRepository: Sendable {
     /// disalin, jadi ikut disimpan dan dikembalikan. Kalau `commit` butuh tempat yang dipakai file yang dikecualikan,
     /// misalnya file bernama sama dengan foldernya, semuanya ditolak sebelum ada yang berubah.
     public func reset(_ folder: URL, to commit: String, keepingAs name: String, excluding: [String] = []) async throws {
-        try await verify(folder)
+        let folder = try await verify(folder)
         let target = try await head(commit), current = try await tip(of: folder)
         let ref = "refs/nail/cadangan/\(name)"
         try await git(["check-ref-format", ref], in: root)
@@ -322,7 +373,7 @@ public struct GitRepository: Sendable {
             let added = Set(try await comparison(tree: saved, target).filter { $0.change.kind == .added }.map(\.change.path))
             var hidden: [String] = []
             for path in try await occupied(added.sorted(), in: folder, environment: index) {
-                guard excluding.contains(where: { path == $0 || path.hasPrefix($0 + "/") }) else { hidden.append(path); continue }
+                guard Self.isUnder(excluding, path) else { hidden.append(path); continue }
                 guard added.contains(path) else { throw GitFailure(command: "reset", output: "terhalang file yang dikecualikan: \(path)") }
                 kept.append(path)
             }
@@ -369,7 +420,7 @@ public struct GitRepository: Sendable {
         guard current == branch else { throw ForwardBlock.wrongBranch(current) }
         // Claude Code membuat `.claude` sendiri di folder project. Yang akan tertimpa tetap diperiksa di bawah.
         let claude = Set(try await names(["ls-files", "-z", "--others", "--exclude-standard", "--", Self.literal(".claude")], in: root))
-        let dirty = try await uncommitted(at: root).filter { $0.kind != .added || !claude.contains($0.path) }.map(\.path)
+        let dirty = try await uncommitted(at: root.url).filter { $0.kind != .added || !claude.contains($0.path) }.map(\.path)
         guard dirty.isEmpty else { throw ForwardBlock.uncommitted(dirty) }
         let start = try await head(branch), target = try await head(ref)
         if try await contains(target, in: start) { return }
@@ -404,28 +455,49 @@ public struct GitRepository: Sendable {
             return Set(try await names(["diff-files", "-z", "--name-only", "--no-ext-diff"], in: root, environment: index))
         }
         let written = steps.filter { step in
-            let isMissing = fileType(at: root.appendingPathComponent(step.path)) == nil
+            let isMissing = fileType(at: root.url.appendingPathComponent(step.path)) == nil
             return switch step.kind {
             case .added: !isMissing && !unlike.contains(step.path)
             case .deleted: isMissing
             case .modified, .renamed: isMissing || !unlike.contains(step.path)
             }
         }
-        try await restore(written.map(\.path), to: start, in: root)
+        try await restore(written.map(\.path), to: start, in: root.url)
     }
 
     // MARK: Pemeriksaan bersama
 
     private static let documents = "docs/ai"
 
-    /// `.git` di worktree adalah file biasa yang bisa diubah atau dihapus agent. Tanpa pemeriksaan ini, git bisa memakai
-    /// setelan buatan agent atau mengubah repo di folder induknya.
-    private func verify(_ folder: URL) async throws {
-        let question = ["rev-parse", "--path-format=absolute", "--git-common-dir", "--show-prefix"]
-        let own = try await lines(question, in: root), other = try await lines(question, in: folder)
-        guard other.first == own.first, other.dropFirst().allSatisfy(\.isEmpty) else {
-            throw GitFailure(command: "rev-parse", output: "bukan worktree dari repo ini: \(folder.path)")
+    /// `.git` di worktree adalah file biasa yang bisa diubah, dihapus, atau diarahkan agent ke worktree lain dari repo ini.
+    /// Karena itu file tersebut dibaca sendiri dan harus cocok dengan catatan di `.git` project, yang tidak bisa diubah agent.
+    private func verify(_ folder: URL) async throws -> Place {
+        let own = try await lines(["rev-parse", "--path-format=absolute", "--git-common-dir", "--show-prefix"], in: root)
+        let here = FolderIdentity(folder)
+        if folder.path == root.url.path || here != nil && here == FolderIdentity(root.url.resolvingSymlinksInPath()) {
+            guard own.dropFirst().allSatisfy(\.isEmpty) else { throw GitIssue.notTheRoot }
+            return root
         }
+        guard let common = own.first, let here, let pointed = Self.path(in: ".git", of: folder, after: "gitdir: ") else {
+            throw Self.foreign(folder)
+        }
+        let gitDir = URL(fileURLWithPath: common).appendingPathComponent("worktrees").appendingPathComponent(pointed.lastPathComponent)
+        guard let registered = FolderIdentity(gitDir), registered == FolderIdentity(pointed),
+              let back = Self.path(in: "gitdir", of: gitDir), back.lastPathComponent == ".git",
+              FolderIdentity(back.deletingLastPathComponent()) == here else { throw Self.foreign(folder) }
+        return Place(url: folder, environment: ["GIT_DIR": gitDir.path, "GIT_WORK_TREE": folder.path])
+    }
+
+    private static func foreign(_ folder: URL) -> GitFailure {
+        GitFailure(command: "verify", output: "bukan worktree dari repo ini: \(folder.path)")
+    }
+
+    /// Path yang ditulis git di sebuah file biasa. Yang relatif dihitung dari `folder`.
+    private static func path(in name: String, of folder: URL, after prefix: String = "") -> URL? {
+        let file = folder.appendingPathComponent(name)
+        guard fileType(at: file) == .typeRegular, let text = try? String(contentsOf: file, encoding: .utf8), text.hasPrefix(prefix) else { return nil }
+        let path = text.dropFirst(prefix.count).trimmingCharacters(in: .newlines)
+        return path.isEmpty ? nil : URL(fileURLWithPath: path.hasPrefix("/") ? path : "\(folder.path)/\(path)")
     }
 
     private func branchRef(_ name: String) async throws -> String {
@@ -436,22 +508,22 @@ public struct GitRepository: Sendable {
     }
 
     /// Commit yang sedang terbuka di `folder`, bukan di folder project.
-    private func tip(of folder: URL) async throws -> String {
+    private func tip(of folder: Place) async throws -> String {
         try await git(["rev-parse", "--verify", "-q", "HEAD^{commit}"], in: folder).text
     }
 
-    private func isMerging(_ folder: URL) async throws -> Bool {
+    private func isMerging(_ folder: Place) async throws -> Bool {
         try await git(["rev-parse", "--verify", "-q", "MERGE_HEAD"], in: folder, accepting: [0, 1]).status == 0
     }
 
-    private func unmerged(in folder: URL, environment: [String: String] = [:]) async throws -> [String] {
+    private func unmerged(in folder: Place, environment: [String: String] = [:]) async throws -> [String] {
         // Bentuknya "mode sha tahap<tab>path", satu baris per tahap.
         let entries = try await names(["ls-files", "-z", "--unmerged"], in: folder, environment: environment)
         return Set(entries.compactMap { $0.split(separator: "\t", maxSplits: 1).last.map(String.init) }).sorted()
     }
 
     /// File baru yang tidak diabaikan. Repo di dalam repo ditolak: git hanya mencatat nomor commit-nya, sehingga isinya hilang.
-    private func untracked(_ scope: [String], in folder: URL, environment: [String: String] = [:]) async throws -> [String] {
+    private func untracked(_ scope: [String], in folder: Place, environment: [String: String] = [:]) async throws -> [String] {
         let new = try await names(["ls-files", "-z", "--others", "--exclude-standard", "--"] + scope, in: folder, environment: environment)
         if let nested = new.first(where: { $0.hasSuffix("/") }) {
             throw GitFailure(command: "ls-files", output: "repo di dalam repo: \(nested)")
@@ -460,7 +532,7 @@ public struct GitRepository: Sendable {
     }
 
     /// File yang tidak dikenal git, termasuk yang diabaikan, di tempat yang akan diisi `paths`.
-    private func occupied(_ paths: [String], in folder: URL, environment: [String: String] = [:]) async throws -> [String] {
+    private func occupied(_ paths: [String], in folder: Place, environment: [String: String] = [:]) async throws -> [String] {
         var places = Set(paths), seen: Set<Substring> = []
         for path in paths {
             // File bernama `a` juga menghalangi `a/b`.
@@ -468,7 +540,7 @@ public struct GitRepository: Sendable {
             while let slash = parent.lastIndex(of: "/") {
                 parent = parent[..<slash]
                 guard seen.insert(parent).inserted else { break }
-                let type = fileType(at: folder.appendingPathComponent(String(parent)))
+                let type = fileType(at: folder.url.appendingPathComponent(String(parent)))
                 if type != nil, type != .typeDirectory { places.insert(String(parent)) }
             }
         }
@@ -493,7 +565,7 @@ public struct GitRepository: Sendable {
 
     // MARK: Membaca keluaran git
 
-    private func status(_ scope: [String], in folder: URL) async throws -> [FileChange] {
+    private func status(_ scope: [String], in folder: Place) async throws -> [FileChange] {
         var fields = try await names(["status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=none",
                                       "--find-renames", "--"] + scope, in: folder)[...]
         var changes: [FileChange] = []
@@ -506,7 +578,7 @@ public struct GitRepository: Sendable {
             if parts[0] == "2" { _ = fields.popFirst() }
             if parts[0] == "?" {
                 changes.append(FileChange(path: path, kind: .added,
-                                          isSymlink: fileType(at: folder.appendingPathComponent(path)) == .typeSymbolicLink))
+                                          isSymlink: fileType(at: folder.url.appendingPathComponent(path)) == .typeSymbolicLink))
                 continue
             }
             let state = parts[1]
@@ -596,7 +668,7 @@ public struct GitRepository: Sendable {
 
     /// Untuk perintah yang mengubah repo: juga mematikan program yang namanya baru diketahui dari config.
     @discardableResult
-    private func change(_ arguments: [String], in folder: URL, environment: [String: String] = [:],
+    private func change(_ arguments: [String], in folder: Place, environment: [String: String] = [:],
                         accepting: Set<Int32> = [0]) async throws -> Output {
         let keys = try await names(["config", "-z", "--name-only", "--get-regexp", #"^(hook\..*|merge\..*\.driver)$"#], in: folder,
                                    environment: environment, accepting: [0, 1])
@@ -623,10 +695,10 @@ public struct GitRepository: Sendable {
 
     /// Stdout dibaca utuh dan terpisah dari stderr. Akhir baris terakhirnya tidak ikut.
     @discardableResult
-    private func git(_ arguments: [String], in folder: URL, environment: [String: String] = [:],
+    private func git(_ arguments: [String], in folder: Place, environment: [String: String] = [:],
                      accepting: Set<Int32> = [0]) async throws -> Output {
-        let process = ManagedProcess(Self.program, ["--no-pager"] + Self.settings + arguments, in: folder,
-                                     environment: Self.environment.merging(environment) { $1 })
+        let process = ManagedProcess(Self.program, ["--no-pager"] + Self.settings + arguments, in: folder.url,
+                                     environment: Self.environment.merging(folder.environment) { $1 }.merging(environment) { $1 })
         let collected = Collected()
         do {
             _ = try process.start(onLine: { collected.append($0) }, onErrorLine: { _ in })
@@ -642,18 +714,18 @@ public struct GitRepository: Sendable {
     }
 
     /// Keluaran yang dipisah byte nol.
-    private func names(_ arguments: [String], in folder: URL, environment: [String: String] = [:],
+    private func names(_ arguments: [String], in folder: Place, environment: [String: String] = [:],
                        accepting: Set<Int32> = [0]) async throws -> [String] {
         try await git(arguments, in: folder, environment: environment, accepting: accepting).text
             .split(separator: "\0").map(String.init)
     }
 
-    private func lines(_ arguments: [String], in folder: URL) async throws -> [String] {
+    private func lines(_ arguments: [String], in folder: Place) async throws -> [String] {
         try await git(arguments, in: folder).text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
     }
 
     /// Identitas pengganti untuk peran yang belum diatur pemilik. Tebakan git dari nama komputer tidak dihitung.
-    private func identity(in folder: URL) async throws -> [String: String] {
+    private func identity(in folder: Place) async throws -> [String: String] {
         var result: [String: String] = [:]
         for role in ["AUTHOR", "COMMITTER"] {
             let known = try await git(["-c", "user.useConfigOnly=true", "var", "GIT_\(role)_IDENT"], in: folder, accepting: [0, 128])
@@ -675,6 +747,17 @@ public struct GitRepository: Sendable {
 /// Jenis file tanpa mengikuti symlink. Nil kalau tidak ada.
 private func fileType(at url: URL) -> FileAttributeType? {
     (try? FileManager.default.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType
+}
+
+/// Folder yang sama walaupun path-nya ditulis berbeda, seperti /var dan /private/var. Nil untuk symlink dan selain folder.
+private struct FolderIdentity: Equatable {
+    private let device: dev_t, number: ino_t
+
+    init?(_ url: URL) {
+        var info = stat()
+        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return nil }
+        (device, number) = (info.st_dev, info.st_ino)
+    }
 }
 
 /// Baris yang dikumpulkan dari thread pembaca, disambung lagi dengan akhir baris di antaranya.
