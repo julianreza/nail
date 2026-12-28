@@ -511,6 +511,115 @@ import Testing
         }
     }
 
+    @Test func resetLeavesCopiedFilesAlone() async throws {
+        try await withRepo { repo in
+            let folder = try await repo.ticket("T01")
+            let start = try await repo.nail.head("T01")
+            let secret = "KUNCI=rahasia é\r\n\n"
+            try repo.write(".env", secret, in: folder)
+            try repo.write(".claude/lokal.json", secret, in: folder)
+            try repo.write(".env.contoh", "contoh", in: folder)
+            try repo.write("baru.txt", "baru", in: folder)
+            try await repo.nail.reset(folder, to: start, keepingAs: "x", excluding: [".env", ".claude/", "tidak-ada", ""])
+
+            #expect(try repo.read(".env", in: folder) == secret && repo.read(".claude/lokal.json", in: folder) == secret)
+            #expect(!repo.exists("baru.txt", in: folder) && !repo.exists(".env.contoh", in: folder))
+            #expect(try await repo.git("ls-tree", "-r", "--name-only", "refs/nail/cadangan/x") == ".env.contoh\na.txt\nbaru.txt\n")
+            #expect(try await !repo.reachableContents().contains("KUNCI"))
+            // Juga tidak tertinggal sebagai objek lepas.
+            let hash = try await repo.git("hash-object", ".env", in: folder).trimmingCharacters(in: .newlines)
+            #expect(try await !repo.git("cat-file", "--batch-all-objects", "--batch-check").contains(hash))
+
+            // Sudah terlanjur di index, dan diabaikan .gitignore.
+            try await repo.git("add", ".env", in: folder)
+            try repo.write(".gitignore", ".claude\n", in: folder)
+            try await repo.nail.reset(folder, to: start, keepingAs: "y", excluding: [".env", ".claude"])
+            #expect(try repo.read(".env", in: folder) == secret && repo.read(".claude/lokal.json", in: folder) == secret)
+            #expect(try await !repo.reachableContents().contains("KUNCI"))
+        }
+    }
+
+    /// File yang dikecualikan tetapi dikenal git: isi buatan sendiri tetap di folder, isi yang sama dengan commit ikut kembali.
+    @Test func resetKeepsLocalContentOfTrackedExcludedFiles() async throws {
+        try await withRepo { repo in
+            let folder = try await repo.ticket("T01")
+            let excluded = [".env", "docs/ai"]
+            try repo.write(".env", "contoh", in: folder)
+            try repo.write("docs/ai/a.md", "lama", in: folder)
+            try repo.write("docs/ai/b.md", "lama", in: folder)
+            let start = try #require(try await repo.nail.commit(folder, message: "awal", excluding: []))
+            try repo.write("docs/ai/a.md", "baru", in: folder)
+            try repo.write("docs/ai/c.md", "baru", in: folder)
+            _ = try await repo.nail.commit(folder, message: "dokumen", excluding: [])
+
+            // Dikenal di HEAD dan di tujuan.
+            try repo.write(".env", "KUNCI", in: folder)
+            try repo.write("docs/ai/b.md", "KUNCI", in: folder)
+            try repo.write("a.txt", "ubah\n", in: folder)
+            try await repo.nail.reset(folder, to: start, keepingAs: "x", excluding: excluded)
+            #expect(try repo.read(".env", in: folder) == "KUNCI" && repo.read("docs/ai/b.md", in: folder) == "KUNCI")
+            #expect(try repo.read("docs/ai/a.md", in: folder) == "lama" && !repo.exists("docs/ai/c.md", in: folder))
+            #expect(try repo.read("a.txt", in: folder) == "awal\n")
+            #expect(try await repo.git("show", "refs/nail/cadangan/x:docs/ai/a.md") == "baru")
+            #expect(try await repo.git("show", "refs/nail/cadangan/x:.env") == "contoh")
+            #expect(try await repo.nail.head("T01") == start)
+
+            // Hanya dikenal di tujuan.
+            try await repo.git("rm", "-q", "--cached", ".env", in: folder)
+            try await repo.git("commit", "-qm", "tanpa env", in: folder)
+            try await repo.nail.reset(folder, to: start, keepingAs: "y", excluding: excluded)
+            #expect(try repo.read(".env", in: folder) == "KUNCI")
+            #expect(try await !repo.reachableContents().contains("KUNCI"))
+        }
+    }
+
+    /// Tujuan membutuhkan file biasa di tempat folder yang berisi file yang disalin.
+    @Test func resetRefusesToReplaceCopiedFiles() async throws {
+        try await withRepo { repo in
+            let folder = try await repo.ticket("T01")
+            try repo.write("setelan", "file", in: folder)
+            let start = try #require(try await repo.nail.commit(folder, message: "file", excluding: []))
+            try FileManager.default.removeItem(at: folder.appendingPathComponent("setelan"))
+            _ = try await repo.nail.commit(folder, message: "hapus", excluding: [])
+            let head = try await repo.nail.head("T01")
+            try repo.write("setelan/.env", "KUNCI", in: folder)
+            try repo.write("a.txt", "ubah\n", in: folder)
+            await #expect(throws: GitFailure.self) {
+                try await repo.nail.reset(folder, to: start, keepingAs: "x", excluding: ["setelan/.env"])
+            }
+            #expect(try repo.read("setelan/.env", in: folder) == "KUNCI" && repo.read("a.txt", in: folder) == "ubah\n")
+            #expect(try await repo.nail.head("T01") == head)
+            // Ditolak sebelum cadangan dibuat.
+            #expect(try await repo.git("for-each-ref", "refs/nail") == "")
+            #expect(try await !repo.reachableContents().contains("KUNCI"))
+        }
+    }
+
+    /// Yang dibawa penggabungan bukan file yang disalin. Kalau tertinggal, penggabungan berikutnya tertolak.
+    @Test func resetTakesBackMergedExcludedFiles() async throws {
+        try await withRepo { repo in
+            let one = try await repo.ticket("T01"), two = try await repo.ticket("T02")
+            for (folder, text) in [(one, "satu\n"), (two, "dua\n")] {
+                try repo.write("a.txt", text, in: folder)
+                try repo.write("docs/ai/bentrok.md", text, in: folder)
+            }
+            try repo.write("docs/ai/tambahan.md", "dua\n", in: two)
+            _ = try await repo.nail.commit(one, message: "satu", excluding: [])
+            _ = try await repo.nail.commit(two, message: "dua", excluding: [])
+            let head = try await repo.nail.head("T01")
+            for name in ["x", "y"] {
+                #expect(try await repo.nail.merge("T02", into: one, keepConflict: true) == .conflicted)
+                try repo.write(".env", "KUNCI", in: one)
+                try await repo.nail.reset(one, to: head, keepingAs: name, excluding: ["docs/ai", ".env"])
+                #expect(try repo.read("docs/ai/bentrok.md", in: one) == "satu\n" && !repo.exists("docs/ai/tambahan.md", in: one))
+                #expect(try repo.read(".env", in: one) == "KUNCI")
+                #expect(try await repo.nail.uncommitted(at: one).map(\.path) == [".env"])
+                #expect(try await repo.git("show", "refs/nail/cadangan/\(name):docs/ai/bentrok.md").contains("<<<<<<<"))
+            }
+            #expect(try await !repo.reachableContents().contains("KUNCI"))
+        }
+    }
+
     // MARK: Memajukan branch tujuan
 
     @Test func forwardMovesOnlyACleanTarget() async throws {
@@ -581,6 +690,42 @@ import Testing
             _ = try await repo.nail.commit(folder, message: "dokumen", excluding: [])
             await #expect(throws: ForwardBlock.uncommitted(["docs/ai/lama.md"])) { try await repo.nail.fastForward("main", to: "T01") }
             #expect(try repo.read("docs/ai/lama.md") == "diubah")
+        }
+    }
+
+    /// Claude Code membuat `.claude` di folder project.
+    @Test func onlyUntrackedClaudeFilesAreIgnored() async throws {
+        try await withRepo { repo in
+            let folder = try await repo.ticket("T01")
+            try repo.write(".claude/settings.json", "{}", in: folder)
+            let next = try #require(try await repo.nail.commit(folder, message: "setelan", excluding: []))
+            let start = try await repo.nail.head("main")
+
+            // Akan ditimpa.
+            try repo.write(".claude/settings.json", "milik pemilik")
+            await #expect(throws: ForwardBlock.uncommitted([".claude/settings.json"])) { try await repo.nail.fastForward("main", to: "T01") }
+            #expect(try repo.read(".claude/settings.json") == "milik pemilik")
+            #expect(try await repo.nail.head("main") == start)
+
+            // Baru, tetapi sudah masuk index.
+            try FileManager.default.removeItem(at: repo.root.appendingPathComponent(".claude"))
+            try repo.write(".claude/lokal.json", "lokal")
+            try await repo.git("add", ".claude")
+            await #expect(throws: ForwardBlock.uncommitted([".claude/lokal.json"])) { try await repo.nail.fastForward("main", to: "T01") }
+            try await repo.git("rm", "-q", "--cached", ".claude/lokal.json")
+
+            // Repo lain di dalamnya, seperti worktree milik Claude Code, juga tidak menghalangi.
+            try repo.write(".claude/worktrees/x/a.txt", "x")
+            try await repo.git("init", "-q", in: repo.root.appendingPathComponent(".claude/worktrees/x"))
+            try await repo.nail.fastForward("main", to: "T01")
+            #expect(try await repo.nail.head("main") == next)
+            #expect(try repo.read(".claude/lokal.json") == "lokal")
+
+            try repo.write("a.txt", "maju\n", in: folder)
+            _ = try await repo.nail.commit(folder, message: "maju", excluding: [])
+            try repo.write(".claude/settings.json", "diubah")
+            await #expect(throws: ForwardBlock.uncommitted([".claude/settings.json"])) { try await repo.nail.fastForward("main", to: "T01") }
+            #expect(try repo.read(".claude/settings.json") == "diubah" && repo.read("a.txt") == "awal\n")
         }
     }
 
@@ -657,6 +802,14 @@ private struct TestRepo: Sendable {
         _ = try await nail.commit(one, message: "satu", excluding: [])
         _ = try await nail.commit(two, message: "dua", excluding: [])
         return (one, two)
+    }
+
+    /// Isi semua objek yang bisa dicapai dari ref mana pun.
+    func reachableContents() async throws -> String {
+        let objects = try await git("rev-list", "--objects", "--no-object-names", "--all").split(separator: "\n").map(String.init)
+        var contents = ""
+        for object in objects where try await git("cat-file", "-t", object) == "blob\n" { contents += try await git("cat-file", "-p", object) }
+        return contents
     }
 
     func write(_ path: String, _ text: String, in folder: URL? = nil) throws {
