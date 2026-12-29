@@ -50,7 +50,13 @@ struct JobView: View {
                 }
             }
             .frame(maxHeight: .infinity)
+            if case .conversation(let id) = mode, let stage = job.stage(id) {
+                ConversationComposer(model: model, runner: runner, stage: stage).id([job.id.uuidString, id])
+            }
         }
+        .overlay(alignment: .trailing) { chatDrawer }
+        .animation(Theme.ease(reduceMotion), value: model.showsChat)
+        .onChange(of: [job.id.uuidString, chatStage?.id ?? ""]) { model.showsChat = false }
         .padding(.top, 24)
         .padding(.leading, 20)
         .padding(.trailing, 32)
@@ -62,6 +68,31 @@ struct JobView: View {
         }
         .sheet(isPresented: $showsWorkflowEditor) {
             JobWorkflowEditor(runner: runner) { showsWorkflowEditor = false }
+        }
+    }
+
+    /// Tahap percakapan yang sedang tampil, juga yang sudah selesai.
+    private var chatStage: Stage? {
+        switch mode {
+        case .conversation(let id), .finished(let id): job.stage(id).flatMap { $0.kind == .conversation ? $0 : nil }
+        default: nil
+        }
+    }
+
+    @ViewBuilder
+    private var chatDrawer: some View {
+        if model.showsChat, let stage = chatStage {
+            ZStack(alignment: .trailing) {
+                // Klik di luar panel menutupnya.
+                Color.clear.contentShape(Rectangle()).onTapGesture { model.showsChat = false }
+                    .accessibilityHidden(true)
+                ChatDrawer(messages: runner.chats[stage.id] ?? [], agent: job.stage(stage.id)?.agent ?? stage.agent,
+                           emptyText: openedStageID == nil ? "Belum ada pesan." : "Percakapan tahap ini tidak tersimpan.",
+                           isOpen: Binding { model.showsChat } set: { model.showsChat = $0 })
+                    // Kotak pesan di bawah tetap bisa dipakai selama percakapannya dibaca.
+                    .padding(.bottom, openedStageID == nil ? 78 : 0)
+            }
+            .transition(.move(edge: .trailing).combined(with: .offset(x: 40)))
         }
     }
 
@@ -167,7 +198,8 @@ struct JobView: View {
                         model.showJob(job.id)
                     }
                     .help("Kembali ke tahap yang sedang berjalan")
-                    .keyboardShortcut(.escape, modifiers: [])
+                    // Escape menutup percakapan dulu.
+                    .keyboardShortcut(model.showsChat ? nil : KeyboardShortcut(.escape, modifiers: []))
                 }
                 if job.folder != nil, model.hasProfile(runner) {
                     IconButton(systemImage: "wrench.and.screwdriver", help: "Ubah Siapkan project") { model.editProfile(of: runner) }

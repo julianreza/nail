@@ -67,7 +67,7 @@ enum Snapshots {
         SnapshotCase("tahap-selesai-ticket", 1440, 900, settle: 2, view: AnyView(screen(reopened("Pembayaran QRIS", "ticket")))),
         SnapshotCase("tahap-selesai-kerja", 1440, 900, settle: 2, view: AnyView(screen(reopened("Tombol login mati", "test")))),
         SnapshotCase("percakapan", 1440, 900, view: AnyView(screen(demo(selecting: "Laporan bulanan")))),
-        SnapshotCase("pertanyaan", 1440, 1300, view: AnyView(screen(questionDemo))),
+        SnapshotCase("pertanyaan", 1440, 1300, settle: 2, view: AnyView(screen(questionDemo))),
         SnapshotCase("papan-ide-tanpa-pertanyaan", 1440, 1300, settle: 2, view: AnyView(screen(brainstormTalk(answered: true)))),
         SnapshotCase("papan-ide-menjawab", 1440, 900, settle: 1, view: AnyView(screen(brainstormTalk(answered: false)))),
         SnapshotCase("papan-ide-koreksi", 960, 760, view: AnyView(IdeaBoardView(
@@ -78,6 +78,10 @@ enum Snapshots {
             .padding(32).background(Theme.base).foregroundStyle(Theme.text))),
         SnapshotCase("latar-cair", 1100, 520, view: AnyView(LagoonBackground())),
     ] + treeCases + [
+        SnapshotCase("brainstorm-bekerja", 1440, 900, settle: 2, view: AnyView(screen(brainstormWorking))),
+        SnapshotCase("brainstorm-bekerja-sempit", 1000, 900, settle: 2, view: AnyView(screen(brainstormWorking))),
+        SnapshotCase("brainstorm-percakapan", 1440, 900, settle: 2, view: AnyView(screen(brainstormChat))),
+        SnapshotCase("brainstorm-percakapan-sempit", 1000, 700, settle: 2, view: AnyView(screen(brainstormChat))),
         SnapshotCase("pertanyaan-sempit", 1000, 1700, view: AnyView(screen(questionDemo))),
         SnapshotCase("spec-poin", 1440, 1200, settle: 3, view: AnyView(screen(specReview))),
         SnapshotCase("spec-poin-sempit", 1000, 1700, settle: 3, view: AnyView(screen(specReview))),
@@ -262,6 +266,40 @@ enum Snapshots {
         let model = AppModel(runners: [runner])
         model.setAnswers([0: .option("Kasir"), 2: .own("Dari mesin kasir lama")], to: asked,
                          jobID: runner.id, stageID: "brainstorm")
+        return model
+    }
+
+    /// Reading files for the first questions.
+    private static var brainstormWorking: AppModel {
+        let adapter = FakeAdapter { _ in
+            [.init(event: .activity("Membaca README.md")),
+             .init(delay: .seconds(600), event: .finished(.conversation(reply: "", draft: "", questions: [])))]
+        }
+        let job = Job(project: "toko", title: "Aplikasi kasir", request: "Saya punya ide aplikasi kasir.",
+                      workflow: Workflow.builtIns[0])
+        let runner = JobRunner(job: job, adapters: [.claude: adapter], slots: AgentSlots(), operations: FakeOperations())
+        runner.send(.start)
+        return AppModel(runners: [runner])
+    }
+
+    private static var brainstormChat: AppModel {
+        let reply = "Dua hal sudah jelas:\n- **Kasir** memakai layar transaksi\n- Rekap dihitung otomatis\n\nSaya membaca `README.md`, dan perintahnya:\n```\nnpm run dev\n```"
+        let next = [treeQuestions[2]]
+        let adapter = FakeAdapter { request in
+            [.init(event: .finished(.conversation(reply: request.message == nil ? "Siapa yang memakainya?" : reply,
+                                                  draft: brainstormNote, questions: request.message == nil ? [] : next)))]
+        }
+        let job = Job(project: "toko", title: "Aplikasi kasir", request: "Saya punya ide aplikasi kasir.",
+                      workflow: Workflow.builtIns[0])
+        let runner = JobRunner(job: job, adapters: [.claude: adapter], slots: AgentSlots(), operations: FakeOperations())
+        runner.send(.start)
+        let model = AppModel(runners: [runner])
+        Task {
+            await runner.waitUntilIdle()
+            runner.say("Siapa yang memakainya?\nKasir pagi dan malam", stageID: "brainstorm")
+            await runner.waitUntilIdle()
+            model.showsChat = true
+        }
         return model
     }
 

@@ -33,6 +33,8 @@ final class AppModel {
     }
     /// Tahap selesai yang dibuka lagi dari rel, hanya untuk dibaca. Pindah layar menutupnya.
     private(set) var openedStageID: String?
+    /// Panel percakapan di layar pekerjaan; tertutup lagi saat layarnya berganti.
+    var showsChat = false
     /// Pekerjaan yang terakhir dibuka; menu Pekerjaan kembali ke sini.
     @ObservationIgnored private var lastJobID: UUID?
     /// Diisi saat layar Alur punya perubahan yang belum disimpan.

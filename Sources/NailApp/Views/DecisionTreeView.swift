@@ -25,14 +25,17 @@ struct DecisionTreeView: View {
     var takesFocus = true
     let send: () -> Void
 
-    @State private var index: Int
+    @State private var place: Place
     @State private var width: CGFloat = 1072
     @FocusState private var focus: Spot?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private enum Spot: Hashable { case tree, own }
+    /// Halaman hanya berlaku untuk pertanyaan yang sama; kiriman baru dibuka dari awal tanpa gambar perantara.
+    private struct Place { let questions: [AgentQuestion]; let index: Int }
 
     static let radius: CGFloat = 32
+    private static let padding: CGFloat = 26
     /// Di bawah lebar ini pohonnya tegak.
     static let wideWidth: CGFloat = 900
 
@@ -46,7 +49,7 @@ struct DecisionTreeView: View {
         self.isLocked = isLocked
         self.takesFocus = takesFocus
         self.send = send
-        _index = State(initialValue: Self.firstOpen(questions, answers.wrappedValue))
+        _place = State(initialValue: Place(questions: questions, index: Self.firstOpen(questions, answers.wrappedValue)))
     }
 
     /// Dibuka lagi di pertanyaan pertama yang belum dijawab.
@@ -54,30 +57,30 @@ struct DecisionTreeView: View {
         questions.indices.first { answers[$0]?.value.isEmpty != false } ?? max(0, questions.count - 1)
     }
 
-    /// Pertanyaan baru bisa lebih sedikit daripada yang lama.
-    private var current: Int { min(index, max(0, questions.count - 1)) }
+    private var current: Int { place.questions == questions ? place.index : Self.firstOpen(questions, answers) }
     private var isLast: Bool { current >= questions.count - 1 }
     private var answered: Int { questions.indices.count { answers[$0]?.value.isEmpty == false } }
     private var isWide: Bool { width >= Self.wideWidth }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            HStack(spacing: 16) {
+        VStack(alignment: .leading, spacing: 20) {
+            HStack(alignment: .top, spacing: 16) {
                 StatusPill(status: status)
-                Spacer(minLength: 8)
+                if isWide { replyCard }
+                Spacer(minLength: 0)
                 if questions.count > 1 { pager }
             }
-            if let reply, !reply.isEmpty { ReplyCard(text: reply).id(reply) }
+            if !isWide { replyCard }
             if !questions.isEmpty {
                 tree(questions[current])
                     .id(current)
                     .melts(on: questions[current])
                     .opacity(isLocked ? 0.45 : 1)
-                footer.opacity(isLocked ? 0.45 : 1)
+                if !(isWide && questions[current].hasEffects) { footer.opacity(isLocked ? 0.45 : 1) }
             }
         }
         .disabled(isLocked)
-        .padding(isWide ? 28 : 20)
+        .padding(isWide ? Self.padding : 20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background { LagoonBackground().clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous)) }
         .surface(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
@@ -89,7 +92,7 @@ struct DecisionTreeView: View {
         .onKeyPress(phases: .down, action: press)
         .onAppear(perform: takeFocus)
         .onChange(of: questions) { _, new in
-            index = Self.firstOpen(new, answers)
+            place = Place(questions: new, index: Self.firstOpen(new, answers))
             takeFocus()
         }
         .accessibilityElement(children: .contain)
@@ -133,11 +136,16 @@ struct DecisionTreeView: View {
     }
 
     private func go(_ step: Int) {
-        index = min(max(current + step, 0), questions.count - 1)
+        place = Place(questions: questions, index: min(max(current + step, 0), questions.count - 1))
         focus = .tree
     }
 
     // MARK: - Baris atas dan bawah
+
+    @ViewBuilder
+    private var replyCard: some View {
+        if let reply, !reply.isEmpty { ReplyCard(text: reply).id(reply) }
+    }
 
     private var pager: some View {
         HStack(spacing: 2) {
@@ -211,17 +219,20 @@ struct DecisionTreeView: View {
     }
 
     private func wide(_ question: AgentQuestion, _ branches: [DecisionBranch], _ picked: Int?) -> some View {
-        let room = width - 56
+        let room = width - Self.padding * 2
         return HStack(spacing: room * 0.08) {
             QuestionNode(question: question)
                 .node(.question)
                 .frame(width: room * 0.25)
-            VStack(spacing: 14) {
+            VStack(spacing: 11) {
                 ForEach(branches) { branch in
                     HStack(spacing: room * 0.08) {
                         node(branch, picked: picked, showsEffects: false)
                             .frame(maxWidth: question.hasEffects ? room * 0.26 : .infinity)
-                        if question.hasEffects { effects(of: branch, picked: picked) }
+                        if question.hasEffects {
+                            // "Tulis sendiri" tidak punya akibat, jadi tombolnya memakai ruang itu.
+                            if branch.kind == .own { footer } else { effects(of: branch, picked: picked) }
+                        }
                     }
                 }
             }
@@ -546,7 +557,7 @@ private struct ReplyCard: View {
     @State private var whole: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var preview: Text { Text(MarkdownText.attributed(text)).font(.nail(14)) }
+    private var preview: Text { Text(MarkdownText.preview(text)).font(.nail(14)) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -576,8 +587,8 @@ private struct ReplyCard: View {
                 .foregroundStyle(Theme.coralText)
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 11)
         .frame(maxWidth: 720, alignment: .leading)
         .floating(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .accessibilityElement(children: .contain)
