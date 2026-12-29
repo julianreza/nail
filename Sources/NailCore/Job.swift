@@ -26,10 +26,13 @@ public struct JobGit: Codable, Hashable, Sendable {
 public struct CombinedTests: Codable, Hashable, Sendable {
     public var passed: Bool
     public var summary: String
+    /// Hanya untuk layar di Mac ini.
+    public var output: String?
 
-    public init(passed: Bool, summary: String) {
+    public init(passed: Bool, summary: String, output: String? = nil) {
         self.passed = passed
         self.summary = summary
+        self.output = output
     }
 }
 
@@ -357,6 +360,13 @@ public struct Job: Identifiable, Codable, Sendable {
             guard phase == .merging else { return [] }
             phase = .readyToMerge
             mergeProblem = problem
+            return []
+
+        case .mergeTestsFailed(let tests):
+            guard phase == .merging else { return [] }
+            phase = .readyToMerge
+            combinedTests = tests
+            mergeProblem = "\(git?.target ?? "Branch utama") sudah berubah, dan tesnya gagal setelah perubahan itu dibawa masuk."
             return []
 
         case .mergeConflicted:

@@ -141,6 +141,17 @@ public struct GitRepository: Sendable {
         return try await git(["merge-base", "--is-ancestor", commit, ref], in: root, accepting: [0, 1]).status == 0
     }
 
+    /// Commit terakhir yang dimiliki keduanya.
+    func mergeBase(_ first: String, _ second: String) async throws -> String {
+        try await git(["merge-base", head(first), head(second)], in: root).text
+    }
+
+    /// Commit yang terbuka di worktree, bukan di folder project.
+    func head(of folder: URL) async throws -> String { try await tip(of: verify(folder)) }
+
+    /// Benar kalau ada penggabungan yang belum di-commit di worktree itu.
+    func isMerging(_ folder: URL) async throws -> Bool { try await isMerging(verify(folder)) }
+
     /// Perubahan yang belum di-commit, termasuk file baru. `docs/ai/` tidak dihitung.
     public func uncommitted(at folder: URL) async throws -> [FileChange] {
         let folder = try await verify(folder)

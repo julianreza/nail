@@ -41,6 +41,8 @@ public enum JobEvent: Sendable {
     case mergeFinished
     /// Tidak ada yang berubah di folder pemilik; alasannya disimpan di `Job.mergeProblem`.
     case mergeStopped(String)
+    /// Branch tujuan sudah berubah, dan tesnya gagal setelah perubahan itu dibawa masuk.
+    case mergeTestsFailed(CombinedTests)
     /// Branch tujuan bentrok dengan hasil pekerjaan ini.
     case mergeConflicted
     case agentChanged(stageID: String, AgentID)

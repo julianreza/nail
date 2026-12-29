@@ -945,7 +945,7 @@ import Testing
 // MARK: - Repo sementara
 
 /// Repo di folder sementara dengan satu commit berisi `a.txt`. Git di sini tidak membaca config komputer ini.
-private struct TestRepo: Sendable {
+struct TestRepo: Sendable {
     let base: URL
     var root: URL { base.appendingPathComponent("repo uji é") }
     var nail: GitRepository { GitRepository(root: root) }
@@ -1032,7 +1032,7 @@ private struct TestRepo: Sendable {
     func listing(_ folder: URL) throws -> [String] { try FileManager.default.subpathsOfDirectory(atPath: folder.path).sorted() }
 }
 
-private func withRepo(identity: String = "[user]\nname = Uji\nemail = uji@contoh.id\n",
+func withRepo(identity: String = "[user]\nname = Uji\nemail = uji@contoh.id\n",
                       _ body: (TestRepo) async throws -> Void) async throws {
     // Path aslinya, karena folder sementara di macOS adalah symlink.
     let base = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("nail-tes-\(UUID().uuidString)")

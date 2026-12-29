@@ -108,7 +108,7 @@ public struct DocumentFiles: Codable, Equatable, Sendable {
 private func clean(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
 /// Hanya huruf dan angka ASCII, jadi nama dari agent tidak bisa keluar dari foldernya.
-private func slug(_ text: String, or fallback: String) -> String {
+func slug(_ text: String, or fallback: String) -> String {
     let plain = text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX")).lowercased()
     let words = plain.split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }
     var result = ""

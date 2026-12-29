@@ -44,23 +44,6 @@ public struct ActivityEntry: Identifiable, Equatable, Sendable {
     }
 }
 
-/// Pekerjaan yang bukan agent: git dan tes. Demo memakai `FakeOperations`; git asli di rencana 3.
-public protocol JobOperations: Sendable {
-    /// `false` berarti konflik.
-    func mergeTicket(_ ticketID: String, job: Job) async -> Bool
-    func runCombinedTests(job: Job) async -> CombinedTests
-    func mergeToMain(job: Job) async
-}
-
-public struct FakeOperations: JobOperations {
-    public init() {}
-    public func mergeTicket(_ ticketID: String, job: Job) async -> Bool { true }
-    public func runCombinedTests(job: Job) async -> CombinedTests {
-        CombinedTests(passed: true, summary: "Semua tes lulus")
-    }
-    public func mergeToMain(job: Job) async {}
-}
-
 @MainActor @Observable
 public final class JobRunner: Identifiable {
     public let id: UUID
@@ -436,9 +419,11 @@ public final class JobRunner: Identifiable {
                 startRun(stageID: stageID, ticketID: ticketID, message: nil)
             case .mergeTicket(let ticketID):
                 startSide { runner in
-                    let merged = await runner.operations.mergeTicket(ticketID, job: runner.job)
-                    runner.apply(merged ? .ticketMerged(ticketID: ticketID)
-                                        : .ticketConflicted(ticketID: ticketID))
+                    switch await runner.operations.mergeTicket(ticketID, job: runner.job) {
+                    case .merged: runner.apply(.ticketMerged(ticketID: ticketID))
+                    case .conflicted: runner.apply(.ticketConflicted(ticketID: ticketID))
+                    case .failed(let detail): runner.apply(.ticketMergeFailed(ticketID: ticketID, detail))
+                    }
                 }
             case .runCombinedTests:
                 startSide { runner in
@@ -447,8 +432,12 @@ public final class JobRunner: Identifiable {
                 }
             case .mergeToMain:
                 startSide { runner in
-                    await runner.operations.mergeToMain(job: runner.job)
-                    runner.apply(.mergeFinished)
+                    switch await runner.operations.mergeToMain(job: runner.job) {
+                    case .merged: runner.apply(.mergeFinished)
+                    case .stopped(let problem): runner.apply(.mergeStopped(problem))
+                    case .conflicted: runner.apply(.mergeConflicted)
+                    case .testsFailed(let tests): runner.apply(.mergeTestsFailed(tests))
+                    }
                 }
             }
         }
