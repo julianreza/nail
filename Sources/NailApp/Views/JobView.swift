@@ -37,14 +37,17 @@ struct JobView: View {
                 // saat pemilik hanya memilih pekerjaan lain di sidebar.
                 .id(job.id)
             decisionBar
-            if let setup { ProjectSetupCard(model: model, runner: runner, readiness: setup).id(job.id) }
             if showsFiles { FileConflictCard(runner: runner) }
             // The body scrolls like the design page, so a 12-stage workflow with 20
             // tickets is not silently clipped in a short window.
             ShadowScrollView {
-                content
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                    .fadesIn(on: mode)
+                VStack(alignment: .leading, spacing: 22) {
+                    // Ikut di-scroll: isiannya bisa lebih tinggi daripada jendela.
+                    if let setup { ProjectSetupCard(model: model, runner: runner, readiness: setup).id(job.id) }
+                    content
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                        .fadesIn(on: mode)
+                }
             }
             .frame(maxHeight: .infinity)
         }

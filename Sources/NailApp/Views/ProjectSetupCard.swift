@@ -145,6 +145,8 @@ struct ProjectSetupCard: View {
     private func change<T>(_ part: WritableKeyPath<ProjectProfile, T>, _ value: T) {
         var profile = current
         profile[keyPath: part] = value
+        // Isian yang tadinya kosong terbuka sendiri, dan tidak boleh menutup begitu mulai diketik.
+        if showsDetails == nil { showsDetails = true }
         model.setups[runner.id] = .needsProfile(profile)
         problem = nil
         // Hasil coba yang lama tidak berlaku untuk isian yang baru.

@@ -111,6 +111,8 @@ enum Snapshots {
         SnapshotCase("siapkan-ringkas", 1440, 900, settle: 2, view: AnyView(screen(setupJob()))),
         SnapshotCase("siapkan-rincian", 1440, 1500, settle: 2, view: AnyView(setupCard(1000))),
         SnapshotCase("siapkan-sempit", 1000, 900, settle: 2, view: AnyView(screen(setupJob(trial: true)))),
+        // Folder kosong: isiannya terbuka dan tinggi, rencananya harus tetap terjangkau.
+        SnapshotCase("siapkan-kosong", 1440, 900, settle: 2, view: AnyView(screen(setupJob(.needsProfile(ProjectProfile()), emptyFolder: true)))),
         SnapshotCase("siapkan-git", 1440, 1000, settle: 2, view: AnyView(screen(setupJob(.needsGit([".env", "package.json", "src/app.js", "src/kasir.js", "test/kasir.test.js"]))))),
         SnapshotCase("siapkan-folder", 1000, 900, settle: 2, view: AnyView(screen(setupJob(.folderTooWide)))),
         SnapshotCase("ticket-perubahan", 1440, 1300, settle: 2, view: AnyView(ticketChanges(1100))),
@@ -426,9 +428,9 @@ enum Snapshots {
 
     // MARK: - Develop
 
-    private static func setupJob(_ readiness: Readiness? = nil, trial: Bool = false) -> AppModel {
+    private static func setupJob(_ readiness: Readiness? = nil, trial: Bool = false, emptyFolder: Bool = false) -> AppModel {
         let model = folderJob(.plan), runner = model.runners[0], path = runner.job.folder ?? ""
-        try? Data("{}".utf8).write(to: URL(filePath: path).appending(path: "package.json"))
+        if !emptyFolder { try? Data("{}".utf8).write(to: URL(filePath: path).appending(path: "package.json")) }
         model.setups[runner.id] = readiness ?? .needsProfile(nodeProfile)
         if trial {
             model.trials[path] = .done(passed: false, message: "Tes project ini sudah gagal sebelum ada perubahan.",
