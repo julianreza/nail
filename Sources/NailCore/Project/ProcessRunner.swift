@@ -173,7 +173,7 @@ public final class ManagedProcess: @unchecked Sendable {
         let family = ProcessTable.read().family(known: known, group: isRunningLocked ? mark.pid : nil, marker: mark.marker)
         signalGroup(SIGTERM)
         for pid in family.keys { kill(pid, SIGTERM) }
-        DispatchQueue.global().asyncAfter(deadline: .now() + Self.patience) { [self] in
+        Self.enforcer.asyncAfter(deadline: .now() + Self.patience) { [self] in
             lock.lock(); defer { lock.unlock() }
             let rest = ProcessTable.read().family(known: family, group: isRunningLocked ? mark.pid : nil, marker: mark.marker)
             signalGroup(SIGKILL)
@@ -189,13 +189,15 @@ public final class ManagedProcess: @unchecked Sendable {
                                   marker: mark.marker)
         guard !family.isEmpty else { return }
         for pid in family.keys { kill(pid, SIGTERM) }
-        DispatchQueue.global().asyncAfter(deadline: .now() + patience) {
+        enforcer.asyncAfter(deadline: .now() + patience) {
             for pid in ProcessTable.read().family(known: family, group: nil, marker: mark.marker).keys { kill(pid, SIGKILL) }
         }
     }
 
     /// Yang mengabaikan permintaan berhenti dimatikan paksa setelah ini.
     private static let patience: DispatchTimeInterval = .seconds(3)
+    /// Antrean sendiri: antrean umum bisa tersendat saat Mac sibuk, dan penghentian paksa tidak boleh ikut menunggu.
+    private static let enforcer = DispatchQueue(label: "nail.process.enforcer", qos: .userInitiated)
 
     /// Hanya selama proses utamanya belum diambil hasilnya; setelah itu nomor grupnya bisa menjadi milik orang lain.
     private func signalGroup(_ signal: Int32) {

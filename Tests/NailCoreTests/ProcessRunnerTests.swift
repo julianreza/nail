@@ -5,6 +5,8 @@ import Testing
 @Suite struct ProcessRunnerTests {
     private let sh = URL(fileURLWithPath: "/bin/sh")
     private let tmp = FileManager.default.temporaryDirectory
+    /// Longgar untuk mesin yang sibuk, tetapi di bawah umur `sleep 30` supaya yang selesai sendiri tidak dianggap dihentikan.
+    private let patience = Duration.seconds(15)
 
     private func shell(_ script: String) -> ManagedProcess {
         ManagedProcess(sh, ["-c", script], in: tmp, environment: [:])
@@ -31,7 +33,7 @@ import Testing
         let pids = try await start(process, printing: 2)
         #expect(getpgid(pids[0]) != getpgid(pids[1]))
         process.stop()
-        #expect(await eventually(within: .seconds(5)) { !pids.contains(where: isAlive) })
+        #expect(await eventually(within: patience) { !pids.contains(where: isAlive) })
         #expect(await !process.wait().succeeded)
     }
 
@@ -41,7 +43,7 @@ import Testing
         process.stop()
         process.stop()
         #expect(pids.contains(where: isAlive))
-        #expect(await eventually(within: .seconds(6)) { !pids.contains(where: isAlive) })
+        #expect(await eventually(within: patience) { !pids.contains(where: isAlive) })
     }
 
     @Test func stoppingBeforeStartPreventsIt() async {
@@ -60,7 +62,7 @@ import Testing
         #expect(ContinuousClock.now - clock < .seconds(5))
         #expect(pids.allSatisfy(isAlive))
         process.stop()
-        #expect(await eventually(within: .seconds(5)) { !pids.contains(where: isAlive) })
+        #expect(await eventually(within: patience) { !pids.contains(where: isAlive) })
     }
 
     @Test func cancellingRunStopsTheProcess() async {
@@ -136,7 +138,7 @@ import Testing
         let lines = Lines()
         _ = try process.start { lines.append($0) }
         process.write(Data("satu\n".utf8))
-        #expect(await eventually(within: .seconds(5)) { lines.all == ["satu"] })
+        #expect(await eventually(within: patience) { lines.all == ["satu"] })
         // Lebih besar dari isi pipe, dan tidak boleh menahan pemanggilnya.
         process.write(Data(String(repeating: "x", count: 1_000_000).utf8))
         process.closeInput()
@@ -164,7 +166,7 @@ import Testing
         let before = open()
         for _ in 0..<60 { _ = await ManagedProcess.run(sh, ["-c", ":"], in: tmp, environment: [:], timeout: nil) }
         // Tes lain berjalan bersamaan, jadi yang dilihat hanya kebocoran di setiap proses.
-        #expect(await eventually(within: .seconds(5)) { open() < before + 50 })
+        #expect(await eventually(within: patience) { open() < before + 50 })
     }
 
     // MARK: Yang tertinggal
@@ -174,7 +176,7 @@ import Testing
         let lines = Lines()
         let mark = try sleeper.start { lines.append($0) }
         defer { sleeper.stop() }
-        try #require(await eventually(within: .seconds(5)) { lines.all.count == 1 })
+        try #require(await eventually(within: patience) { lines.all.count == 1 })
         let child = try #require(lines.all.first.flatMap { Int32($0) })
         #expect(abs(mark.startedAt.timeIntervalSinceNow) < 10)
 
@@ -183,7 +185,7 @@ import Testing
         #expect(isAlive(mark.pid) && isAlive(child))
 
         ManagedProcess.stopLeftover(mark)
-        #expect(await eventually(within: .seconds(5)) { !isAlive(mark.pid) && !isAlive(child) })
+        #expect(await eventually(within: patience) { !isAlive(mark.pid) && !isAlive(child) })
     }
 
     // MARK: Yang lepas dari induk dan grupnya
@@ -194,7 +196,7 @@ import Testing
         let pids = try await start(process, printing: 1)
         try await requireDetached(pids[0], from: process)
         process.stop()
-        #expect(await eventually(within: .seconds(5)) { !pids.contains(where: isAlive) })
+        #expect(await eventually(within: patience) { !pids.contains(where: isAlive) })
     }
 
     @Test func detachedServerIgnoringTheRequestIsKilledAfterTheProcessEnded() async throws {
@@ -205,7 +207,7 @@ import Testing
         try await requireDetached(pids[0], from: process)
         process.stop()
         #expect(isAlive(pids[0]))
-        #expect(await eventually(within: .seconds(6)) { !pids.contains(where: isAlive) })
+        #expect(await eventually(within: patience) { !pids.contains(where: isAlive) })
     }
 
     @Test func leftoverIsFoundByItsMarkerAfterTheMainProcessDied() async throws {
@@ -226,7 +228,7 @@ import Testing
         #expect(isAlive(pid))
 
         ManagedProcess.stopLeftover(try JSONDecoder().decode(ProcessMark.self, from: JSONEncoder().encode(mark)))
-        #expect(await eventually(within: .seconds(5)) { !isAlive(pid) })
+        #expect(await eventually(within: patience) { !isAlive(pid) })
     }
 
     @Test func markerInArgumentsAndOtherProcessesAreLeftAlone() async throws {
@@ -234,7 +236,7 @@ import Testing
         let process = shell("\(server.detached); sleep 30")
         let lines = Lines()
         let mark = try process.start { lines.append($0) }
-        try #require(await eventually(within: .seconds(5)) { lines.all.count == 1 })
+        try #require(await eventually(within: patience) { lines.all.count == 1 })
         let text = "NAIL_TURN=\(try #require(mark.marker))"
         let mentions = shell("'\(server.path)' '\(text)' & echo $!; wait")
         let other = shell("\(server.detached); sleep 30")
@@ -242,7 +244,7 @@ import Testing
         let bystanders = try await start(mentions, printing: 1) + start(other, printing: 1)
 
         process.stop()
-        #expect(await eventually(within: .seconds(5)) { !isAlive(mark.pid) })
+        #expect(await eventually(within: patience) { !isAlive(mark.pid) })
         // Lewat dari batas SIGKILL, karena pencariannya diulang di sana.
         try await Task.sleep(for: .milliseconds(3500))
         #expect(bystanders.allSatisfy(isAlive))

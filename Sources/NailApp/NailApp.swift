@@ -8,7 +8,8 @@ enum Main {
     static func main() {
         let arguments = CommandLine.arguments
         if let flag = arguments.firstIndex(of: "--snapshot"), arguments.indices.contains(flag + 1) {
-            // Argumen kedua yang opsional menyaring nama foto, mis. `--snapshot shots kit-dasar`.
+            // Argumen kedua yang opsional menyaring nama foto, mis. `--snapshot shots kit-dasar`,
+            // atau mengambil satu bagian supaya bisa dibagi ke beberapa mesin, mis. `--snapshot shots 2/4`.
             let only = arguments.indices.contains(flag + 2) && !arguments[flag + 2].hasPrefix("-")
                 ? arguments[flag + 2] : nil
             do {

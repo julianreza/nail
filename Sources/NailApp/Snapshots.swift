@@ -672,7 +672,16 @@ enum Snapshots {
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        for item in cases where only == nil || item.name.hasPrefix(only!) {
+        // Berselang-seling, supaya layar yang berat terbagi rata.
+        let part = only?.split(separator: "/").compactMap { Int($0) } ?? []
+        let chosen = if part.count == 2, part[1] > 0, (1...part[1]).contains(part[0]) {
+            cases.enumerated().filter { $0.offset % part[1] == part[0] - 1 }.map(\.element)
+        } else {
+            cases.filter { only == nil || $0.name.hasPrefix(only!) }
+        }
+        // Salah ketik tidak boleh tampak berhasil.
+        guard !chosen.isEmpty else { throw CocoaError(.featureUnsupported) }
+        for item in chosen {
             for (suffix, name) in [("terang", NSAppearance.Name.aqua), ("gelap", .darkAqua)] {
                 let url = directory.appendingPathComponent("\(item.name)-\(suffix).png")
                 try render(item, appearance: name).write(to: url)
