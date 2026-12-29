@@ -20,34 +20,17 @@ jobs:
         with:
           name: Nail
           path: Nail.zip
-  # Menggambar semua layar lama, jadi dibagi ke beberapa mesin.
-  foto:
-    needs: build
-    runs-on: macos-26
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        bagian: [1, 2, 3, 4]
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: Nail
+      # Empat proses di satu mesin. Membaginya ke beberapa mesin pernah dicoba, tetapi GitHub sering kekurangan mesin Mac.
       - name: Foto layar
         run: |
-          ditto -x -k Nail.zip .
-          Nail.app/Contents/MacOS/NailApp --snapshot shots ${{ matrix.bagian }}/4
+          pids=()
+          for part in 1 2 3 4; do
+            build/Nail.app/Contents/MacOS/NailApp --snapshot shots "$part/4" & pids+=($!)
+          done
+          failed=0
+          for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+          exit $failed
       - uses: actions/upload-artifact@v4
         with:
-          name: shots-${{ matrix.bagian }}
-          path: shots
-  satukan:
-    needs: foto
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/upload-artifact/merge@v4
-        with:
           name: shots
-          pattern: shots-*
-          delete-merged: true
+          path: shots
