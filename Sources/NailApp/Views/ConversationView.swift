@@ -100,9 +100,10 @@ struct ConversationView: View {
             if questions.isEmpty {
                 composer
             } else {
-                QuestionCard(questions: questions, answers: answers,
-                             marksSuggestion: ["brainstorm", "grill"].contains(stage.skill), send: sendAnswers)
-                    .id(questions)
+                DecisionTreeView(questions: questions, answers: answers,
+                                 marksSuggestion: ["brainstorm", "grill"].contains(stage.skill),
+                                 status: AgentStatus(text: "\(agent.name) menunggu jawaban Anda"), reply: nil,
+                                 isLocked: false, send: sendAnswers)
             }
         }
         .kitCard(padding: 22, radius: Theme.sectionRadius)

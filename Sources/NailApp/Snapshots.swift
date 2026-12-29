@@ -76,6 +76,8 @@ enum Snapshots {
                               draft: { _ in .constant("Dua toko sejak awal") }, send: { _ in false }),
             correcting: IdeaBoard(brainstormNote)!.assumptions[0])
             .padding(32).background(Theme.base).foregroundStyle(Theme.text))),
+        SnapshotCase("latar-cair", 1100, 520, view: AnyView(LagoonBackground())),
+    ] + treeCases + [
         SnapshotCase("pertanyaan-sempit", 1000, 1700, view: AnyView(screen(questionDemo))),
         SnapshotCase("spec-poin", 1440, 1200, settle: 3, view: AnyView(screen(specReview))),
         SnapshotCase("spec-poin-sempit", 1000, 1700, settle: 3, view: AnyView(screen(specReview))),
@@ -203,16 +205,52 @@ enum Snapshots {
         return model
     }
 
+    private static let treeQuestions = [
+        AgentQuestion("Siapa yang paling sering memakainya?", why: "Jawabannya menentukan layar mana yang dibuat lebih dulu.",
+                      options: ["Kasir", "Pemilik toko", "Pembeli"],
+                      effects: ["Kasir": ["Layar kasir dengan tombol besar dibuat lebih dulu", "Rekap dibuka pemilik dari ponsel"],
+                                "Pemilik toko": ["Rekap dan laporan dulu, kasir menyusul"],
+                                "Pembeli": ["Halaman pesan dibuat lebih dulu", "Pengerjaannya paling lama"]]),
+        AgentQuestion("Seberapa lengkap versi pertamanya?", why: "Batasnya menentukan kapan toko bisa mulai memakainya.",
+                      options: [
+                          "Dasar: catat penjualan dan lihat total harian",
+                          "Lengkap: ditambah daftar produk, stok, laporan per periode, beberapa cabang, dan pengguna dengan peran yang berbeda-beda",
+                          "Sedang: ditambah daftar produk", "Hanya percobaan di satu toko",
+                      ],
+                      effects: ["Dasar: catat penjualan dan lihat total harian": ["Bisa dicoba paling cepat"],
+                                "Lengkap: ditambah daftar produk, stok, laporan per periode, beberapa cabang, dan pengguna dengan peran yang berbeda-beda":
+                                    ["Toko baru bisa memakainya setelah semua bagian ini selesai dibuat dan diuji", "Setiap pengguna perlu akun"],
+                                "Sedang: ditambah daftar produk": ["Harga tidak perlu diketik ulang"]]),
+        AgentQuestion("Dari mana datanya masuk?", options: ["Diketik satu per satu", "Impor dari file"]),
+    ]
+
+    private static var treeCases: [SnapshotCase] {
+        func tree(_ name: String, _ asked: [AgentQuestion], _ answers: [Int: QuestionAnswer] = [:], locked: Bool = false,
+                  reply: String? = nil) -> [SnapshotCase] {
+            [("", 1136.0), ("-sempit", 704.0)].map { suffix, width in
+                SnapshotCase("pohon-\(name)\(suffix)", width, width > 1000 ? 860 : 1100, view: AnyView(
+                    DecisionTreeView(questions: asked, answers: .constant(answers), marksSuggestion: true,
+                                     status: locked ? AgentStatus(text: "Membaca README.md", isWorking: true)
+                                         : AgentStatus(text: "Claude menunggu jawaban Anda"),
+                                     reply: reply, isLocked: locked, send: {})
+                        .padding(32).frame(maxHeight: .infinity, alignment: .top)
+                        .background(Theme.base).foregroundStyle(Theme.text)))
+            }
+        }
+        let first = [treeQuestions[0]], long = [treeQuestions[1]]
+        return tree("dipilih", first, [0: .option("Kasir")], reply: "Satu hal dulu supaya arahnya jelas.")
+            + tree("kosong", treeQuestions)
+            + tree("tulis-sendiri", first, [0: .own("Kasir pagi dan kasir malam bergantian")])
+            + tree("tanpa-akibat", [treeQuestions[2]], [0: .option("Impor dari file")])
+            + tree("tanpa-pilihan", [AgentQuestion("Apa nama tokonya?", options: [])])
+            + tree("bekerja", first, [0: .option("Kasir")], locked: true)
+            + tree("selesai", [], reply: "Semua sudah jelas. Anda bisa lanjut.")
+            + tree("panjang", long, [0: .option(treeQuestions[1].options[1])], reply: String(repeating: "Project ini sudah punya layar kasir, jadi sebagian idenya tinggal disambung. ", count: 8))
+    }
+
     /// Three questions waiting: one picked, one typed, one with an option longer than its row.
     private static var questionDemo: AppModel {
-        let asked = [
-            AgentQuestion("Siapa yang paling sering memakainya?", options: ["Saya sendiri", "Kasir", "Pembeli"]),
-            AgentQuestion("Seberapa lengkap versi pertamanya?", options: [
-                "Dasar: catat penjualan dan lihat total harian",
-                "Lengkap: ditambah daftar produk, stok, laporan per periode, beberapa cabang, dan pengguna dengan peran yang berbeda-beda",
-            ]),
-            AgentQuestion("Dari mana datanya masuk?", options: ["Diketik satu per satu", "Impor dari file"]),
-        ]
+        let asked = treeQuestions
         let adapter = FakeAdapter { _ in
             [.init(event: .finished(.conversation(reply: "Tiga hal dulu supaya arahnya jelas.",
                                                   draft: brainstormNote, questions: asked)))]
