@@ -97,6 +97,7 @@ enum Snapshots {
                      view: AnyView(NewJobSheet(model: newJobForm))),
         SnapshotCase("tema-pekerjaan-baru", 1100, 1300, settle: 3, view: AnyView(NewJobSheet(model: themedForm))),
         SnapshotCase("tema-pekerjaan-bebas", 980, 1300, settle: 2, view: AnyView(NewJobSheet(model: folderForm))),
+        SnapshotCase("project-pertama", 1100, 1040, settle: 1.2, view: AnyView(NewJobSheet(model: firstForm))),
         SnapshotCase("project-baru", 1100, 900, settle: 1.2, view: AnyView(NewJobSheet(model: folderForm))),
         SnapshotCase("project-rencana", 1440, 1200, settle: 3, view: AnyView(screen(folderJob(.plan)))),
         SnapshotCase("project-file-berubah", 1000, 900, settle: 3, view: AnyView(screen(folderJob(.conflict)))),
@@ -332,6 +333,14 @@ enum Snapshots {
     private static var jobsDemo: AppModel {
         let model = AppModel.demo(speed: 0)
         model.showJobs()
+        return model
+    }
+
+    /// The owner's very first job: no example jobs and no folder yet.
+    private static var firstForm: AppModel {
+        let model = AppModel.owner()
+        model.beginNewJob()
+        model.newJobText = "Tombol login tidak bisa ditekan"
         return model
     }
 

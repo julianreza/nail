@@ -133,7 +133,7 @@ enum Main {
             RunLoop.main.run()
         }
         // Bukan async: SwiftUI harus menjalankan app dengan RunLoop biasa, supaya Task
-        // dari pekerjaan contoh benar-benar dieksekusi seperti di app yang dibuka pemilik.
+        // dari pekerjaan benar-benar dieksekusi.
         NailApp.main()
     }
 
@@ -154,7 +154,7 @@ enum Main {
 }
 
 struct NailApp: App {
-    /// Pekerjaan contoh berjalan sendiri dengan jeda, supaya rel dan tombolnya bisa dicoba.
+    /// Hanya memuat pekerjaan pemilik. Di `--demo-log` pekerjaan contoh berjalan sendiri dengan jeda.
     @State private var model: AppModel
     private let defaults = AppModel.testDefaults ?? .standard
     /// macOS mencatat ukuran jendela di setelan pemilik; dengan `--data` tidak dicatat.
@@ -164,9 +164,13 @@ struct NailApp: App {
         // 2,4 detik per langkah: lebih lama dari gerakan rel (450 ms), jadi setiap
         // perpindahan tahap sempat terlihat dan tidak terpotong yang berikutnya.
         // `--demo-log` adalah pemeriksaan, jadi tidak menyentuh setelan pemilik.
-        let opened = DemoRun.logSeconds > 0 ? (store: nil, problem: nil) : AppModel.openStore(at: AppModel.storeFolder)
-        let model = AppModel.demo(speed: 6, defaults: DemoRun.logSeconds > 0 ? nil : defaults,
-                                  store: opened.store, storeProblem: opened.problem)
+        let model: AppModel
+        if DemoRun.logSeconds > 0 {
+            model = AppModel.demo(speed: 6)
+        } else {
+            let opened = AppModel.openStore(at: AppModel.storeFolder)
+            model = AppModel.owner(defaults: defaults, store: opened.store, storeProblem: opened.problem)
+        }
         // Pemilik mulai dari gambaran seluruhnya, bukan dari satu pekerjaan.
         model.select(.dashboard)
         _model = State(initialValue: model)

@@ -52,6 +52,20 @@ enum ProjectCheck {
         try? Data("Spec dari editor".utf8).write(to: folder.appending(path: "03-spec.md"))
         again.syncFiles()
         check("file yang diubah di luar Nail ditanyakan", again.runners.first?.conflicts.first?.stageID == "spec")
+
+        // Nail yang dibuka pemilik.
+        let owner = AppModel.owner(store: AppModel.openStore(at: state).store) { _ in DemoData.adapters(speed: 0) }
+        check("Nail asli hanya memuat pekerjaan pemilik",
+              owner.runners.map(\.id) == [runner.id] && owner.projectNames == owner.folders.map(\.name) && owner.folders == model.folders)
+        let empty = AppModel.owner(store: AppModel.openStore(at: root.appending(path: "kosong")).store)
+        empty.beginNewJob()
+        check("Nail asli yang baru dimulai kosong dan meminta folder",
+              empty.runners.isEmpty && empty.attention.isEmpty && empty.records.isEmpty && empty.projectNames.isEmpty
+              && empty.needsFolder && empty.newJobProject.isEmpty)
+        check("folder pertama langsung terpilih",
+              empty.addFolder(project) == nil && empty.newJobProject == "nail" && empty.projectNames == ["nail"])
+        owner.quit()
+        empty.quit()
         model.quit()
         again.quit()
         await cloud(check, root: root.appending(path: "supabase"))

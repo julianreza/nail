@@ -34,7 +34,10 @@ struct NewJobSheet: View {
         Binding(get: { model.newJobProject }, set: { model.newJobProject = $0 })
     }
 
-    private var inFolder: Bool { model.folder(named: model.newJobProject) != nil }
+    private var hasFolder: Bool { model.folder(named: model.newJobProject) != nil }
+
+    /// Dikerjakan Claude di folder, walau foldernya belum dipilih.
+    private var inFolder: Bool { hasFolder || model.needsFolder }
 
     private func issue(_ workflow: Workflow) -> String? { inFolder ? workflow.folderIssue : nil }
 
@@ -288,22 +291,25 @@ struct NewJobSheet: View {
     }
 
     private var projectNote: String {
-        inFolder ? "Dikerjakan Claude dan memakai kuota langganan Anda. Dokumennya disimpan di docs/ai/, dan kode project baru berubah setelah Anda menekan Gabung."
+        !hasFolder && model.needsFolder ? "Pilih folder project di Mac ini. Claude mengerjakannya di sana."
+            : inFolder ? "Dikerjakan Claude dan memakai kuota langganan Anda. Dokumennya disimpan di docs/ai/, dan kode project baru berubah setelah Anda menekan Gabung."
             : "Project contoh, dikerjakan agent contoh tanpa kuota. Pilih folder untuk memakai Claude."
     }
 
     private var startControls: some View {
         HStack(alignment: .bottom, spacing: 22) {
-            KitSelect(
-                selection: project,
-                options: model.projectNames.map { name in
-                    let folder = model.folder(named: name)
-                    return KitOption(name, name, detail: folder.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? "Contoh",
-                                     symbol: folder == nil ? "sparkles" : "folder")
-                },
-                label: "Project"
-            )
-            .frame(width: 240)
+            if !model.projectNames.isEmpty {
+                KitSelect(
+                    selection: project,
+                    options: model.projectNames.map { name in
+                        let folder = model.folder(named: name)
+                        return KitOption(name, name, detail: folder.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? "Contoh",
+                                         symbol: folder == nil ? "sparkles" : "folder")
+                    },
+                    label: "Project"
+                )
+                .frame(width: 240)
+            }
             KitButton("Pilih folder", symbol: "folder.badge.plus") { folderProblem = model.pickFolder() }
                 .help("Tambah project dari folder di Mac ini")
             VStack(alignment: .leading, spacing: 8) {
@@ -337,6 +343,7 @@ struct NewJobSheet: View {
         if model.workflows.isEmpty { return "Belum ada alur yang bisa dipakai." }
         if let issue = jobWorkflow.validate().first { return issue.message }
         if let issue = issue(jobWorkflow) { return issue }
+        if model.needsFolder, !hasFolder { return "Pilih folder project dulu." }
         if model.newJobProject.trimmingCharacters(in: .whitespaces).isEmpty { return "Pilih project dulu." }
         return nil
     }

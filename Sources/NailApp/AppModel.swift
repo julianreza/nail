@@ -157,7 +157,15 @@ final class AppModel {
         restore()
     }
 
-    /// Pekerjaan contoh dari NailCore, supaya layar bisa dinilai tanpa kuota.
+    /// Nail yang dibuka pemilik: hanya pekerjaannya sendiri, tanpa pekerjaan dan agent contoh.
+    static func owner(defaults: UserDefaults? = nil, store: NailDatabase? = nil, storeProblem: String? = nil,
+                      agentsForFolder: @escaping (URL) -> [AgentID: any AgentAdapter] = AppModel.folderAgents) -> AppModel {
+        let settings = defaults.map { AppSettings(from: $0) } ?? AppSettings()
+        return AppModel(slots: AgentSlots(limit: settings.agentLimit), adapters: [:], settings: settings, defaults: defaults,
+                        store: store, storeProblem: storeProblem, agentsForFolder: agentsForFolder)
+    }
+
+    /// Pekerjaan contoh dari NailCore untuk pemeriksaan dan foto, supaya layar bisa dinilai tanpa kuota.
     static func demo(speed: Double, defaults: UserDefaults? = nil,
                      store: NailDatabase? = nil, storeProblem: String? = nil,
                      agentsForFolder: @escaping (URL) -> [AgentID: any AgentAdapter] = AppModel.folderAgents) -> AppModel {
@@ -319,14 +327,17 @@ final class AppModel {
         for runner in runners where !names.contains(runner.job.project) {
             names.append(runner.job.project)
         }
-        return names.isEmpty ? ["nail"] : names
+        return names
     }
+
+    /// Tanpa agent contoh, pekerjaan baru hanya bisa dibuat di folder.
+    var needsFolder: Bool { adapters.isEmpty }
 
     func beginNewJob(project: String? = nil) {
         newJobText = ""
         newJobTheme = .original
         newJobWorkflowID = nil
-        newJobProject = project ?? projectNames.first ?? "nail"
+        newJobProject = project ?? projectNames.first ?? ""
         showsNewJob = true
     }
 
