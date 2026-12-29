@@ -50,12 +50,12 @@ public final class JobRunner: Identifiable {
     public private(set) var job: Job
     public private(set) var chats: [String: [ChatMessage]] = [:]
     /// Log per ticket atau tahap, urut waktu.
-    public private(set) var log: [String: [ActivityEntry]] = [:]
+    public internal(set) var log: [String: [ActivityEntry]] = [:]
     /// Setiap tahap yang benar-benar dijalankan agent, urut mulainya.
-    public private(set) var records: [RunRecord]
+    public internal(set) var records: [RunRecord]
     /// Awal tunggu yang belum dijawab pemilik, menurut id catatan.
-    public private(set) var openWaits: [UUID: Date] = [:]
-    public private(set) var permissions: [PendingPermission] = []
+    public internal(set) var openWaits: [UUID: Date] = [:]
+    public internal(set) var permissions: [PendingPermission] = []
     /// Id tahap yang sedang dikerjakan agent.
     public private(set) var thinking: Set<String> = []
     /// Draf terakhir per tahap Percakapan, dipakai tombol Lanjut dan panel draf.
@@ -77,19 +77,31 @@ public final class JobRunner: Identifiable {
     public private(set) var filesError: String?
 
     private let createdAt: Date
-    private let adapters: [AgentID: any AgentAdapter]
-    private let slots: AgentSlots
-    private let operations: any JobOperations
-    private var runs: [UUID: Task<Void, Never>] = [:]
-    private var targets: [UUID: RunTarget] = [:]
+    let adapters: [AgentID: any AgentAdapter]
+    let slots: AgentSlots
+    let operations: any JobOperations
+    var runs: [UUID: Task<Void, Never>] = [:]
+    var targets: [UUID: RunTarget] = [:]
     private var sessions: [String: String] = [:]
     /// Agent yang meminta izin, menurut id izinnya.
-    private var permissionAgents: [UUID: AgentID] = [:]
+    var permissionAgents: [UUID: AgentID] = [:]
     /// Jalan yang meminta izin, menurut id izinnya.
-    private var permissionRuns: [UUID: UUID] = [:]
-    private let clock: () -> Date
+    var permissionRuns: [UUID: UUID] = [:]
+    let clock: () -> Date
+    /// Jalan yang sedang memegang jatah agent.
+    var holding: Set<UUID> = []
+    /// Jawaban izin yang menunggu jatah, beserta jalan yang memintanya.
+    var resuming: [UUID: (runID: UUID, task: Task<Void, Never>)] = [:]
+    var preparing: Task<Result<JobGit?, AgentFailure>, Never>?
+    /// Penggabungan satu pekerjaan berurutan, supaya ticket yang bentrok selalu dibandingkan dengan hasil terbaru.
+    private let merges = AgentSlots(limit: 1)
+    /// App project yang sedang dinyalakan untuk dicoba.
+    public internal(set) var launched: LaunchedApp?
+    public internal(set) var launchLines: [String] = []
+    public internal(set) var launchAddress: URL?
+    var isLaunching = false
 
-    private enum RunTarget: Equatable {
+    enum RunTarget: Equatable {
         case stage(stageID: String)
         case ticket(ticketID: String, stageID: String)
         case side
@@ -124,6 +136,8 @@ public final class JobRunner: Identifiable {
         for stage in job.workflow.stages where saved.active.contains(stage.id) || job.stageStatus[stage.id] == .running {
             _ = job.apply(.stageFailed(stageID: stage.id, .interrupted))
         }
+        // Hasil yang belum selesai masih ada di folder ticketnya, jadi pemilik yang memilih Lanjutkan atau Ulangi.
+        for id in job.interruptedTickets { _ = job.apply(.ticketFailed(ticketID: id, .interrupted)) }
         job.prepareDesign()
         self.id = job.id
         self.job = job
@@ -157,7 +171,10 @@ public final class JobRunner: Identifiable {
     }
 
     /// Menghentikan semua agent, dipakai saat app ditutup.
-    public func stopAll() { cancelRuns { _ in true } }
+    public func stopAll() {
+        cancelRuns { _ in true }
+        stopLaunched()
+    }
 
     /// Menyamakan dokumen dengan folder project. File yang diubah dari luar masuk ke `conflicts`.
     public func syncFiles() {
@@ -212,6 +229,8 @@ public final class JobRunner: Identifiable {
             guard filesAreSettled else { return }
         default: break
         }
+        if case .approved(let stageID) = event, job.stage(stageID)?.kind == .tryOut { stopLaunched() }
+        if case .mergeConfirmed = event { stopLaunched() }
         // Event yang ditolak Job tidak boleh menghentikan run yang masih berjalan.
         switch event {
         case .skipped(let stageID):
@@ -248,7 +267,7 @@ public final class JobRunner: Identifiable {
         chats[stageID, default: []].append(ChatMessage(fromOwner: true, text: trimmed))
         guard let stage = job.stage(stageID), stage.kind == .conversation,
               job.stageStatus[stageID] == .waitingOwner else { return true }
-        startRun(stageID: stageID, ticketID: nil, message: trimmed)
+        startRun(stageID: stageID, message: trimmed)
         return true
     }
 
@@ -343,7 +362,7 @@ public final class JobRunner: Identifiable {
         guard job.stageStatus[stageID] == .waitingOwner || (stageID == Stage.designID && job.canRestyle),
               unsentComments(stageID: stageID) > 0, filesAreSettled else { return }
         apply(.revisionRequested(stageID: stageID))
-        startRun(stageID: stageID, ticketID: nil, message: nil)
+        startRun(stageID: stageID, message: nil)
     }
 
     private func openComments(_ stageID: String) -> [DesignComment] {
@@ -356,18 +375,6 @@ public final class JobRunner: Identifiable {
 
     private func openTicketComments(_ stageID: String) -> [TicketComment] {
         job.stage(stageID)?.kind == .ticketSplit ? ticketComments.filter { !$0.resolved } : []
-    }
-
-    public func answer(_ permission: PendingPermission, _ decision: PermissionDecision) {
-        permissions.removeAll { $0.id == permission.id }
-        // Jawaban harus ke agent yang meminta izin, bukan ke agent pengganti tahap itu.
-        let agent = permissionAgents.removeValue(forKey: permission.id)
-            ?? job.tickets.first { $0.id == permission.ticketID }?
-                .currentStageID.flatMap(job.stage)?.agent
-        if let runID = permissionRuns.removeValue(forKey: permission.id) { closeWait(runID) }
-        apply(.permissionAnswered(ticketID: permission.ticketID))
-        guard let agent, let adapter = adapters[agent] else { return }
-        Task { await adapter.answer(permission: permission.id, decision) }
     }
 
     public func changeAgent(_ agent: AgentID, stageID: String) {
@@ -397,8 +404,8 @@ public final class JobRunner: Identifiable {
 
     // MARK: - Menjalankan effect
 
-    private func apply(_ event: JobEvent) {
-        dispatch(job.apply(event))
+    func apply(_ event: JobEvent, without skipped: JobEffect? = nil) {
+        dispatch(job.apply(event).filter { $0 != skipped })
     }
 
     private func resolveDocumentComments(_ request: AgentRequest) {
@@ -414,11 +421,13 @@ public final class JobRunner: Identifiable {
         for effect in effects {
             switch effect {
             case .runStage(let stageID):
-                startRun(stageID: stageID, ticketID: nil, message: nil)
-            case .runTicketStage(let ticketID, let stageID, _):
-                startRun(stageID: stageID, ticketID: ticketID, message: nil)
+                startRun(stageID: stageID, message: nil)
+            case .runTicketStage(let ticketID, let stageID, let mode):
+                startTicket(ticketID, stageID: stageID, mode: mode)
             case .mergeTicket(let ticketID):
                 startSide { runner in
+                    guard (try? await runner.merges.acquire()) != nil else { return }
+                    defer { Task { await runner.merges.release() } }
                     switch await runner.operations.mergeTicket(ticketID, job: runner.job) {
                     case .merged: runner.apply(.ticketMerged(ticketID: ticketID))
                     case .conflicted: runner.apply(.ticketConflicted(ticketID: ticketID))
@@ -443,23 +452,17 @@ public final class JobRunner: Identifiable {
         }
     }
 
-    private func startRun(stageID: String, ticketID: String?, message: String?) {
+    private func startRun(stageID: String, message: String?) {
         guard let stage = job.stage(stageID) else { return }
         guard let adapter = adapters[stage.agent] else {
-            if let ticketID {
-                apply(.ticketFailed(ticketID: ticketID, .notInstalled))
-            } else {
-                apply(.stageFailed(stageID: stageID, .notInstalled))
-            }
-            return
+            return apply(.stageFailed(stageID: stageID, .notInstalled))
         }
-        let ticket = ticketID.flatMap { id in job.tickets.first { $0.id == id } }
         let talks = stage.kind == .conversation
         if talks { questions[stageID] = nil }
         // Dibaca di sini, supaya tahap yang diulang setelah gagal tetap mengerjakan revisinya.
-        let comments = ticketID == nil ? openComments(stageID) : []
-        let onTickets = ticketID == nil ? openTicketComments(stageID) : []
-        let onSections = ticketID == nil ? openDocumentComments(stageID) : []
+        let comments = openComments(stageID)
+        let onTickets = openTicketComments(stageID)
+        let onSections = openDocumentComments(stageID)
         let revision = revisionMessage(for: comments, screens: job.designs[stageID] ?? [])
             ?? revisionMessage(for: onSections)
             ?? revisionMessage(for: onTickets.map { DocComment(section: "\($0.ticketID) \($0.title)", text: $0.text) },
@@ -470,14 +473,13 @@ public final class JobRunner: Identifiable {
         // Tema ditambahkan Nail di atas desainnya, jadi agent merevisi nilai aslinya.
         if stageID == Stage.designID { documents[stageID] = documents[stageID].map(DesignTheme.withoutSection) }
         let request = AgentRequest(
-            jobID: job.id, stage: stage, ticket: ticket, request: job.briefing,
+            jobID: job.id, stage: stage, request: job.briefing,
             documents: documents, designs: job.designs,
             sessionID: talks ? sessions[stageID] : nil,
             message: (talks ? transcript(stageID) : nil) ?? message ?? revision ?? unanswered, comments: comments,
             plan: onTickets.isEmpty ? [] : job.tickets, ticketComments: onTickets,
             documentComments: onSections)
-        let target: RunTarget = ticketID.map { .ticket(ticketID: $0, stageID: stageID) } ?? .stage(stageID: stageID)
-        spawn(request, adapter: adapter, target: target)
+        spawn(request, adapter: adapter)
     }
 
     /// Isi chat untuk sesi baru, kalau sesi yang lama hilang.
@@ -489,9 +491,9 @@ public final class JobRunner: Identifiable {
         return parts.joined(separator: "\n\n")
     }
 
-    private func spawn(_ request: AgentRequest, adapter: any AgentAdapter, target: RunTarget) {
+    private func spawn(_ request: AgentRequest, adapter: any AgentAdapter) {
         let runID = request.runID
-        targets[runID] = target
+        targets[runID] = .stage(stageID: request.stage.id)
         refreshThinking()
         runs[runID] = Task { [weak self] in
             guard let self else { return }
@@ -501,17 +503,7 @@ public final class JobRunner: Identifiable {
                 finish(runID)
                 return
             }
-            // Ticket baru berjalan setelah dapat giliran agent, bukan saat menunggu slot.
-            if let ticketID = request.ticket?.id {
-                apply(.ticketStarted(ticketID: ticketID, stageID: request.stage.id))
-                guard job.tickets.first(where: { $0.id == ticketID })?.status
-                        == .running(stageID: request.stage.id) else {
-                    await slots.release()
-                    finish(runID)
-                    return
-                }
-            }
-            records.append(RunRecord(id: runID, jobID: job.id, ticketID: request.ticket?.id,
+            records.append(RunRecord(id: runID, jobID: job.id, ticketID: nil,
                                      stageID: request.stage.id, stageName: request.stage.name,
                                      agent: request.stage.agent, start: clock()))
             var settled = false
@@ -539,7 +531,7 @@ public final class JobRunner: Identifiable {
     }
 
     /// Mengembalikan `true` kalau run sudah selesai, sehingga pembacaan stream berhenti.
-    private func handle(_ event: AgentEvent, request: AgentRequest) -> Bool {
+    func handle(_ event: AgentEvent, request: AgentRequest) -> Bool {
         switch event {
         case .session(let id):
             sessions[request.stage.id] = id
@@ -554,17 +546,8 @@ public final class JobRunner: Identifiable {
         case .activity(let line):
             addActivity(line, request: request)
             return false
-        case .process:
-            return false
-        case .permission(let id, let ask):
-            guard let ticket = request.ticket else { return false }
-            permissions.append(PendingPermission(id: id, ticketID: ticket.id, ask: ask))
-            permissionAgents[id] = request.stage.agent
-            permissionRuns[id] = request.runID
-            openWaits[request.runID] = clock()
-            log[ticket.id, default: []].append(ActivityEntry(
-                runID: request.runID, at: clock(), text: ask.text, isQuestion: true))
-            apply(.permissionNeeded(ticketID: ticket.id, ask))
+        case .process, .permission:
+            // Tahap depan tidak meminta izin, dan prosesnya hanya membaca.
             return false
         case .finished(let result):
             finish(result, request: request)
@@ -575,7 +558,7 @@ public final class JobRunner: Identifiable {
         }
     }
 
-    private func finish(_ result: AgentResult, request: AgentRequest) {
+    func finish(_ result: AgentResult, request: AgentRequest, changed: Bool = true) {
         if case .verdict(false, _, _, _) = result {
             close(request.runID, .checkFailed)
         } else {
@@ -610,7 +593,7 @@ public final class JobRunner: Identifiable {
                             request: request)
             }
             guard let ticket = request.ticket else { return }
-            apply(.workFinished(ticketID: ticket.id, stageID: request.stage.id))
+            apply(.workFinished(ticketID: ticket.id, stageID: request.stage.id, changed: changed))
         case .verdict(let passed, let report, let findings, let suggestions):
             if !report.isEmpty { addActivity(report, request: request) }
             guard let ticket = request.ticket else { return }
@@ -623,14 +606,10 @@ public final class JobRunner: Identifiable {
     private func failed(_ request: AgentRequest, _ failure: AgentFailure) {
         close(request.runID, .failed)
         if failure == .sessionLost { sessions[request.stage.id] = nil }
-        if let ticket = request.ticket {
-            apply(.ticketFailed(ticketID: ticket.id, failure))
-        } else {
-            apply(.stageFailed(stageID: request.stage.id, failure))
-        }
+        apply(.stageFailed(stageID: request.stage.id, failure))
     }
 
-    private func addActivity(_ line: String, request: AgentRequest) {
+    func addActivity(_ line: String, request: AgentRequest) {
         log[request.ticket?.id ?? request.stage.id, default: []].append(
             ActivityEntry(runID: request.runID, at: clock(), text: line))
     }
@@ -638,6 +617,8 @@ public final class JobRunner: Identifiable {
     private func cancelRuns(where matches: (RunTarget) -> Bool) {
         for (runID, target) in targets where matches(target) {
             runs[runID]?.cancel()
+            if target != .side { for adapter in adapters.values { adapter.stop(run: runID) } }
+            for item in resuming.values where item.runID == runID { item.task.cancel() }
         }
     }
 
@@ -653,36 +634,38 @@ public final class JobRunner: Identifiable {
             if case .ticket(let id, _) = target { return id == ticketID }
             return false
         }
-        dropPermissions(for: ticketID)
+        dropPermissions { $0.ticketID == ticketID }
     }
 
-    private func ticketStatus(_ ticketID: String) -> TicketStatus? {
+    func ticketStatus(_ ticketID: String) -> TicketStatus? {
         job.tickets.first { $0.id == ticketID }?.status
     }
 
-    private func dropPermissions(for ticketID: String) {
-        for id in permissions.filter({ $0.ticketID == ticketID }).map(\.id) {
+    func dropPermissions(where matches: (PendingPermission) -> Bool) {
+        let dropped = Set(permissions.filter(matches).map(\.id))
+        guard !dropped.isEmpty else { return }
+        for id in dropped {
             permissionAgents[id] = nil
             permissionRuns[id] = nil
         }
-        permissions.removeAll { $0.ticketID == ticketID }
+        permissions.removeAll { dropped.contains($0.id) }
     }
 
     /// Menutup catatan jalan sekali saja; penutupan kedua diabaikan.
-    private func close(_ runID: UUID, _ outcome: RunRecord.Outcome) {
+    func close(_ runID: UUID, _ outcome: RunRecord.Outcome) {
         closeWait(runID)
         guard let index = records.lastIndex(where: { $0.id == runID }), records[index].end == nil else { return }
         records[index].end = clock()
         records[index].outcome = outcome
     }
 
-    private func closeWait(_ runID: UUID) {
+    func closeWait(_ runID: UUID) {
         guard let since = openWaits.removeValue(forKey: runID),
               let index = records.lastIndex(where: { $0.id == runID }) else { return }
         records[index].waits.append(span(since, clock()))
     }
 
-    private func finish(_ runID: UUID) {
+    func finish(_ runID: UUID) {
         // Jalan yang belum ditutup di sini berarti dibatalkan.
         close(runID, .cancelled)
         runs[runID] = nil
@@ -690,7 +673,7 @@ public final class JobRunner: Identifiable {
         refreshThinking()
     }
 
-    private func refreshThinking() {
+    func refreshThinking() {
         thinking = Set(targets.values.compactMap(\.stageKey))
     }
 }

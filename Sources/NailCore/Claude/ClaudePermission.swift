@@ -108,15 +108,34 @@ final class ClaudeAsks: @unchecked Sendable {
     }
 }
 
-/// Giliran yang sedang berjalan di satu adapter, untuk mengantar jawaban izin ke prosesnya.
+/// Giliran yang sedang berjalan di satu adapter, untuk mengantar jawaban izin dan menghentikan prosesnya.
 final class ClaudeTurns: @unchecked Sendable {
     private let lock = NSLock()
-    private var turns: [UUID: ClaudeAsks] = [:]
+    private var turns: [UUID: (process: ManagedProcess, asks: ClaudeAsks?)] = [:]
+    /// Dihentikan sebelum prosesnya sempat dibuat.
+    private var stopped: Set<UUID> = []
 
-    func add(_ id: UUID, _ asks: ClaudeAsks) { lock.withLock { turns[id] = asks } }
+    /// Proses yang sudah dihentikan lebih dulu tidak akan pernah mulai.
+    func add(_ id: UUID, _ process: ManagedProcess, _ asks: ClaudeAsks?) {
+        let isStopped = lock.withLock {
+            turns[id] = (process, asks)
+            return stopped.remove(id) != nil
+        }
+        if isStopped { process.stop() }
+    }
+
     func remove(_ id: UUID) { lock.withLock { turns[id] = nil } }
+
+    func stop(_ id: UUID) {
+        let process = lock.withLock {
+            if turns[id] == nil { stopped.insert(id) }
+            return turns[id]?.process
+        }
+        process?.stop()
+    }
+
     func answer(_ id: UUID, allow: Bool) {
-        let all = lock.withLock { Array(turns.values) }
+        let all = lock.withLock { turns.values.compactMap(\.asks) }
         _ = all.first { $0.answer(id, allow: allow) }
     }
 }

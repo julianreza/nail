@@ -22,6 +22,7 @@ public struct SavedJob: Codable, Sendable {
     /// menutupnya, jadi hasilnya berbeda dengan yang tersimpan.
     public var wasRunning: Bool {
         !active.isEmpty || job.stageStatus.values.contains(.running) || records.contains { $0.end == nil }
+            || !job.interruptedTickets.isEmpty || job.phase == .merging
     }
 
     public var folder: String? { job.folder }

@@ -197,7 +197,8 @@ private func waitFor(_ condition: @MainActor () -> Bool) async {
 @MainActor @Test func cancelledRunCannotChangeTheTicket() async {
     let adapter = FakeAdapter { request in
         switch request.stage.kind {
-        case .work: [.init(delay: .milliseconds(50), event: .finished(.work(changedFiles: [])))]
+        // Lama, tetapi pembatalan memotongnya, jadi tidak pernah selesai sendiri di tengah tes.
+        case .work where request.ticket?.id == "T01": [.init(delay: .seconds(30), event: .finished(.work(changedFiles: [])))]
         default: standardScript(request)
         }
     }

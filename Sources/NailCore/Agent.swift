@@ -130,4 +130,11 @@ public protocol AgentAdapter: Sendable {
     /// Membatalkan Task pembaca menghentikan proses agent.
     func run(_ request: AgentRequest) -> AsyncStream<AgentEvent>
     func answer(permission id: UUID, _ decision: PermissionDecision) async
+    /// Menghentikan proses satu giliran seketika. Membatalkan pembacanya saja tidak cukup saat app ditutup: kalau ada kejadian
+    /// yang belum sempat dibaca, pembatalannya baru terasa di giliran main actor berikutnya, yang tidak pernah datang.
+    func stop(run id: UUID)
+}
+
+extension AgentAdapter {
+    public func stop(run id: UUID) {}
 }

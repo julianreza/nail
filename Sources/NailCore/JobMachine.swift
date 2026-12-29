@@ -37,6 +37,8 @@ public enum JobEvent: Sendable {
     case ticketCancelled(ticketID: String)
     case combinedTestsFinished(CombinedTests)
     case tryOutFeedback(String)
+    /// Pekerjaan dibuka lagi: penggabungan dan tes gabungan yang belum sempat jalan dijadwalkan ulang.
+    case reopened
     case mergeConfirmed
     case mergeFinished
     /// Tidak ada yang berubah di folder pemilik; alasannya disimpan di `Job.mergeProblem`.

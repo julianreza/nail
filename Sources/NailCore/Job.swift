@@ -345,6 +345,12 @@ public struct Job: Identifiable, Codable, Sendable {
             tickets.append(Ticket(id: nextTicketID(), title: "Perbaikan dari Coba", body: note))
             return scheduleReadyTickets()
 
+        case .reopened:
+            guard folder != nil, phase == .active else { return [] }
+            var effects = tickets.filter { $0.isPassed && $0.status == .queued }.map { JobEffect.mergeTicket(ticketID: $0.id) }
+            if allTicketsFinished, combinedTests == nil { effects.append(.runCombinedTests) }
+            return effects
+
         case .mergeConfirmed:
             guard phase == .readyToMerge else { return [] }
             phase = .merging
@@ -398,6 +404,18 @@ public struct Job: Identifiable, Codable, Sendable {
 // MARK: - Perpindahan tahap
 
 extension Job {
+    /// Ticket yang sedang atau akan dikerjakan agent. Setelah Nail ditutup, tidak ada lagi yang mengerjakannya.
+    var interruptedTickets: [String] {
+        tickets.filter { ticket in
+            switch ticket.status {
+            case .running: true
+            case .queued: ticket.currentStageID != nil
+            case .needsOwner(let reason): reason.isPermission
+            default: false
+            }
+        }.map(\.id)
+    }
+
     private var allTicketsFinished: Bool {
         !tickets.isEmpty && tickets.allSatisfy(\.status.isFinished) && tickets.contains { $0.status == .merged }
     }

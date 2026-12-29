@@ -60,6 +60,8 @@ public struct ClaudeAdapter: AgentAdapter {
         turns.answer(id, allow: decision != .deny)
     }
 
+    public func stop(run id: UUID) { turns.stop(id) }
+
     public func run(_ request: AgentRequest) -> AsyncStream<AgentEvent> {
         AsyncStream { continuation in
             let place = request.workplace
@@ -86,7 +88,7 @@ public struct ClaudeAdapter: AgentAdapter {
                 let environment = ClaudeCommand.environment().merging(place?.environment ?? [:]) { $1 }
                 let process = ManagedProcess(executable, arguments, in: directory, environment: environment)
                 let asks = place.map { ClaudeAsks(sites: $0.limits.sites) { process.write($0) } }
-                if let asks { turns.add(request.runID, asks) }
+                turns.add(request.runID, process, asks)
                 defer { turns.remove(request.runID) }
                 // Pembatalan menghentikan prosesnya seketika, tanpa menunggu giliran Task lain.
                 await withTaskCancellationHandler {
