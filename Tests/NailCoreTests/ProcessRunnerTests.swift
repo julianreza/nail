@@ -16,7 +16,8 @@ import Testing
     private func start(_ process: ManagedProcess, printing count: Int) async throws -> [Int32] {
         let lines = Lines()
         _ = try process.start { lines.append($0) }
-        try #require(await eventually(within: .seconds(5)) { lines.all.count == count })
+        // Hanya persiapan, dan bisa lambat saat Mac sedang sibuk.
+        try #require(await eventually(within: .seconds(20)) { lines.all.count == count })
         let pids = lines.all.compactMap { Int32($0) }
         try #require(pids.count == count && pids.allSatisfy(isAlive))
         return pids

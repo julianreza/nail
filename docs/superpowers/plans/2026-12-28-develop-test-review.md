@@ -583,10 +583,10 @@ enum Readiness: Equatable { case ready(warning: String?), needsGit([String]), fo
 
 Dikerjakan pengendali bersama pemilik, bukan subagent.
 
-- [ ] **Step 1:** Buat project Node kecil di luar repo Nail, dengan satu tes. Buka Nail dengan `--data <folder baru>`.
-- [ ] **Step 2:** Beri tahu pemilik bahwa langkah ini memakai kuota Claude, lalu setelah diizinkan jalankan "Fitur baru" dengan minimal dua ticket paralel sampai tergabung. Periksa dengan git: branch `main` hanya maju saat Gabung, dan tidak ada dokumen AI di luar `docs/ai/`.
-- [ ] **Step 3:** Jalankan "Perubahan kecil" sampai tergabung. Di tengahnya, matikan Nail secara paksa, buka lagi, dan pakai Lanjutkan. Periksa bahwa tidak ada proses tertinggal.
-- [ ] **Step 4:** Tambahkan flag `--develop-verify <folder>` yang mengulang Step 2 dengan model kecil, untuk dipakai saat versi Claude berganti. Perbarui spec bagian 5 dan rancangan awal bagian 5, 8, dan 9 sesuai hasil akhirnya.
+- [x] **Step 1:** Buat project Node kecil di luar repo Nail, dengan satu tes. Buka Nail dengan `--data <folder baru>`.
+- [x] **Step 2:** Beri tahu pemilik bahwa langkah ini memakai kuota Claude, lalu setelah diizinkan jalankan "Fitur baru" dengan minimal dua ticket paralel sampai tergabung. Periksa dengan git: branch `main` hanya maju saat Gabung, dan tidak ada dokumen AI di luar `docs/ai/`.
+- [x] **Step 3:** Jalankan "Perubahan kecil" sampai tergabung. Di tengahnya, matikan Nail secara paksa, buka lagi, dan pakai Lanjutkan. Periksa bahwa tidak ada proses tertinggal.
+- [x] **Step 4:** Tambahkan flag `--develop-verify <folder>` yang mengulang Step 2 dengan model kecil, untuk dipakai saat versi Claude berganti. Perbarui spec bagian 5 dan rancangan awal bagian 5, 8, dan 9 sesuai hasil akhirnya.
 - [ ] **Step 5:** Tinjau seluruh branch, terutama Task 2, 3, 6, dan 7. Lalu tes lengkap. Expected: PASS.
 - [ ] **Step 6:** Laporkan hasilnya. Setelah pemilik mengizinkan: tutup Nail, cadangkan `~/Library/Application Support/com.julianreza.nail` ke folder baru bertanggal, pasang versi baru, dan pastikan dua pekerjaan pemilik terbuka.
 

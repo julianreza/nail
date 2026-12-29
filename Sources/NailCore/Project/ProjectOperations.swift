@@ -586,7 +586,20 @@ public struct ProjectOperations: JobOperations {
     }
 
     private static func answers(_ port: Int) -> Bool {
-        withLocalSocket(port: port) { connect($0, $1, $2) == 0 } ?? false
+        // `localhost` bisa berarti IPv4 atau IPv6, dan banyak server hanya mendengarkan salah satunya.
+        var hints = addrinfo(), found: UnsafeMutablePointer<addrinfo>?
+        hints.ai_socktype = SOCK_STREAM
+        guard getaddrinfo("localhost", "\(port)", &hints, &found) == 0 else { return false }
+        defer { freeaddrinfo(found) }
+        var next = found
+        while let item = next?.pointee {
+            next = item.ai_next
+            let descriptor = socket(item.ai_family, SOCK_STREAM, 0)
+            guard descriptor >= 0 else { continue }
+            defer { close(descriptor) }
+            if connect(descriptor, item.ai_addr, item.ai_addrlen) == 0 { return true }
+        }
+        return false
     }
 }
 

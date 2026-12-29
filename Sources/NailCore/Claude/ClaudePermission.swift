@@ -27,9 +27,15 @@ enum ClaudePermission {
                        host: input["host"] as? String)
     }
 
-    /// Hanya situs baru yang sampai ke pemilik. Perintah dan perubahan file sudah dibatasi sandbox, jadi yang masih
-    /// meminta izin berarti berada di luar batas.
+    /// Hanya situs baru yang sampai ke pemilik. Claude juga bertanya untuk perintah yang tidak bisa ia nilai sebelum berjalan,
+    /// misalnya perulangan. Perintah itu tetap berjalan di sandbox walau diizinkan, jadi tidak perlu ditolak.
+    /// Perubahan file yang masih meminta izin berarti berada di luar batas.
     static func reply(to request: Request, sites: [String]) -> Reply {
+        if request.tool == "Bash" {
+            let input = (try? JSONSerialization.jsonObject(with: request.input)) as? [String: Any] ?? [:]
+            let leaves = input["dangerouslyDisableSandbox"]
+            return leaves == nil || leaves as? Bool == false ? .allow : .deny("Perintah selalu berjalan di sandbox. Ulangi tanpa mematikannya.")
+        }
         // Aturan nama situs sama dengan yang dipakai profil.
         var profile = ProjectProfile()
         profile.sites = []

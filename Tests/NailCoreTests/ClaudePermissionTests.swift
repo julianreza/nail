@@ -79,8 +79,21 @@ import Testing
         for host in ["127.0.0.1", "localhost", "*.dev", "a.com:22", ""] {
             #expect(ClaudePermission.reply(to: request("SandboxNetworkAccess", host: host), sites: []) == .deny("Di luar batas ticket ini."))
         }
-        for tool in ["Bash", "Write", "Read", "AlatBaru", ""] {
+        for tool in ["Write", "Read", "AlatBaru", ""] {
             #expect(ClaudePermission.reply(to: request(tool, host: "pub.dev"), sites: ["pub.dev"]) == .deny("Di luar batas ticket ini."))
+        }
+    }
+
+    /// Claude bertanya untuk perulangan dan `$?`. Sandbox tetap berlaku, tetapi permintaan keluar darinya ditolak.
+    @Test func sandboxedCommandsNeedNoAnswer() throws {
+        func reply(_ input: String) throws -> ClaudePermission.Reply {
+            let line = #"{"type":"control_request","request_id":"x","request":{"subtype":"can_use_tool","tool_name":"Bash","input":\#(input)}}"#
+            return ClaudePermission.reply(to: try #require(ClaudePermission.parse(Data(line.utf8))), sites: [])
+        }
+        #expect(try reply(#"{"command":"for f in a; do echo $f; done"}"#) == .allow)
+        #expect(try reply(#"{"command":"a","dangerouslyDisableSandbox":false}"#) == .allow)
+        for value in ["true", "1", "\"ya\""] {
+            guard case .deny = try reply(#"{"command":"a","dangerouslyDisableSandbox":\#(value)}"#) else { Issue.record("\(value) harusnya ditolak"); continue }
         }
     }
 

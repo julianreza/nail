@@ -120,6 +120,8 @@ struct ClaudeReader {
         case "Grep", "Glob": return "Mencari \(block.input?.pattern ?? "di project")"
         case "WebSearch": return "Mencari di web: \(block.input?.query ?? "")"
         case "Edit", "Write": return "Mengubah \(block.input?.file_path.map { ($0 as NSString).lastPathComponent } ?? "file")"
+        // Tahap yang hanya membaca tidak memiliki alat ini, jadi panggilannya tidak pernah berjalan.
+        case "Bash" where stage.kind != .work && !stage.canRunCommands: return nil
         case "Bash":
             let command = block.input?.command?.split(whereSeparator: \.isNewline).first.map(String.init) ?? "perintah"
             return "Menjalankan \(command.count > 80 ? "\(command.prefix(80))…" : command)"

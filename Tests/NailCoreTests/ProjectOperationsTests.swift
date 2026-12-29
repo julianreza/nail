@@ -333,6 +333,19 @@ import Testing
         }
     }
 
+    /// Server Node di `localhost` sering hanya mendengarkan IPv6 dan tidak menyebut alamatnya.
+    @Test(arguments: [("AF_INET6", "::1"), ("AF_INET", "127.0.0.1")]) func quietServerIsFound(_ family: String, _ host: String) async throws {
+        try await withRepo { repo in
+            let server = "/usr/bin/python3 -c 'import os,socket,time; s=socket.socket(socket.\(family)); s.bind((\"\(host)\", int(os.environ[\"PORT\"]))); s.listen(); time.sleep(60)'"
+            let work = try await Work(repo, Self.one, ProjectProfile(run: server))
+            let app = try await work.ops.launch(work.job).get()
+            defer { app.stop() }
+            var address: URL?
+            for await url in app.address { address = url }
+            #expect(address?.host == "localhost")
+        }
+    }
+
     // MARK: Penggabungan akhir
 
     @Test func targetThatMovedIsMergedAndTestedFirst() async throws {
