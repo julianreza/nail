@@ -595,7 +595,7 @@ private extension Job {
     /// Ticket yang menunggu izin sudah punya kartunya sendiri, jadi tidak ditawari Ulangi.
     func canRetry(_ ticket: Ticket) -> Bool {
         switch ticket.status {
-        case .needsOwner(.permission): false
+        case .needsOwner(let reason) where reason.isPermission: false
         case .needsOwner, .waitingQuota: true
         case .cancelled: combinedTests == nil
         default: false

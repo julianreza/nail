@@ -28,8 +28,8 @@ struct TicketDetailView: View {
             VStack(alignment: .leading, spacing: 26) {
                 if let permission {
                     PermissionBanner(
-                        command: permission.command,
-                        detail: "\(permission.ticketID) · \(agent.name) ingin menjalankan perintah ini."
+                        command: permission.ask.text,
+                        detail: "\(permission.ticketID) · \(agent.name) ingin \(permission.ask.purpose)."
                     ) { choice in
                         model.answer(permission, on: runner, choice.decision)
                     }
@@ -197,7 +197,7 @@ struct TicketDetailView: View {
 
     private var reason: String {
         switch live.status {
-        case .needsOwner(.permission(let command)):
+        case .needsOwner(.permission(let command)), .needsOwner(.site(let command)):
             return "Ticket ini menunggu jawaban izin untuk \(command)."
         case .needsOwner(let reason):
             return reason.message

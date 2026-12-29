@@ -86,7 +86,7 @@ private func runner(_ steps: [FakeStep], clock: @escaping () -> Date = { Date() 
 
 @Test @MainActor func waitingForPermissionIsRecorded() async throws {
     var now = date(0)
-    let runner = runner([.init(event: .permission(id: UUID(), command: "npm i")),
+    let runner = runner([.init(event: .permission(id: UUID(), .command("npm i"))),
                          .init(event: .failed(.other("rusak")))], clock: { now })
     runner.send(.start)
     while runner.permissions.isEmpty { try await Task.sleep(for: .milliseconds(1)) }
@@ -102,7 +102,7 @@ private func runner(_ steps: [FakeStep], clock: @escaping () -> Date = { Date() 
 }
 
 @Test @MainActor func cancelledRunIsClosed() async throws {
-    let runner = runner([.init(event: .permission(id: UUID(), command: "npm i"))])
+    let runner = runner([.init(event: .permission(id: UUID(), .command("npm i")))])
     runner.send(.start)
     while runner.permissions.isEmpty { try await Task.sleep(for: .milliseconds(1)) }
     runner.send(.ticketCancelled(ticketID: "T01"))

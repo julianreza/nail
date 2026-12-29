@@ -19,7 +19,7 @@ public enum JobEvent: Sendable {
     case workFinished(ticketID: String, stageID: String, changed: Bool = true)
     case checkFinished(ticketID: String, stageID: String, passed: Bool, findings: [String])
     case ticketFailed(ticketID: String, AgentFailure)
-    case permissionNeeded(ticketID: String, command: String)
+    case permissionNeeded(ticketID: String, PermissionAsk)
     case permissionAnswered(ticketID: String)
     case ticketMerged(ticketID: String)
     case ticketConflicted(ticketID: String)

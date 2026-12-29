@@ -260,13 +260,16 @@ public struct Job: Identifiable, Codable, Sendable {
             }
             return []
 
-        case .permissionNeeded(let ticketID, let command):
+        case .permissionNeeded(let ticketID, let ask):
             guard let i = ticketIndex(ticketID), case .running = tickets[i].status else { return [] }
-            tickets[i].status = .needsOwner(.permission(command))
+            tickets[i].status = switch ask {
+            case .command(let text): .needsOwner(.permission(text))
+            case .site(let site): .needsOwner(.site(site))
+            }
             return []
 
         case .permissionAnswered(let ticketID):
-            guard let i = ticketIndex(ticketID), case .needsOwner(.permission) = tickets[i].status else { return [] }
+            guard let i = ticketIndex(ticketID), case .needsOwner(let reason) = tickets[i].status, reason.isPermission else { return [] }
             tickets[i].status = .running(stageID: tickets[i].currentStageID ?? "")
             return []
 

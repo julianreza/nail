@@ -21,8 +21,8 @@ enum ProjectCheck {
 
         let model = open()
         let demoJobs = model.runners.count
-        check("skill lima tahap depan ikut terpasang",
-              ["brainstorm", "grill", "spec", "desain-ui", "ticket"].allSatisfy { AppModel.skills.text($0) != nil })
+        check("semua skill ikut terpasang",
+              ["brainstorm", "grill", "spec", "desain-ui", "ticket", "develop", "test", "review", "catat"].allSatisfy { AppModel.skills.text($0) != nil })
         check("folder rumah ditolak", model.addFolder(FileManager.default.homeDirectoryForCurrentUser) != nil && model.folders.isEmpty)
         check("folder bernama sama dengan project contoh dibedakan",
               model.addFolder(project) == nil && model.newJobProject == "nail (\(root.lastPathComponent))")

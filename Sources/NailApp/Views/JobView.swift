@@ -386,8 +386,8 @@ struct JobView: View {
             VStack(alignment: .leading, spacing: 26) {
                 ForEach(runner.permissions) { permission in
                     PermissionBanner(
-                        command: permission.command,
-                        detail: "\(permission.ticketID) · \(job.agent(forTicket: permission.ticketID)?.name ?? "Agent") ingin menjalankan perintah ini."
+                        command: permission.ask.text,
+                        detail: "\(permission.ticketID) · \(job.agent(forTicket: permission.ticketID)?.name ?? "Agent") ingin \(permission.ask.purpose)."
                     ) { choice in
                         model.answer(permission, on: runner, choice.decision)
                     }

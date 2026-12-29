@@ -48,7 +48,7 @@ private func runner(_ job: Job) -> JobRunner {
     let plan = (1...20).map { Ticket(id: String(format: "T%02d", $0), title: "Tiket \($0)") }
     var job = ticketsJob(plan)
     for ticket in plan { _ = job.apply(.ticketStarted(ticketID: ticket.id, stageID: "develop")) }
-    _ = job.apply(.permissionNeeded(ticketID: "T17", command: "npm publish"))
+    _ = job.apply(.permissionNeeded(ticketID: "T17", .command("npm publish")))
     let develop = pipeline(for: job).first { $0.id == "develop" }!
     #expect(develop.dots.count == 6)
     #expect(develop.overflow == 14)
@@ -65,7 +65,7 @@ private func runner(_ job: Job) -> JobRunner {
     #expect(pipeline(for: partial).first { $0.id == "develop" }?.status == .running)
 
     var waiting = partial
-    _ = waiting.apply(.permissionNeeded(ticketID: "T01", command: "npm publish"))
+    _ = waiting.apply(.permissionNeeded(ticketID: "T01", .command("npm publish")))
     #expect(pipeline(for: waiting).first { $0.id == "develop" }?.status == .waitingOwner)
 
     var done = partial
@@ -87,7 +87,7 @@ private func runner(_ job: Job) -> JobRunner {
 
     var permission = ticketsJob([Ticket(id: "T01", title: "Login")])
     _ = permission.apply(.ticketStarted(ticketID: "T01", stageID: "develop"))
-    _ = permission.apply(.permissionNeeded(ticketID: "T01", command: "npm publish"))
+    _ = permission.apply(.permissionNeeded(ticketID: "T01", .command("npm publish")))
 
     var quota = ticketsJob([Ticket(id: "T01", title: "Login")])
     _ = quota.apply(.ticketStarted(ticketID: "T01", stageID: "develop"))

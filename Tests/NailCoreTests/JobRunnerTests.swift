@@ -216,7 +216,7 @@ private func waitFor(_ condition: @MainActor () -> Bool) async {
     let id = UUID()
     let adapter = FakeAdapter { request in
         if request.stage.kind == .work && request.ticket?.id == "T01" {
-            return [.init(event: .permission(id: id, command: "npm publish")),
+            return [.init(event: .permission(id: id, .command("npm publish"))),
                     .init(event: .finished(.work(changedFiles: [])))]
         }
         return standardScript(request)
@@ -227,7 +227,7 @@ private func waitFor(_ condition: @MainActor () -> Bool) async {
     runner.send(.approved(stageID: "ticket"))
     await waitFor { runner.permissions.count == 1 && runner.job.tickets[1].status == .merged }
     #expect(runner.job.tickets[0].status == .needsOwner(.permission("npm publish")))
-    #expect(runner.permissions.first?.command == "npm publish")
+    #expect(runner.permissions.first?.ask == .command("npm publish"))
     runner.answer(runner.permissions[0], .once)
     await runner.waitUntilIdle()
     #expect(runner.job.tickets[0].status == .merged)
@@ -237,7 +237,7 @@ private func waitFor(_ condition: @MainActor () -> Bool) async {
     let id = UUID()
     let adapter = FakeAdapter { request in
         if request.stage.kind == .work && request.ticket?.id == "T01" {
-            return [.init(event: .permission(id: id, command: "npm publish")),
+            return [.init(event: .permission(id: id, .command("npm publish"))),
                     .init(event: .finished(.work(changedFiles: [])))]
         }
         return standardScript(request)
@@ -340,7 +340,7 @@ private func waitFor(_ condition: @MainActor () -> Bool) async {
     let adapter = FakeAdapter { request in
         if request.stage.kind == .work, asked.value {
             asked.value = false
-            return [.init(event: .permission(id: permit, command: "npm publish")),
+            return [.init(event: .permission(id: permit, .command("npm publish"))),
                     .init(event: .finished(.work(changedFiles: [])))]
         }
         return standardScript(request)
@@ -384,7 +384,7 @@ private func waitFor(_ condition: @MainActor () -> Bool) async {
     let claude = FakeAdapter { request in
         if request.stage.kind == .work, request.ticket?.id == "T01", asking.value {
             asking.value = false
-            return [.init(event: .permission(id: permit, command: "npm publish")),
+            return [.init(event: .permission(id: permit, .command("npm publish"))),
                     .init(event: .finished(.work(changedFiles: [])))]
         }
         return standardScript(request)

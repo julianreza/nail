@@ -16,12 +16,12 @@ public struct ChatMessage: Identifiable, Codable, Sendable {
 public struct PendingPermission: Identifiable, Sendable {
     public let id: UUID
     public let ticketID: String
-    public let command: String
+    public let ask: PermissionAsk
 
-    public init(id: UUID, ticketID: String, command: String) {
+    public init(id: UUID, ticketID: String, ask: PermissionAsk) {
         self.id = id
         self.ticketID = ticketID
-        self.command = command
+        self.ask = ask
     }
 }
 
@@ -565,15 +565,17 @@ public final class JobRunner: Identifiable {
         case .activity(let line):
             addActivity(line, request: request)
             return false
-        case .permission(let id, let command):
+        case .process:
+            return false
+        case .permission(let id, let ask):
             guard let ticket = request.ticket else { return false }
-            permissions.append(PendingPermission(id: id, ticketID: ticket.id, command: command))
+            permissions.append(PendingPermission(id: id, ticketID: ticket.id, ask: ask))
             permissionAgents[id] = request.stage.agent
             permissionRuns[id] = request.runID
             openWaits[request.runID] = clock()
             log[ticket.id, default: []].append(ActivityEntry(
-                runID: request.runID, at: clock(), text: command, isQuestion: true))
-            apply(.permissionNeeded(ticketID: ticket.id, command: command))
+                runID: request.runID, at: clock(), text: ask.text, isQuestion: true))
+            apply(.permissionNeeded(ticketID: ticket.id, ask))
             return false
         case .finished(let result):
             finish(result, request: request)
@@ -585,7 +587,7 @@ public final class JobRunner: Identifiable {
     }
 
     private func finish(_ result: AgentResult, request: AgentRequest) {
-        if case .verdict(false, _, _) = result {
+        if case .verdict(false, _, _, _) = result {
             close(request.runID, .checkFailed)
         } else {
             close(request.runID, .succeeded)
@@ -620,9 +622,10 @@ public final class JobRunner: Identifiable {
             }
             guard let ticket = request.ticket else { return }
             apply(.workFinished(ticketID: ticket.id, stageID: request.stage.id))
-        case .verdict(let passed, let report, let findings):
+        case .verdict(let passed, let report, let findings, let suggestions):
             if !report.isEmpty { addActivity(report, request: request) }
             guard let ticket = request.ticket else { return }
+            if !suggestions.isEmpty { apply(.ticketRecorded(ticketID: ticket.id, suggestions: suggestions)) }
             apply(.checkFinished(ticketID: ticket.id, stageID: request.stage.id,
                                  passed: passed, findings: findings))
         }

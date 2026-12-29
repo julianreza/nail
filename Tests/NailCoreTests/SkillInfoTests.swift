@@ -26,14 +26,14 @@ func insertableStagesHaveASkill(id: String, kind: StageKind) {
 }
 
 /// Setiap tahap yang bisa dijalankan di project nyata memiliki skill yang sudah ditulis.
-@Test func frontStagesHaveWrittenSkills() throws {
+@Test func everyStageHasAWrittenSkill() throws {
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     let library = SkillLibrary(directory: root.appendingPathComponent("Resources/skills"))
-    for id in ["brainstorm", "grill", "spec", "desain-ui", "ticket"] {
+    for id in ["brainstorm", "grill", "spec", "desain-ui", "ticket", "develop", "test", "review", "catat"] {
         let text = try #require(library.text(id), "\(id)")
         #expect(text.hasPrefix("Tujuan tahap ini") && !text.contains("description:"))
         #expect(text.count < 5000, "\(id) terlalu panjang untuk disertakan di setiap giliran")
     }
-    #expect(library.text("develop") == nil)
+    #expect(library.text("cari-penyebab") == nil)
     #expect(library.text("../skills/spec") == nil && library.text("") == nil)
 }

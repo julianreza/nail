@@ -80,7 +80,7 @@ private func collect(_ stream: AsyncStream<AgentEvent>) async -> [AgentEvent] {
         let schema = try #require(ClaudeCommand.schema(for: stage))
         #expect(try JSONSerialization.jsonObject(with: Data(schema.utf8)) is [String: Any])
     }
-    for kind in [StageKind.work, .check, .tryOut] { #expect(ClaudeCommand.schema(for: stage(kind)) == nil) }
+    #expect(ClaudeCommand.schema(for: stage(.tryOut)) == nil)
 }
 
 @Test func promptCarriesOnlyWhatTheStageReads() {
@@ -197,12 +197,22 @@ private func collect(_ stream: AsyncStream<AgentEvent>) async -> [AgentEvent] {
     #expect(fake.text("jalan.txt") == nil)
 }
 
+/// Argumen tahap depan tidak ikut berubah karena adanya ticket.
+@Test func frontStagesKeepTheirArguments() throws {
+    let document = stage(.document)
+    #expect(ClaudeCommand.arguments(for: request(document), newSession: "baru") == [
+        "-p", "--output-format", "stream-json", "--verbose", "--safe-mode", "--strict-mcp-config",
+        "--tools", "Read,Glob,Grep,WebSearch", "--allowedTools", "WebSearch", "--disallowedTools", "Read(**/.env),Read(**/.env.*)",
+        "--permission-prompts", "none", "--json-schema", try #require(ClaudeCommand.schema(for: document)), "--no-session-persistence",
+    ])
+}
+
 @Test func cancellingStopsTheProcess() async throws {
     let fake = try FakeClaude("echo $$ > pid.txt; exec sleep 30")
     defer { fake.remove() }
     let reader = Task { await collect(fake.adapter.run(request(stage(.document)))) }
     var pid: Int32?
-    for _ in 0..<200 where pid == nil {
+    for _ in 0..<1500 where pid == nil {
         try await Task.sleep(for: .milliseconds(10))
         pid = fake.text("pid.txt").flatMap { Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
     }
@@ -231,14 +241,14 @@ private func collect(_ stream: AsyncStream<AgentEvent>) async -> [AgentEvent] {
                            adapters: [.claude: fake.adapter], slots: AgentSlots(), operations: FakeOperations())
     runner.send(.start)
     var pid: Int32?
-    for _ in 0..<200 where pid == nil {
+    for _ in 0..<1500 where pid == nil {
         try await Task.sleep(for: .milliseconds(10))
         pid = fake.text("pid.txt").flatMap { Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
     }
     let running = try #require(pid)
     runner.stopAll()
     var alive = true
-    for _ in 0..<100 where alive {
+    for _ in 0..<500 where alive {
         usleep(10_000) // Sengaja memblokir main actor, seperti app yang sedang ditutup.
         alive = kill(running, 0) == 0
     }

@@ -5,11 +5,20 @@ public enum OwnerReason: Codable, Hashable, Sendable {
     case mergeConflict
     case interrupted
     case permission(String)
+    case site(String)
     case dependencyCancelled(String)
     case agentError(String)
     /// Penggabungan gagal karena hal lain, misalnya disk penuh.
     case mergeFailed(String)
     case noChanges
+
+    /// Agentnya masih berjalan dan menunggu jawaban.
+    public var isPermission: Bool {
+        switch self {
+        case .permission, .site: true
+        default: false
+        }
+    }
 
     public var message: String {
         switch self {
@@ -17,6 +26,7 @@ public enum OwnerReason: Codable, Hashable, Sendable {
         case .mergeConflict: "Perubahannya bentrok dengan ticket lain."
         case .interrupted: "Agent berhenti sebelum selesai."
         case .permission(let command): "Agent minta izin menjalankan \(command)."
+        case .site(let site): "Agent minta izin membuka \(site)."
         case .dependencyCancelled(let id): "\(id) yang ditunggu ticket ini sudah dibatalkan."
         case .agentError(let detail), .mergeFailed(let detail): detail
         case .noChanges: "Agent selesai tanpa mengubah apa pun."

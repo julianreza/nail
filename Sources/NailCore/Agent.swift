@@ -1,5 +1,46 @@
 import Foundation
 
+/// Tempat dan batas satu giliran ticket.
+public struct Workplace: Sendable {
+    public let limits: SandboxLimits
+    /// Ditambahkan ke lingkungan agent, misalnya PATH, PORT, dan letak cache.
+    public let environment: [String: String]
+    /// Diff ticket ini sejauh ini, untuk Test dan Review.
+    public let changes: String
+    /// File tes yang diubah atau dihapus, untuk Review.
+    public let changedTests: [String]
+    /// Catatan dari Nail, misalnya file yang sedang bentrok.
+    public let notes: [String]
+
+    public init(limits: SandboxLimits, environment: [String: String] = [:], changes: String = "",
+                changedTests: [String] = [], notes: [String] = []) {
+        self.limits = limits
+        self.environment = environment
+        self.changes = changes
+        self.changedTests = changedTests
+        self.notes = notes
+    }
+}
+
+/// Yang diminta agent dari pemilik.
+public enum PermissionAsk: Codable, Hashable, Sendable {
+    case command(String), site(String)
+
+    public var text: String {
+        switch self {
+        case .command(let text), .site(let text): text
+        }
+    }
+
+    /// Lanjutan "Claude ingin ...".
+    public var purpose: String {
+        switch self {
+        case .command: "menjalankan perintah ini"
+        case .site: "membuka situs ini"
+        }
+    }
+}
+
 /// Satu permintaan ke agent. Sesi hanya dipakai tahap Percakapan; pesan juga membawa
 /// komentar revisi tahap Dokumen. Tahap lain selalu mulai tanpa riwayat.
 public struct AgentRequest: Sendable {
@@ -19,13 +60,16 @@ public struct AgentRequest: Sendable {
     public let ticketComments: [TicketComment]
     /// Komentar per bagian dokumen yang harus dikerjakan run ini.
     public let documentComments: [DocComment]
+    /// Nil untuk tahap depan, yang hanya membaca folder project.
+    public let workplace: Workplace?
 
     public init(runID: UUID = UUID(), jobID: UUID, stage: Stage, ticket: Ticket? = nil,
                 request: String, documents: [String: String] = [:],
                 designs: [String: [DesignScreen]] = [:],
                 sessionID: String? = nil, message: String? = nil,
                 comments: [DesignComment] = [], plan: [Ticket] = [],
-                ticketComments: [TicketComment] = [], documentComments: [DocComment] = []) {
+                ticketComments: [TicketComment] = [], documentComments: [DocComment] = [],
+                workplace: Workplace? = nil) {
         self.runID = runID
         self.jobID = jobID
         self.stage = stage
@@ -39,6 +83,7 @@ public struct AgentRequest: Sendable {
         self.plan = plan
         self.ticketComments = ticketComments
         self.documentComments = documentComments
+        self.workplace = workplace
     }
 }
 
@@ -49,14 +94,16 @@ public enum AgentResult: Sendable {
     case design(String, screens: [DesignScreen])
     case tickets([Ticket], specPoints: [String])
     case work(changedFiles: [String])
-    case verdict(passed: Bool, report: String, findings: [String])
+    case verdict(passed: Bool, report: String, findings: [String], suggestions: [String] = [])
 }
 
 public enum AgentEvent: Sendable {
     case session(String)
     case text(String)
     case activity(String)
-    case permission(id: UUID, command: String)
+    case permission(id: UUID, PermissionAsk)
+    /// Proses yang menjalankan giliran ini, supaya bisa dihentikan kalau Nail mati lebih dulu.
+    case process(ProcessMark)
     case finished(AgentResult)
     case failed(AgentFailure)
 }

@@ -338,8 +338,8 @@ enum DemoRun {
                     print("Keputusan: \(permission.ticketID) diulang lewat tombol Ulangi")
                     model.retry(permission.ticketID, on: runner)
                 } else {
-                    answers.append("\(permission.ticketID) \(permission.command)")
-                    print("Izin: \(permission.ticketID) minta \(permission.command) → \(answer)")
+                    answers.append("\(permission.ticketID) \(permission.ask.text)")
+                    print("Izin: \(permission.ticketID) minta \(permission.ask.text) → \(answer)")
                     model.answer(permission, on: runner, answer)
                 }
             }

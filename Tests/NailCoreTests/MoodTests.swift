@@ -43,7 +43,7 @@ private func runner(_ job: Job) -> JobRunner {
     #expect(mood(of: runner(job)) == .working)
     // Satu bekerja, satu butuh pemilik.
     _ = job.apply(.ticketStarted(ticketID: "T02", stageID: "develop"))
-    _ = job.apply(.permissionNeeded(ticketID: "T02", command: "npm publish"))
+    _ = job.apply(.permissionNeeded(ticketID: "T02", .command("npm publish")))
     #expect(mood(of: runner(job)) == .waiting)
 }
 

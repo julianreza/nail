@@ -661,7 +661,7 @@ private extension Snapshots {
         let adapter = FakeAdapter { request in
             guard request.stage.kind == .work else { return [] }
             return [.init(delay: .milliseconds(40),
-                          event: .permission(id: UUID(), command: "npm install chart-lib")),
+                          event: .permission(id: UUID(), .command("npm install chart-lib"))),
                     .init(event: .finished(.work(changedFiles: ["Sources/Laporan.swift"])))]
         }
         let runner = JobRunner(job: job, adapters: [.claude: adapter],

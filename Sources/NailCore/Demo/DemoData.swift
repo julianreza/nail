@@ -50,7 +50,7 @@ public enum DemoData {
 
             case .work where request.ticket?.id == "T03":
                 return [.init(delay: pause, event: .activity("Membuat grafik laporan")),
-                        .init(event: .permission(id: UUID(), command: "npm install chart-lib")),
+                        .init(event: .permission(id: UUID(), .command("npm install chart-lib"))),
                         .init(event: .activity("Memasang chart-lib")),
                         .init(event: .finished(.work(changedFiles: ["Sources/Laporan.swift"])))]
 
