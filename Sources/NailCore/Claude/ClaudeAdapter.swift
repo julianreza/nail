@@ -205,8 +205,11 @@ private final class TextLines: @unchecked Sendable {
 
 /// Uji kecil protokol izin dengan Claude yang terpasang. Memakai sedikit kuota, jadi cukup sekali per versi.
 public enum ClaudeProbe {
-    /// `folder` adalah folder kosong milik Nail. Nil kalau protokolnya masih dikenali.
-    public static func check(_ adapter: ClaudeAdapter, in folder: URL) async -> String? {
+    /// `failed` berarti ujinya sendiri tidak jadi, misalnya karena kuotanya habis.
+    public enum Outcome: Equatable, Sendable { case known, unknown, failed(String) }
+
+    /// `folder` adalah folder kosong milik Nail.
+    public static func check(_ adapter: ClaudeAdapter, in folder: URL) async -> Outcome {
         let work = folder.appendingPathComponent("kerja"), cache = folder.appendingPathComponent("cache")
         for item in [work, cache] { try? FileManager.default.createDirectory(at: item, withIntermediateDirectories: true) }
         let limits = SandboxLimits(worktree: work, gitDirectory: folder.appendingPathComponent("git"), cache: cache, toolFolders: [], sites: [])
@@ -225,6 +228,7 @@ public enum ClaudeProbe {
             default: break
             }
         }
-        return problem ?? (asked ? nil : "Claude Code versi ini meminta izin dengan cara yang belum dikenali Nail.")
+        if let problem { return .failed(problem) }
+        return asked ? .known : .unknown
     }
 }

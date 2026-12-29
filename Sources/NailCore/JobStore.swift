@@ -12,9 +12,9 @@ public struct SavedJob: Codable, Sendable {
     var designComments: [String: [DesignComment]]
     package internal(set) var ticketComments: [TicketComment]
     package internal(set) var documentComments: [String: [DocComment]]
-    let sessions: [String: String]
+    private(set) var sessions: [String: String]
     package internal(set) var records: [RunRecord]
-    let files: DocumentFiles
+    private(set) var files: DocumentFiles
     /// Tahap yang sedang dikerjakan atau antre saat disimpan.
     let active: Set<String>
 
@@ -23,6 +23,17 @@ public struct SavedJob: Codable, Sendable {
     public var wasRunning: Bool {
         !active.isEmpty || job.stageStatus.values.contains(.running) || records.contains { $0.end == nil }
             || !job.interruptedTickets.isEmpty || job.phase == .merging
+    }
+
+    /// Pekerjaan yang sama di folder lain. Dokumennya ditulis lagi di sana, dan yang lama tidak disentuh.
+    public func moved(to folder: ProjectFolder) -> SavedJob {
+        var copy = self
+        copy.job.folder = folder.path
+        copy.job.project = folder.name
+        copy.files = DocumentFiles()
+        // Claude menyimpan sesinya per folder.
+        copy.sessions = [:]
+        return copy
     }
 
     public var folder: String? { job.folder }

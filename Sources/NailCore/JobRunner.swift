@@ -82,7 +82,7 @@ public final class JobRunner: Identifiable {
     let operations: any JobOperations
     var runs: [UUID: Task<Void, Never>] = [:]
     var targets: [UUID: RunTarget] = [:]
-    private var sessions: [String: String] = [:]
+    var sessions: [String: String] = [:]
     /// Agent yang meminta izin, menurut id izinnya.
     var permissionAgents: [UUID: AgentID] = [:]
     /// Jalan yang meminta izin, menurut id izinnya.

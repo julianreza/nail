@@ -599,3 +599,9 @@ Dikerjakan pengendali bersama pemilik, bukan subagent.
 - Skrip pemasangan paket bisa mengirim isi worktree ke internet, karena `sandbox-exec` tidak bisa menyaring nama situs.
 - Submodule dan Git LFS belum didukung. LFS memakai filter git, dan tidak diuji.
 - Simulator iOS dan emulator Android kemungkinan tidak bisa dipakai dari dalam sandbox, dan tidak diuji.
+- Kode project bisa membaca argumen dan lingkungan program lain milik Anda, dan bisa mengirimkannya selama jaringannya terbuka. Nama file yang berubah di folder rumah juga terlihat lewat pemberitahuan sistem.
+- Server yang dinyalakan agent lewat ruby, perl, atau nc bawaan macOS bisa tertinggal kalau melepaskan diri dari prosesnya.
+- Data sistem yang boleh dibaca semua program, misalnya `/etc` dan `/opt/homebrew/var`, juga terbaca. Folder sementara dipakai bersama program lain.
+- App yang dijalankan di Coba dan membuka port untuk semua alamat bisa terlihat di jaringan lokal.
+- `~/.npmrc` tidak terbaca, jadi registry pribadi gagal.
+- Gabung menunggu sampai folder project tidak punya perubahan yang belum di-commit.

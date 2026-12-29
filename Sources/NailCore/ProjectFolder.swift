@@ -35,6 +35,15 @@ public struct ProjectFolder: Identifiable, Codable, Hashable, Sendable {
         guard path == "/" || home == path || home.hasPrefix(path + "/") else { return nil }
         return "Folder ini berisi seluruh file Anda. Pilih folder satu project saja."
     }
+
+    /// Folder umum seperti Documents berisi banyak project sekaligus, jadi ticket tidak bisa dikerjakan di sana.
+    public static func isTooWide(_ url: URL) -> Bool {
+        if issue(with: url) != nil { return true }
+        let home = FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath()
+        let folder = url.resolvingSymlinksInPath()
+        return folder.deletingLastPathComponent().path == home.path
+            && ["documents", "desktop", "downloads", "library", "movies", "music", "pictures", "public"].contains(folder.lastPathComponent.lowercased())
+    }
 }
 
 extension AgentID {

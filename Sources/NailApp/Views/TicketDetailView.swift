@@ -9,6 +9,8 @@ struct TicketDetailView: View {
     let runner: JobRunner
     let ticket: Ticket
 
+    @State private var tab = "aktivitas"
+    @State private var showsTests = false
     @State private var confirmStop = false
 
     private var job: Job { runner.job }
@@ -27,18 +29,30 @@ struct TicketDetailView: View {
         HStack(alignment: .top, spacing: 28) {
             VStack(alignment: .leading, spacing: 26) {
                 if let permission {
-                    PermissionBanner(
-                        command: permission.ask.text,
-                        detail: "\(permission.ticketID) · \(agent.name) ingin \(permission.ask.purpose)."
-                    ) { choice in
+                    PermissionBanner(permission, in: job) { choice in
                         model.answer(permission, on: runner, choice.decision)
                     }
                 }
                 ProgressTracker(title: "Langkah \(ticket.id)", steps: steps)
-                activityCard
+                if let changes = live.changes {
+                    KitSegmented(selection: $tab, options: [KitOption("aktivitas", "Aktivitas"),
+                                                            KitOption("perubahan", "Perubahan", detail: "\(changes.count)")],
+                                 label: "Isi ticket")
+                        .fixedSize()
+                }
+                if tab == "perubahan", let changes = live.changes {
+                    TicketChangesView(changes: changes) { path in
+                        guard let git = live.git, let folder = job.folder else { return nil }
+                        return await model.readDiff(URL(filePath: folder, directoryHint: .isDirectory), git, path)
+                    }
+                } else {
+                    activityCard
+                }
+                if let tests = live.tests { testsCard(tests) }
                 if !live.findings.isEmpty {
                     findingsCard
                 }
+                if let suggestions = live.suggestions, !suggestions.isEmpty { suggestionsCard(suggestions) }
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
 
@@ -107,6 +121,48 @@ struct TicketDetailView: View {
         }
     }
 
+    /// Tes yang dijalankan Nail sendiri, bukan laporan agent.
+    @ViewBuilder
+    private func testsCard(_ tests: TestRun) -> some View {
+        if let command = tests.command {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Hasil tes").font(.nail(16, .bold)).fixedSize()
+                        Text(command).font(.nailMono(12)).foregroundStyle(Theme.secondary).lineLimit(1).help(command)
+                    }
+                    Spacer(minLength: 8)
+                    Badge(tests.passed ? "Lulus" : "Gagal", tone: tests.passed ? .success : .danger).fixedSize()
+                    if tests.passed, !tests.output.isEmpty {
+                        KitButton(showsTests ? "Tutup" : "Lihat", compact: true) { showsTests.toggle() }
+                            .fixedSize()
+                            .accessibilityLabel(showsTests ? "Tutup keluaran tes" : "Lihat keluaran tes")
+                    }
+                }
+                if !tests.output.isEmpty, showsTests || !tests.passed { CommandOutput(text: tests.output) }
+            }
+            .kitCard(padding: 22, radius: Theme.sectionRadius)
+        } else {
+            Badge("tanpa tes otomatis")
+        }
+    }
+
+    /// Tidak menghalangi ticket, jadi terpisah dari Temuan.
+    private func suggestionsCard(_ items: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Saran").font(.nail(16, .bold))
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                Text(item).font(.nail(14)).fixedSize(horizontal: false, vertical: true)
+            }
+            Text("Tidak wajib dikerjakan. Tulis di Coba kalau ingin menjadikannya ticket.")
+                .font(.nail(12)).foregroundStyle(Theme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .kitCard(padding: 22, radius: Theme.sectionRadius)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Saran, \(items.count)")
+    }
+
     private var findingsCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
@@ -155,11 +211,19 @@ struct TicketDetailView: View {
             .accessibilityLabel("Dikerjakan \(agent.name)")
 
             VStack(alignment: .leading, spacing: 12) {
-                KitButton("Ulangi tahap", symbol: "arrow.clockwise") {
-                    model.retry(ticket.id, on: runner)
+                if canRetry, live.git != nil {
+                    KitButton(live.isPassed ? "Gabung lagi" : "Lanjutkan", role: .primary, symbol: "play.fill") {
+                        model.resume(ticket.id, on: runner)
+                    }
+                    .help("Lanjutkan dari hasil terakhir ticket ini")
                 }
-                .disabled(!canRetry)
-                .help(canRetry ? "Jalankan ulang tahap terakhir ticket ini" : retryHelp)
+                if !live.isPassed {
+                    KitButton("Ulangi tahap", symbol: "arrow.clockwise") {
+                        model.retry(ticket.id, on: runner)
+                    }
+                    .disabled(!canRetry)
+                    .help(canRetry ? "Kembalikan ke awal tahap ini, lalu kerjakan ulang" : retryHelp)
+                }
 
                 KitButton("Hentikan", role: .destructive, symbol: "stop.fill") {
                     confirmStop = true
@@ -199,6 +263,8 @@ struct TicketDetailView: View {
         switch live.status {
         case .needsOwner(.permission(let command)), .needsOwner(.site(let command)):
             return "Ticket ini menunggu jawaban izin untuk \(command)."
+        case .needsOwner(.interrupted) where live.git != nil:
+            return "Ticket ini terhenti sebelum selesai, misalnya karena Nail ditutup. Hasilnya masih ada."
         case .needsOwner(let reason):
             return reason.message
         case .waitingQuota(let stageID):

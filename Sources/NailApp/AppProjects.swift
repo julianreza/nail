@@ -72,6 +72,7 @@ extension AppModel {
     /// Menambah folder sebagai project dan memilihnya. Mengembalikan alasannya kalau ditolak.
     func addFolder(_ url: URL) -> String? {
         if let issue = ProjectFolder.issue(with: url) { return issue }
+        if ProjectFolder.isTooWide(url) { return "Folder ini berisi banyak project. Pilih atau buat folder untuk satu project saja." }
         let folder = folders.first { $0.path == url.path } ?? ProjectFolder(url, taken: projectNames)
         if !folders.contains(folder) {
             folders.append(folder)
@@ -109,13 +110,14 @@ extension AppModel {
         for saved in state.jobs {
             guard let path = saved.folder else { continue }
             let folder = URL(filePath: path, directoryHint: .isDirectory)
-            let runner = JobRunner(saved: saved, adapters: agentsForFolder(folder), slots: slots, operations: FakeOperations())
+            let runner = JobRunner(saved: saved, adapters: agentsForFolder(folder), slots: slots, operations: operations(for: folder))
             if !folders.contains(where: { $0.path == path }) {
                 folders.append(ProjectFolder(name: runner.job.project, path: path))
             }
             insert(runner, isSaved: !saved.wasRunning)
             runner.syncFiles()
         }
+        continueInterrupted()
         if state.unreadable > 0 {
             storeProblem = Self.joined(storeProblem, "\(state.unreadable) data tersimpan tidak bisa dibaca dan dibiarkan di tempatnya.")
         }

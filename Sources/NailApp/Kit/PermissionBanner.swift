@@ -5,6 +5,7 @@ import SwiftUI
 /// ada yang bisa salah baca, dan tidak ada tombol yang jalan dengan Return.
 struct PermissionBanner: View {
     let command: String
+    var title = "Agent minta izin menjalankan perintah"
     var detail: String?
     var onDecide: (PermissionChoice) -> Void = { _ in }
 
@@ -32,7 +33,7 @@ struct PermissionBanner: View {
                 }
                 .surface(Circle(), .sunken, amount: 0.7)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Agent minta izin menjalankan perintah").font(.nail(14, .bold))
+                    Text(title).font(.nail(14, .bold))
                     if let detail {
                         Text(detail).font(.nail(13)).foregroundStyle(Theme.secondary)
                     }
@@ -58,5 +59,17 @@ struct PermissionBanner: View {
         .surface(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Permintaan izin")
+    }
+}
+
+extension PermissionBanner {
+    init(_ permission: PendingPermission, in job: Job, onDecide: @escaping (PermissionChoice) -> Void) {
+        let agent = job.agent(forTicket: permission.ticketID)?.name ?? "Agent"
+        if case .site(let site) = permission.ask {
+            self.init(command: site, title: "\(permission.ticketID) ingin membuka situs ini.",
+                      detail: "\(agent) menunggu jawaban Anda. Ticket lain tetap berjalan.", onDecide: onDecide)
+        } else {
+            self.init(command: permission.ask.text, detail: "\(permission.ticketID) · \(agent) ingin \(permission.ask.purpose).", onDecide: onDecide)
+        }
     }
 }

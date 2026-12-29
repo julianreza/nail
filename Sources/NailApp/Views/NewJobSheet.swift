@@ -288,7 +288,7 @@ struct NewJobSheet: View {
     }
 
     private var projectNote: String {
-        inFolder ? "Dikerjakan Claude dan memakai kuota langganan Anda. Pekerjaan berhenti di rencana ticket, dan dokumennya disimpan di docs/ai/."
+        inFolder ? "Dikerjakan Claude dan memakai kuota langganan Anda. Dokumennya disimpan di docs/ai/, dan kode project baru berubah setelah Anda menekan Gabung."
             : "Project contoh, dikerjakan agent contoh tanpa kuota. Pilih folder untuk memakai Claude."
     }
 

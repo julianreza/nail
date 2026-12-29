@@ -247,7 +247,7 @@ import Testing
         let known = try Fake(#"read -r prompt; printf '%s\n' '\#(Self.ask("example.com"))'; read -r jawaban; printf '%s\n' '\#(Self.done)'"#)
         let changed = try Fake("read -r prompt; printf '%s\\n' '\(Self.done)'")
         defer { known.remove(); changed.remove() }
-        #expect(await ClaudeProbe.check(known.adapter, in: known.root) == nil)
-        #expect(await ClaudeProbe.check(changed.adapter, in: changed.root) != nil)
+        #expect(await ClaudeProbe.check(known.adapter, in: known.root) == .known)
+        #expect(await ClaudeProbe.check(changed.adapter, in: changed.root) != .known)
     }
 }

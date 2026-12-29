@@ -37,6 +37,7 @@ struct JobView: View {
                 // saat pemilik hanya memilih pekerjaan lain di sidebar.
                 .id(job.id)
             decisionBar
+            if let setup { ProjectSetupCard(model: model, runner: runner, readiness: setup).id(job.id) }
             if showsFiles { FileConflictCard(runner: runner) }
             // The body scrolls like the design page, so a 12-stage workflow with 20
             // tickets is not silently clipped in a short window.
@@ -52,6 +53,10 @@ struct JobView: View {
         .padding(.trailing, 32)
         .padding(.bottom, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // Kekurangannya terlihat bersama rencananya, bukan baru setelah Mulai ditekan.
+        .task(id: [job.id.uuidString, job.folder ?? "", "\(job.isPlanSaved)"]) {
+            if job.isPlanSaved { await model.refreshSetup(of: runner) }
+        }
         .sheet(isPresented: $showsWorkflowEditor) {
             JobWorkflowEditor(runner: runner) { showsWorkflowEditor = false }
         }
@@ -60,6 +65,16 @@ struct JobView: View {
     private var showsFiles: Bool {
         if case .ticket = mode { return false }
         return !runner.conflicts.isEmpty || runner.filesError != nil
+    }
+
+    /// Kartu persiapan hanya di layar pekerjaan. Peringatan hanya berguna sebelum ticket dimulai.
+    private var setup: Readiness? {
+        switch mode {
+        case .ticket, .finished: return nil
+        default: break
+        }
+        guard runner.conflicts.isEmpty, let readiness = model.setups[job.id] else { return nil }
+        return readiness.isReady && job.git != nil ? nil : readiness
     }
 
     // MARK: - Which screen
@@ -151,6 +166,9 @@ struct JobView: View {
                     .help("Kembali ke tahap yang sedang berjalan")
                     .keyboardShortcut(.escape, modifiers: [])
                 }
+                if job.folder != nil, model.hasProfile(runner) {
+                    IconButton(systemImage: "wrench.and.screwdriver", help: "Ubah Siapkan project") { model.editProfile(of: runner) }
+                }
                 if mode == .overview {
                     KitButton("Ubah alur", symbol: "arrow.triangle.branch") {
                         showsWorkflowEditor = true
@@ -180,7 +198,7 @@ struct JobView: View {
         case .plan(let id) where job.stageStatus[id] == .running:
             return "\(agent(of: id).name) sedang merevisi rencana ticket."
         case .plan where job.isPlanSaved:
-            return "Alur \(job.workflow.name), \(job.tickets.count) ticket. Komentari ticketnya untuk minta revisi."
+            return "Alur \(job.workflow.name). Komentari ticketnya untuk minta revisi, atau mulai kerjakan."
         case .plan(let id) where job.stageStatus[id] != .waitingOwner:
             return "Tahap \(job.stage(id)?.name ?? id) belum selesai."
         case .plan(let id):
@@ -190,6 +208,10 @@ struct JobView: View {
         default:
             let running = job.tickets.filter { if case .running = $0.status { true } else { false } }.count
             let waiting = job.tickets.filter { if case .needsOwner = $0.status { true } else { false } }.count
+            if job.folder != nil, job.phase == .active, job.combinedTests == nil, job.tickets.contains(where: { $0.status == .merged }),
+               job.tickets.allSatisfy(\.status.isFinished) {
+                return "Semua ticket selesai. Tes gabungan sedang berjalan."
+            }
             var parts = ["Alur \(job.workflow.name)"]
             if running > 0 { parts.append("\(running) ticket berjalan") }
             if waiting > 0 { parts.append("\(waiting) menunggu Anda") }
@@ -216,8 +238,12 @@ struct JobView: View {
             } else if !runner.conflicts.isEmpty {
                 // File yang berubah harus dipilih dulu; kartunya ada di bawah rel.
                 EmptyView()
+            } else if job.phase == .readyToMerge || job.phase == .merging {
+                MergeCard(model: model, runner: runner).id(job.id)
             } else if job.isPlanSaved {
-                savedRow
+                planRow
+            } else if job.quotaTickets > 0 {
+                quotaRow
             } else if let decision = runner.ownerDecision {
                 decisionRow(decision)
             } else if let prompt = job.stagePrompt {
@@ -238,28 +264,60 @@ struct JobView: View {
                 model.select(.schedule)
             }
             KitButton("Mulai sekarang", role: .primary, symbol: "play.fill") {
-                runner.send(.start)
+                model.start(runner)
                 model.runDueSchedules()
             }
+            .disabled(model.starting.contains(job.id))
         }
         .accessibilityElement(children: .contain)
     }
 
-    private var savedRow: some View {
-        HStack(spacing: 16) {
+    /// Rencana ticket di project nyata: tombolnya langsung menyalakan agent.
+    private var planRow: some View {
+        let decision = runner.ownerDecision, isStarting = model.starting.contains(job.id)
+        let canStart = decision.map(runner.canRun) ?? false
+        return HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(runner.filesError == nil ? "Rencana tersimpan. Develop dengan Claude menyusul." : "Rencana ada di Nail. Develop dengan Claude menyusul.")
-                    .font(.nail(14))
+                Text(planNote).font(.nail(14))
                 if let folder = runner.files.folder {
                     Text(folder).font(.nail(12)).textSelection(.enabled)
                 }
             }
             .foregroundStyle(Theme.secondary)
+            .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 16)
             if runner.files.folder != nil {
                 KitButton("Buka folder", symbol: "folder") { model.revealDocuments(of: runner) }
                     .help("Buka dokumen pekerjaan ini di Finder")
             }
+            KitButton(isStarting ? "Memeriksa…" : "Setujui dan mulai", role: setup?.isReady == false ? .secondary : .primary, symbol: isStarting ? nil : "play.fill") {
+                if let decision { model.decide(decision, on: runner) }
+            }
+            .disabled(!canStart || isStarting)
+            .help(canStart ? "Setujui rencana dan mulai mengerjakan ticketnya" : planNote)
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var planNote: String {
+        guard let decision = runner.ownerDecision else { return "Rencana ticket menunggu persetujuan Anda." }
+        // Alasan tidak bisa disetujui dan komentar yang belum dikirim lebih penting daripada jumlahnya.
+        if !runner.canRun(decision) || runner.ticketComments.contains(where: { !$0.resolved }) { return runner.caption(for: decision) }
+        return "\(job.tickets.count) ticket, paling banyak \(model.settings.agentLimit) agent bersamaan. Memakai kuota langganan Claude Anda."
+    }
+
+    private var quotaRow: some View {
+        HStack(spacing: 16) {
+            Text("Kuota Claude habis. \(job.quotaTickets) ticket menunggu.")
+                .font(.nail(14)).foregroundStyle(Theme.secondary)
+            Spacer(minLength: 16)
+            KitButton("Jadwalkan", symbol: "calendar") {
+                let whole = AppModel.scheduleKey(job.id, nil)
+                model.schedulePicks = Set(model.schedulables.filter { $0.jobID == job.id }.map(\.id).sorted().prefix(1))
+                if model.schedulables.contains(where: { $0.id == whole }) { model.schedulePicks = [whole] }
+                model.select(.schedule)
+            }
+            KitButton("Lanjutkan semua", role: .primary, symbol: "play.fill") { model.resumeQuota(on: runner) }
         }
         .accessibilityElement(children: .contain)
     }
@@ -385,10 +443,7 @@ struct JobView: View {
         HStack(alignment: .top, spacing: 28) {
             VStack(alignment: .leading, spacing: 26) {
                 ForEach(runner.permissions) { permission in
-                    PermissionBanner(
-                        command: permission.ask.text,
-                        detail: "\(permission.ticketID) · \(job.agent(forTicket: permission.ticketID)?.name ?? "Agent") ingin \(permission.ask.purpose)."
-                    ) { choice in
+                    PermissionBanner(permission, in: job) { choice in
                         model.answer(permission, on: runner, choice.decision)
                     }
                 }
@@ -421,7 +476,7 @@ struct JobView: View {
         } else {
             CrewView(job: job, activity: runner.activity,
                      open: { model.select(.ticket(job: job.id, id: $0)) },
-                     retry: { model.retry($0, on: runner) })
+                     retry: { model.resume($0, on: runner) })
                 // Pekerjaan lain berarti kru lain, jadi tetes yang masih di jalan tidak ikut.
                 .id(job.id)
         }

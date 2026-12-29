@@ -70,7 +70,7 @@ public final class LaunchedApp: Sendable {
     public let address: AsyncStream<URL>
     private let end: @Sendable () -> Void
 
-    init(lines: AsyncStream<String>, address: AsyncStream<URL>, stop: @escaping @Sendable () -> Void) {
+    public init(lines: AsyncStream<String>, address: AsyncStream<URL>, stop: @escaping @Sendable () -> Void) {
         self.lines = lines
         self.address = address
         end = stop

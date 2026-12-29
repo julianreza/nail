@@ -216,6 +216,7 @@ extension AppModel {
             if let stage = job.activeStage, job.stageStatus[stage.id] == .waitingQuota {
                 items.append(item(nil, job.title, "\(stage.name) menunggu kuota"))
             }
+            if job.quotaTickets > 1 { items.append(item(nil, job.title, "\(job.quotaTickets) ticket menunggu kuota")) }
             for ticket in job.tickets {
                 if case .waitingQuota = ticket.status {
                     items.append(item(ticket.id, "\(ticket.id) \(ticket.title)", "\(job.title), menunggu kuota"))
@@ -266,9 +267,15 @@ extension AppModel {
             scheduled.removeAll { $0.id == start.id }
             guard let runner = runners.first(where: { $0.id == start.jobID }) else { continue }
             if let ticketID = start.ticketID {
-                retry(ticketID, on: runner)
+                resume(ticketID, on: runner)
             } else if !runner.job.hasStarted {
+                if runner.job.startsWithTickets {
+                    beginScheduled(runner)
+                    continue
+                }
                 runner.send(.start)
+            } else if runner.job.quotaTickets > 0 {
+                resumeQuota(on: runner)
             } else if let stage = runner.job.activeStage {
                 rerun(stage.id, on: runner)
             }

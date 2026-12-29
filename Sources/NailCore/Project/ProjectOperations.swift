@@ -514,7 +514,8 @@ public struct ProjectOperations: JobOperations {
     // MARK: Batas dan lingkungan
 
     private func limits(_ folder: URL, _ profile: ProjectProfile) -> SandboxLimits {
-        SandboxLimits(worktree: folder, gitDirectory: root.appendingPathComponent(".git"), cache: cache,
+        try? FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+        return SandboxLimits(worktree: folder, gitDirectory: root.appendingPathComponent(".git"), cache: cache,
                       toolFolders: profile.toolFolders.map { URL(fileURLWithPath: $0) }, sites: profile.sites)
     }
 

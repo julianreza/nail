@@ -383,9 +383,9 @@ private struct CrewCard: View {
         .accessibilityHint("Buka rincian ticket")
         .overlay(alignment: .bottomTrailing) {
             if canRetry {
-                KitButton("Ulangi", compact: true, action: retry)
-                    .help("Jalankan ulang tahap ticket ini")
-                    .accessibilityLabel("Ulangi \(ticket.id) \(ticket.title)")
+                KitButton(ticket.git == nil ? "Ulangi" : "Lanjutkan", compact: true, action: retry)
+                    .help("Lanjutkan ticket ini dari hasil terakhirnya")
+                    .accessibilityLabel("Lanjutkan \(ticket.id) \(ticket.title)")
                     .padding(.trailing, 16)
                     .padding(.bottom, 10)
             }

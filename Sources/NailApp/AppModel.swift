@@ -92,6 +92,19 @@ final class AppModel {
     @ObservationIgnored var workflowsPending = false
     @ObservationIgnored var isQuitting = false
 
+    // Develop (AppDevelop.swift).
+    /// Yang harus diselesaikan pemilik sebelum ticket bisa dikerjakan, per pekerjaan.
+    var setups: [UUID: Readiness] = [:]
+    /// Pekerjaan yang sedang diperiksa atau dimulai.
+    var starting: Set<UUID> = []
+    /// Hasil "Coba dulu" per folder project.
+    var trials: [String: ProfileTrial] = [:]
+    /// Memeriksa Claude yang terpasang sebelum ticket pertama; alasannya kalau belum bisa dipakai. Memakai sedikit
+    /// kuota, jadi hanya app yang dibuka pemilik yang mengisinya.
+    @ObservationIgnored var claudeCheck: () async -> Readiness? = { nil }
+    /// Perubahan satu file; diganti untuk foto layar.
+    @ObservationIgnored var readDiff: (URL, TicketGit, String) async -> String? = AppModel.diff
+
     // Salinan di Supabase (AppCloud.swift).
     /// Nil tanpa `store`, tanpa konfigurasi, dan di mode pemeriksaan.
     var cloud: CloudSync?
@@ -321,7 +334,7 @@ final class AppModel {
     func startJob(project: String, title: String, request: String, workflow: Workflow, theme: DesignTheme? = nil) -> JobRunner {
         let runner = addJob(project: project, title: title, request: request, workflow: workflow, theme: theme)
         select(.job(runner.id))
-        runner.send(.start)
+        start(runner)
         return runner
     }
 
@@ -336,7 +349,7 @@ final class AppModel {
         let folder = folder(named: project)
         let job = Job(project: project, title: title, request: request, workflow: workflow, folder: folder?.path, theme: theme)
         let runner = JobRunner(job: job, adapters: folder.map { agentsForFolder($0.url) } ?? adapters,
-                               slots: slots, operations: FakeOperations())
+                               slots: slots, operations: operations(for: folder?.url))
         insert(runner)
         showsNewJob = false
         return runner
@@ -399,6 +412,8 @@ final class AppModel {
     /// Tombol keputusan di bawah rel: Setujui, Lanjut, Puas, atau Gabung.
     func decide(_ decision: JobDecision, on runner: JobRunner) {
         switch decision {
+        case .approve(let stageID) where runner.job.isPlanSaved && runner.job.stage(stageID)?.kind == .ticketSplit:
+            Task { await begin(runner) }
         case .approve(let stageID), .satisfied(let stageID):
             runner.send(.approved(stageID: stageID))
         case .proceed(let stageID):
@@ -416,6 +431,16 @@ final class AppModel {
     /// Tombol Ulangi pada ticket yang Butuh Anda.
     func retry(_ ticketID: String, on runner: JobRunner) {
         runner.send(.ticketRetried(ticketID: ticketID))
+    }
+
+    /// Tombol Lanjutkan: hasil yang sudah ada di ticket ini dipakai lagi.
+    func resume(_ ticketID: String, on runner: JobRunner) {
+        runner.send(.ticketContinued(ticketID: ticketID))
+    }
+
+    /// Tombol "Lanjutkan semua" setelah kuota tersedia lagi.
+    func resumeQuota(on runner: JobRunner) {
+        runner.send(.quotaResumed)
     }
 
     /// Tombol Ulangi pada tahap yang gagal atau menunggu kuota.
@@ -552,7 +577,8 @@ extension Job {
         if phase == .merged || phase == .completed { return "Selesai" }
         if phase == .readyToMerge { return "Siap digabung" }
         if !hasStarted { return "Belum dimulai" }
-        if isPlanSaved { return "Rencana tersimpan" }
+        if phase == .merging { return "Menggabung" }
+        if isPlanSaved { return "Rencana siap" }
         let items = pipeline(for: self)
         let active = items.first { item in
             switch item.status {
@@ -595,8 +621,6 @@ extension JobRunner {
                 return .proceed(stageID: stage.id)
             case .tryOut:
                 return .satisfied(stageID: stage.id)
-            case .ticketSplit where job.isPlanSaved:
-                continue
             case .document, .ticketSplit:
                 return .approve(stageID: stage.id)
             case .work, .check:

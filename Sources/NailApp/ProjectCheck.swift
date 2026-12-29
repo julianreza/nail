@@ -29,12 +29,11 @@ enum ProjectCheck {
         check("memilih folder yang sama tidak menggandakannya", model.addFolder(project) == nil && model.folders.count == 1)
         check("folder project belum disentuh", (try? FileManager.default.contentsOfDirectory(atPath: project.path))?.isEmpty == true)
 
-        let waiting = model.attention.count
         let runner = model.startJob(project: model.newJobProject, title: "Kasir", request: "Catat penjualan", workflow: Workflow.builtIns[0],
                                     theme: DesignTheme(backdrop: .dark))
         await drive(runner, model)
-        check("pekerjaan nyata berhenti di rencana ticket", runner.job.isPlanSaved && runner.ownerDecision == nil)
-        check("rencana tersimpan tidak dihitung Butuh Anda", !model.attention.contains { $0.jobID == runner.id } && waiting > 0)
+        check("pekerjaan nyata menunggu persetujuan rencana ticket", runner.job.isPlanSaved && runner.ownerDecision != nil)
+        check("rencana ticket dihitung Butuh Anda", model.attention.contains { $0.jobID == runner.id } )
         let folder = project.appending(path: "docs/ai/kasir")
         check("tema yang dipilih di awal langsung dipakai desainnya",
               runner.job.theme?.backdrop == .dark && runner.job.documents[Stage.designID]?.contains("`--latar`: #17191C") == true)
@@ -519,7 +518,7 @@ enum ProjectCheck {
     }
 
     /// Menekan tombol keputusan sampai pekerjaannya berhenti sendiri. Pertanyaan dijawab dengan pilihan pertamanya.
-    private static func drive(_ runner: JobRunner, _ model: AppModel, log: (String) -> Void = { _ in }) async {
+    static func drive(_ runner: JobRunner, _ model: AppModel, log: (String) -> Void = { _ in }) async {
         var rounds: [String: Int] = [:]
         for _ in 0..<40 {
             await runner.waitUntilIdle()
@@ -533,6 +532,8 @@ enum ProjectCheck {
                 runner.say(reply, stageID: stageID)
                 continue
             }
+            // Rencana di project nyata menyalakan agent, jadi pemeriksanya yang memutuskan.
+            if runner.job.isPlanSaved { return log("Rencana ticket menunggu") }
             if let prompt = runner.job.stagePrompt { return log(prompt.reason) }
             guard let decision = runner.ownerDecision else { return log("Berhenti: \(runner.job.statusLine)") }
             log("\(decision.stageID ?? "") selesai, \(decision.button)")

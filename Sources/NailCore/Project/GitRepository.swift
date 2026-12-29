@@ -22,6 +22,10 @@ public struct FileChange: Codable, Hashable, Sendable {
     public enum Kind: String, Codable, Sendable { case added, modified, deleted, renamed }
     /// Untuk `renamed`, ini nama barunya.
     public let path: String, kind: Kind, isSymlink: Bool
+
+    public init(path: String, kind: Kind, isSymlink: Bool = false) {
+        (self.path, self.kind, self.isSymlink) = (path, kind, isSymlink)
+    }
 }
 
 public enum MergeOutcome: Equatable, Sendable { case merged(String), conflicted }

@@ -42,7 +42,7 @@ public struct Job: Identifiable, Codable, Sendable {
     public var title: String
     public var request: String
     /// Folder project nyata, atau nil untuk pekerjaan contoh.
-    public let folder: String?
+    public internal(set) var folder: String?
     /// Salinan alur milik pekerjaan ini; menyunting alur tidak mengubahnya.
     public private(set) var workflow: Workflow
     public private(set) var phase: JobPhase
@@ -83,6 +83,12 @@ public struct Job: Identifiable, Codable, Sendable {
 
     /// `false` untuk pekerjaan yang dibuat tetapi belum dimulai, mis. yang dijadwalkan.
     public var hasStarted: Bool { !stageStatus.isEmpty || !tickets.isEmpty }
+
+    /// Belum ada ticket yang dikerjakan, jadi foldernya masih bisa diganti.
+    public var canMove: Bool {
+        folder != nil && git == nil && phase == .active && !stageStatus.values.contains(.running)
+            && tickets.allSatisfy { $0.reachedStages.isEmpty && $0.status == .queued }
+    }
 
     /// Rencana ticket pekerjaan nyata menunggu persetujuan.
     public var isPlanSaved: Bool {
@@ -616,7 +622,7 @@ public extension AgentID {
 }
 
 extension AgentFailure {
-    func message(agent: AgentID) -> String {
+    public func message(agent: AgentID) -> String {
         switch self {
         case .notInstalled: "\(agent.displayName) belum terpasang"
         case .notLoggedIn: "\(agent.displayName) belum login"

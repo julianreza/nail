@@ -32,6 +32,12 @@ public struct ProjectProfile: Codable, Equatable, Sendable {
                                                  "/opt/homebrew/bin", "/usr/local/bin"])
     }
 
+    /// Jenis project yang dikenali, mis. "Node". Nil kalau isiannya harus ditulis pemilik.
+    public static func kind(at root: URL) -> String? {
+        [("package.json", "Node"), ("pubspec.yaml", "Flutter"), ("Package.swift", "Swift")]
+            .first { FileManager.default.fileExists(atPath: root.appendingPathComponent($0.0).path) }?.1
+    }
+
     static func guess(at root: URL, programs: [String]) -> ProjectProfile {
         func has(_ name: String) -> Bool { FileManager.default.fileExists(atPath: root.appendingPathComponent(name).path) }
         if has("package.json") { return node(at: root, has: has) }

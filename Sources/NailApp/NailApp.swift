@@ -162,6 +162,7 @@ struct NailApp: App {
         // Di `--demo-log` tidak ada `store`, jadi jaringan dan Keychain tidak dibuka.
         model.startCloud(AppModel.bundledCloudConfig,
                          sessions: AppModel.testDefaults == nil ? KeychainItem.supabase : .supabaseTrial(for: AppModel.storeFolder))
+        model.claudeCheck = { [weak model, defaults] in await model?.checkClaude(remembering: defaults) }
         model.startAppDuties()
     }
 
@@ -429,6 +430,11 @@ enum DemoRun {
             if !passed { failures += 1 }
         }
         NSApplication.shared.setActivationPolicy(.accessory)
+        // `--features-verify develop` hanya memeriksa Develop.
+        if CommandLine.arguments.last == "develop" {
+            await ProjectCheck.develop(check)
+            return failures == 0 ? 0 : 1
+        }
         let model = AppModel.demo(speed: 0)
         // Titik kliknya dihitung dengan sidebar terbuka, apa pun pilihan pemilik di Mac ini.
         var overrides = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
@@ -782,6 +788,7 @@ enum DemoRun {
 
         await ProjectCheck.offline(check)
         await ProjectCheck.storage(check)
+        await ProjectCheck.develop(check)
 
         // Lompatan panjang di strip (Dashboard ke Setting) dan sebaliknya.
         let top = CGRect(x: 14, y: 132, width: 44, height: 44), bottom = CGRect(x: 14, y: 826, width: 44, height: 44)

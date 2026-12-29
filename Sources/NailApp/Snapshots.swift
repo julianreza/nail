@@ -107,6 +107,21 @@ enum Snapshots {
         SnapshotCase("banyak-layar-lebar", 1440, 900, settle: 4, view: AnyView(screen(folderJob(.design)))),
         SnapshotCase("banyak-layar-sempit", 1000, 900, settle: 4, view: AnyView(screen(folderJob(.design)))),
         SnapshotCase("project-bekerja", 1440, 900, settle: 2, view: AnyView(screen(folderJob(.working)))),
+        SnapshotCase("siapkan-ringkas", 1440, 900, settle: 2, view: AnyView(screen(setupJob()))),
+        SnapshotCase("siapkan-rincian", 1440, 1500, settle: 2, view: AnyView(setupCard(1000))),
+        SnapshotCase("siapkan-sempit", 1000, 900, settle: 2, view: AnyView(screen(setupJob(trial: true)))),
+        SnapshotCase("siapkan-git", 1440, 1000, settle: 2, view: AnyView(screen(setupJob(.needsGit([".env", "package.json", "src/app.js", "src/kasir.js", "test/kasir.test.js"]))))),
+        SnapshotCase("siapkan-folder", 1000, 900, settle: 2, view: AnyView(screen(setupJob(.folderTooWide)))),
+        SnapshotCase("ticket-perubahan", 1440, 1300, settle: 2, view: AnyView(ticketChanges(1100))),
+        SnapshotCase("ticket-perubahan-sempit", 700, 1300, settle: 2, view: AnyView(ticketChanges(640))),
+        SnapshotCase("ticket-detail", 1440, 1300, settle: 2, view: AnyView(screen(realTicket(.running)))),
+        SnapshotCase("ticket-izin-situs", 1440, 900, settle: 2, view: AnyView(screen(permission(.site("registry.npmjs.org"))))),
+        SnapshotCase("ticket-terhenti", 1000, 1000, settle: 2, view: AnyView(screen(realTicket(.interrupted)))),
+        SnapshotCase("kuota-habis", 1440, 900, settle: 2, view: AnyView(screen(realTicket(.quota)))),
+        SnapshotCase("coba-berjalan", 1440, 1100, settle: 2, view: AnyView(screen(realTicket(.tryOut)))),
+        SnapshotCase("gabung-siap", 1440, 900, settle: 2, view: AnyView(screen(realTicket(.merge(nil))))),
+        SnapshotCase("gabung-terhalang", 1000, 900, settle: 2,
+                     view: AnyView(screen(realTicket(.merge("Folder project berisi perubahan pada file yang sama: src/kasir.js. Simpan atau batalkan dulu, lalu coba lagi."))))),
         SnapshotCase("penyusun-alur", 1440, 900,
                      view: AnyView(screen(workflowEditor))),
         SnapshotCase("penyusun-alur-tidak-sah", 1440, 900,
@@ -331,7 +346,7 @@ enum Snapshots {
 
     /// Folder contoh di tempat sementara, dibuat ulang setiap foto.
     private static func sampleFolder(_ use: String) -> URL {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "nail-foto/\(use)/kasir")
+        let folder = FileManager.default.temporaryDirectory.appending(path: "nail-foto/\(ProcessInfo.processInfo.processIdentifier)/\(use)/kasir")
         try? FileManager.default.removeItem(at: folder)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder
@@ -350,11 +365,15 @@ enum Snapshots {
         return model
     }
 
+    /// Setiap foto memiliki foldernya sendiri, karena semua contoh dibuat sebelum foto pertama.
+    private static var folderCount = 0
+
     private enum FolderState { case plan, conflict, working, design, approved }
 
     /// Pekerjaan nyata tanpa agent, supaya fotonya tidak memakai kuota.
     private static func folderJob(_ state: FolderState) -> AppModel {
-        let folder = sampleFolder("\(state)")
+        folderCount += 1
+        let folder = sampleFolder("\(state)-\(folderCount)")
         var job = Job(project: "kasir", title: "Catat penjualan", request: "Catat penjualan harian.",
                       workflow: Workflow.builtIns[0], folder: folder.path)
         _ = job.apply(.start)
@@ -393,6 +412,115 @@ enum Snapshots {
         }
         let model = AppModel(runners: [runner])
         model.select(.job(runner.id))
+        return model
+    }
+
+    // MARK: - Develop
+
+    private static func setupJob(_ readiness: Readiness? = nil, trial: Bool = false) -> AppModel {
+        let model = folderJob(.plan), runner = model.runners[0], path = runner.job.folder ?? ""
+        try? Data("{}".utf8).write(to: URL(filePath: path).appending(path: "package.json"))
+        model.setups[runner.id] = readiness ?? .needsProfile(nodeProfile)
+        if trial {
+            model.trials[path] = .done(passed: false, message: "Tes project ini sudah gagal sebelum ada perubahan.",
+                                       output: "> kasir@1.0.0 test\n> node --test\n\n✖ menghitung total\n  Expected 15000, got 14000\n\n1 gagal, 11 lulus")
+        }
+        return model
+    }
+
+    private static var nodeProfile: ProjectProfile {
+        ProjectProfile(setup: "npm ci", test: "npm test", run: "npm run dev", sites: ["registry.npmjs.org"], copiedFiles: [".env"])
+    }
+
+    private static func setupCard(_ width: CGFloat) -> some View {
+        let model = setupJob()
+        return ProjectSetupCard(model: model, runner: model.runners[0], readiness: .needsProfile(nodeProfile), showsDetails: true)
+            .frame(width: width).padding(32).background(Theme.base).foregroundStyle(Theme.text)
+    }
+
+    private static let changes = [FileChange(path: "src/kasir.js", kind: .modified), FileChange(path: "src/layar/penjualan/daftar-penjualan-harian.js", kind: .added),
+                                  FileChange(path: "test/kasir.test.js", kind: .added), FileChange(path: "src/lama.js", kind: .deleted)]
+
+    private static func diff(_ path: String) -> String {
+        switch path {
+        case "src/kasir.js": """
+            @@ -1,6 +1,7 @@
+             export function total(items) {
+            -  return items.length * 1000
+            +  const subtotal = items.reduce((sum, item) => sum + item.harga * item.jumlah, 0)
+            +  return subtotal
+             }
+            @@ -20,2 +21,2 @@
+             // akhir
+            """
+        case "src/lama.js": "@@ -1 +0,0 @@\n-lama"
+        default: "@@ -0,0 +1,14 @@\n" + String(repeating: "+baris\n", count: 14)
+        }
+    }
+
+    private static func ticketChanges(_ width: CGFloat) -> some View {
+        TicketChangesView(changes: changes) { diff($0) }
+            .frame(width: width).padding(32).background(Theme.base).foregroundStyle(Theme.text)
+    }
+
+    /// App yang sudah menyala, untuk foto layar Coba.
+    private struct RunningApp: JobOperations {
+        func launch(_ job: Job) async -> Result<LaunchedApp, AgentFailure> {
+            let (lines, line) = AsyncStream.makeStream(of: String.self), (address, found) = AsyncStream.makeStream(of: URL.self)
+            for text in ["> kasir@1.0.0 dev", "> vite", "", "  Local: http://localhost:5173/"] { line.yield(text) }
+            if let url = URL(string: "http://localhost:5173/") { found.yield(url) }
+            return .success(LaunchedApp(lines: lines, address: address) { line.finish() })
+        }
+    }
+
+    private enum RealState { case running, interrupted, quota, tryOut, merge(String?) }
+
+    /// Ticket pekerjaan nyata di berbagai keadaan, tanpa agent dan tanpa git.
+    private static func realTicket(_ state: RealState) -> AppModel {
+        var job = folderJob(.plan).runners[0].job
+        let stages = job.workflow.stages.filter(\.kind.isPerTicket)
+        _ = job.apply(.approved(stageID: "ticket"))
+        _ = job.apply(.gitPrepared(JobGit(target: "main", base: "a", branch: "nail/catat-penjualan")))
+        func record(_ id: String) {
+            _ = job.apply(.ticketRecorded(ticketID: id, git: TicketGit(branch: "nail/\(id)", base: "a", head: "b"), changes: changes,
+                                          tests: TestRun(command: "npm test", passed: true, output: "12 tes lulus"),
+                                          suggestions: ["Pisahkan perhitungan total ke file sendiri."]))
+        }
+        var selection: AppModel.Selection?
+        switch state {
+        case .running:
+            advance(&job, "T01", stages, through: 0)
+            record("T01")
+            _ = job.apply(.ticketStarted(ticketID: "T01", stageID: stages[1].id))
+        case .interrupted:
+            _ = job.apply(.ticketStarted(ticketID: "T01", stageID: stages[0].id))
+            record("T01")
+            _ = job.apply(.ticketFailed(ticketID: "T01", .interrupted))
+        case .quota:
+            _ = job.apply(.ticketStarted(ticketID: "T01", stageID: stages[0].id))
+            _ = job.apply(.ticketFailed(ticketID: "T01", .quotaExceeded))
+        case .tryOut, .merge:
+            for ticket in job.tickets {
+                record(ticket.id)
+                merge(&job, ticket.id, stages, findings: [])
+            }
+            _ = job.apply(.combinedTestsFinished(CombinedTests(passed: true, summary: "Semua tes lulus")))
+        }
+        if case .merge(let problem) = state {
+            for stage in job.workflow.stages where job.stageStatus[stage.id] != .done { _ = job.apply(.approved(stageID: stage.id)); _ = job.apply(.skipped(stageID: stage.id)) }
+            if let problem {
+                _ = job.apply(.mergeConfirmed)
+                _ = job.apply(.mergeStopped(problem))
+            }
+        }
+        let runner = JobRunner(job: job, adapters: [:], slots: AgentSlots(), operations: RunningApp())
+        if case .tryOut = state { Task { _ = await runner.launch() } }
+        let model = AppModel(runners: [runner])
+        switch state {
+        case .running, .interrupted: selection = .ticket(job: runner.id, id: "T01")
+        default: selection = .job(runner.id)
+        }
+        if let selection { model.select(selection) }
         return model
     }
 
@@ -654,14 +782,16 @@ private extension Snapshots {
     }
 
     /// A live permission request, parked until it is answered.
-    static var permissionDemo: AppModel {
+    static var permissionDemo: AppModel { permission(.command("npm install chart-lib")) }
+
+    static func permission(_ ask: PermissionAsk) -> AppModel {
         let job = Job(project: "nail", title: "Pembayaran QRIS",
                       request: "Tambahkan pembayaran QRIS di halaman bayar.",
                       workflow: Workflow.builtIns[2])
         let adapter = FakeAdapter { request in
             guard request.stage.kind == .work else { return [] }
             return [.init(delay: .milliseconds(40),
-                          event: .permission(id: UUID(), .command("npm install chart-lib"))),
+                          event: .permission(id: UUID(), ask)),
                     .init(event: .finished(.work(changedFiles: ["Sources/Laporan.swift"])))]
         }
         let runner = JobRunner(job: job, adapters: [.claude: adapter],

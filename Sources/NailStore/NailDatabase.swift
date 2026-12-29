@@ -23,7 +23,7 @@ public final class NailDatabase: Sendable {
     }
 
     let queue: DatabaseQueue
-    private let directory: URL
+    public let directory: URL
 
     public init(directory: URL) throws {
         self.directory = directory
