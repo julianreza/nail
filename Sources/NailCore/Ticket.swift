@@ -51,11 +51,14 @@ public struct TestRun: Codable, Hashable, Sendable {
     public let command: String?
     public let passed: Bool
     public let output: String
+    /// Dihentikan karena terlalu lama.
+    public var timedOut: Bool?
 
-    public init(command: String?, passed: Bool, output: String) {
+    public init(command: String?, passed: Bool, output: String, timedOut: Bool? = nil) {
         self.command = command
         self.passed = passed
         self.output = output
+        self.timedOut = timedOut
     }
 }
 

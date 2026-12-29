@@ -68,6 +68,12 @@ extension JobRunner {
         if let mark { await operations.remember(mark, isRunning: false) }
         guard !Task.isCancelled else { return }
         guard var result else { return fail(failure ?? .interrupted) }
+        // Perintah yang meminta izin bisa habis waktunya, lalu agent selesai tanpa jawaban pemilik.
+        if permissions.contains(where: { permissionRuns[$0.id] == runID }) {
+            dropPermissions { permissionRuns[$0.id] == runID }
+            closeWait(runID)
+            apply(.permissionAnswered(ticketID: ticketID))
+        }
 
         var changed = true
         switch await operations.closeTurn(current, stage: stage, job: job) {
@@ -83,6 +89,10 @@ extension JobRunner {
         if stage.kind == .check, stage.canRunCommands, let tests = await operations.runTests(current, job: job) {
             guard !Task.isCancelled else { return }
             apply(.ticketRecorded(ticketID: ticketID, tests: tests))
+            // Agent tidak bisa memperbaiki perintah yang tidak pernah selesai.
+            if tests.timedOut == true {
+                return fail(.other("Perintah tes tidak selesai dalam 15 menit. Periksa perintahnya di Siapkan project, lalu lanjutkan."))
+            }
             if !tests.passed, case .verdict(_, let report, let findings, let suggestions) = result {
                 let tail = tests.output.split(separator: "\n", omittingEmptySubsequences: false).suffix(100).joined(separator: "\n")
                 result = .verdict(passed: false, report: report, findings: ["Perintah tes gagal.\n\(tail)"] + findings, suggestions: suggestions)
@@ -176,10 +186,17 @@ extension JobRunner {
 
     /// Menyalakan app project dari branch pekerjaan. Mengembalikan alasannya kalau tidak bisa.
     public func launch() async -> String? {
-        guard launched == nil, !isLaunching else { return nil }
-        isLaunching = true
-        defer { isLaunching = false }
-        switch await operations.launch(job) {
+        guard launched == nil, launching == nil else { return nil }
+        let id = UUID(), task = Task { [operations, job] in await operations.launch(job) }
+        launching = (id, task)
+        let result = await task.value
+        // Dihentikan selagi disiapkan.
+        guard launching?.id == id else {
+            if case .success(let app) = result { app.stop() }
+            return nil
+        }
+        launching = nil
+        switch result {
         case .failure(let failure): return failure.message(agent: .claude)
         case .success(let app):
             launched = app
@@ -200,6 +217,8 @@ extension JobRunner {
     }
 
     public func stopLaunched() {
+        launching?.task.cancel()
+        launching = nil
         launched?.stop()
         launched = nil
         launchAddress = nil

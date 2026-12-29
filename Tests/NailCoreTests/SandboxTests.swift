@@ -21,7 +21,7 @@ import Testing
         #expect(files == [
             "allowWrite": ["/tidak ada/wt \"é", "/tidak ada/cache"],
             "denyWrite": ["/tidak ada/p/.git"],
-            "denyRead": ["~/"],
+            "denyRead": ["~/", "/tidak ada/p", "/Users", "/Volumes"],
             "allowRead": ["/tidak ada/wt \"é", "/tidak ada/p/.git", "/tidak ada/cache", "~/.gitconfig", "/tidak ada/alat"],
         ])
         #expect(network.removeValue(forKey: "allowedDomains") as? [String] == ["registry.npmjs.org", "contoh.id"])
@@ -135,7 +135,10 @@ import Testing
             try FileManager.default.createSymbolicLink(at: replaced.limits.cache, withDestinationURL: place.project)
             await replaced.refuses("cat \(quoted(place.project.path))/.env")
             await replaced.refuses("echo x > \(quoted(place.project.path))/a.txt")
-            #expect(!replaced.limits.claudeSettings.contains("\"\(place.project.path)\""))
+            // Folder project memang disebut di `denyRead`, tetapi tidak boleh ada di daftar yang dibuka.
+            let settings = try JSONSerialization.jsonObject(with: Data(replaced.limits.claudeSettings.utf8)) as? [String: [String: Any]]
+            let files = try #require(settings?["sandbox"]?["filesystem"] as? [String: [String]])
+            #expect(!((files["allowRead"] ?? []) + (files["allowWrite"] ?? [])).contains(place.project.path))
         }
     }
 

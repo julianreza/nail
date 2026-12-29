@@ -31,7 +31,8 @@ public struct SandboxLimits: Sendable, Equatable {
             "filesystem": [
                 "allowWrite": [worktree, cache],
                 "denyWrite": [git],
-                "denyRead": ["~/"],
+                // Project di disk lain tidak berada di bawah home.
+                "denyRead": ["~/", (git as NSString).deletingLastPathComponent, "/Users", "/Volumes"],
                 "allowRead": [worktree, git, cache, "~/.gitconfig"] + openTools,
             ],
             "network": ["allowedDomains": sites, "allowLocalBinding": true],

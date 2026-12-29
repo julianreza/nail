@@ -191,6 +191,18 @@ public struct ProjectOperations: JobOperations {
         return (setup, tests)
     }
 
+    /// Sisa `tryProfile` yang terputus karena Nail ditutup. Hanya branch yang foldernya masih ada di tempat milik Nail.
+    public func removeTrials() async {
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: worktrees.path)) ?? []).filter { $0.hasPrefix("coba-") }
+        for name in names where name.wholeMatch(of: /coba-[0-9a-f]{8}/) != nil {
+            _ = await inRepo {
+                guard await exists("nail/\(name)") else { return }
+                try await repo.removeWorktree(worktrees.appendingPathComponent(name))
+                try await repo.deleteBranch("nail/\(name)")
+            }
+        }
+    }
+
     public func launch(_ job: Job) async -> Result<LaunchedApp, AgentFailure> {
         let profile = await profile(), folder = jobFolder(job)
         guard !profile.run.isEmpty else { return .failure(.other("Perintah untuk menjalankan app belum diisi di Siapkan project.")) }
@@ -277,7 +289,7 @@ public struct ProjectOperations: JobOperations {
             process.stop()
         }
         let output = Self.plain(result.output) + (result.timedOut ? "\nDihentikan karena melewati 15 menit." : "")
-        return TestRun(command: command, passed: result.succeeded, output: output)
+        return TestRun(command: command, passed: result.succeeded, output: output, timedOut: result.timedOut ? true : nil)
     }
 
     // MARK: Menggabung

@@ -58,7 +58,8 @@ import Testing
 
     @Test func testPatternsMatchNestedFiles() {
         let profile = ProjectProfile()
-        for path in ["Tests/A/BTests.swift", "a.test.ts", "src/dalam/a.spec.tsx", "src/__tests__/a.js", "test/a", "pkg/kasir_test.go"] {
+        for path in ["Tests/A/BTests.swift", "a.test.ts", "src/dalam/a.spec.tsx", "src/__tests__/a.js", "test/a", "pkg/kasir_test.go",
+                     "spec/kasir_spec.rb", "test_kasir.py", "packages/x/test/a.js", "src/test/java/A.java"] {
             #expect(profile.isTestFile(path), "\(path)")
         }
         for path in ["src/latest.ts", "src/test.ts", "src/contest/a.ts", "Tests", "a.tests", "src/a_tester.go", ""] {

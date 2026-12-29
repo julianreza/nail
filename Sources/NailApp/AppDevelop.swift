@@ -55,6 +55,10 @@ extension AppModel {
             ManagedProcess.stopLeftover(mark)
             try? store.forget(mark)
         }
+        for folder in folders {
+            guard let work = projectWork(folder.url) else { continue }
+            Task { await work.removeTrials() }
+        }
         for runner in runners where runner.job.git != nil && [.active, .merging].contains(runner.job.phase) {
             Task { await runner.recover() }
         }
@@ -177,10 +181,13 @@ extension AppModel {
 
     /// "Coba dulu": memasang dan menjalankan tes di folder sementara.
     func tryProfile(_ profile: ProjectProfile, for runner: JobRunner) async {
-        guard let path = runner.job.folder, trials[path] != .running,
+        guard let path = runner.job.folder, trials[path] != .running, trialWork[path] == nil,
               let work = projectWork(URL(filePath: path, directoryHint: .isDirectory)) else { return }
         trials[path] = .running
-        let (setup, tests) = await work.tryProfile(profile)
+        let task = Task { await work.tryProfile(profile) }
+        trialWork[path] = task
+        let (setup, tests) = await task.value
+        trialWork[path] = nil
         // Pemilik bisa sudah menyimpan tanpa menunggu hasilnya.
         guard trials[path] == .running else { return }
         trials[path] = if let setup, !setup.passed {

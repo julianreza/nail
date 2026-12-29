@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 import Testing
 @testable import NailCore
@@ -292,6 +293,20 @@ import Testing
         }
     }
 
+    @Test func interruptedTrialsAreRemoved() async throws {
+        try await withRepo { repo in
+            let work = try await Work(repo, Self.one), before = try await repo.git("branch")
+            let trial = work.folder("T01").deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("coba-0123abcd")
+            // Branch pemilik dengan nama serupa tidak memiliki folder di tempat Nail.
+            try await repo.git("branch", "nail/coba-ffffffff")
+            try await repo.git("worktree", "add", "-q", "-b", "nail/coba-0123abcd", trial.path)
+            await work.ops.removeTrials()
+            #expect(!FileManager.default.fileExists(atPath: trial.path))
+            try await repo.git("branch", "-d", "nail/coba-ffffffff")
+            #expect(try await repo.git("branch") == before)
+        }
+    }
+
     @Test func allowedSiteIsSaved() async throws {
         try await withRepo { repo in
             let work = try await Work(repo, Self.one)
@@ -426,3 +441,4 @@ import Testing
         }
     }
 }
+#endif

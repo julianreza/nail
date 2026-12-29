@@ -334,9 +334,9 @@ public struct Job: Identifiable, Codable, Sendable {
             return allTicketsFinished ? [.runCombinedTests] : []
 
         case .combinedTestsFinished(let result):
-            guard phase == .active else { return [] }
+            // Ticket yang dilanjutkan selama tes berjalan membuat hasilnya basi; tesnya dijalankan lagi setelah ticket itu selesai.
+            guard phase == .active, allTicketsFinished else { return [] }
             combinedTests = result
-            guard allTicketsFinished else { return finish() }
             guard let tryOut = workflow.stages.first(where: { $0.kind == .tryOut }) else { return finish() }
             // Coba yang dilewati hanya ditutup; Catat tetap dibuka setelah tes gabungan.
             if stageStatus[tryOut.id] == .skipped { return proceed(after: tryOut.id) }
@@ -348,6 +348,7 @@ public struct Job: Identifiable, Codable, Sendable {
             guard let tryOut = workflow.stages.first(where: { $0.kind == .tryOut }),
                   stageStatus[tryOut.id] == .waitingOwner else { return [] }
             stageStatus[tryOut.id] = .notStarted
+            combinedTests = nil
             tickets.append(Ticket(id: nextTicketID(), title: "Perbaikan dari Coba", body: note))
             return scheduleReadyTickets()
 
@@ -565,7 +566,14 @@ extension Job {
         if before == .cancelled, combinedTests != nil { return [] }
         tickets[i].attempts = [:]
         tickets[i].hasRetriedConflict = false
-        if before == .cancelled {
+        var isWaived = false
+        if case .needsOwner(.dependencyCancelled) = before {
+            // Pemilik memilih jalan terus tanpa yang dibatalkan.
+            let cancelled = Set(tickets.filter { $0.status == .cancelled }.map(\.id))
+            tickets[i].dependsOn.removeAll(where: cancelled.contains)
+            isWaived = true
+        }
+        if before == .cancelled || isWaived {
             // Ticket yang dependensinya belum selesai kembali antre, bukan langsung jalan.
             let ready = tickets[i].dependsOn.allSatisfy { id in
                 tickets.first { $0.id == id }?.status == .merged

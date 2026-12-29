@@ -31,7 +31,12 @@ struct ClaudeReader {
         case "result":
             isFinished = true
             if event.startup_failure_reason == "resume_target_not_found" { return [.failed(.sessionLost)] }
-            guard event.is_error != true else { return [.failed(failure(event.result ?? event.errors?.first))] }
+            guard event.is_error != true else {
+                let text = event.result ?? event.errors?.first
+                guard stage.kind.isPerTicket else { return [.failed(failure(text))] }
+                // Pesan gagal ticket bisa sampai ke luar Mac, sedangkan `.text` hanya masuk catatan di sini.
+                return (text.map { [.text($0)] } ?? []) + [.failed(failure("Claude berhenti karena kesalahan. Lanjutkan untuk mencoba lagi."))]
+            }
             if stage.kind == .work {
                 guard let work = (try? JSONDecoder().decode(Output<Work>.self, from: line))?.structured_output else {
                     return [.failed(.other("Claude tidak mengembalikan hasil yang lengkap."))]

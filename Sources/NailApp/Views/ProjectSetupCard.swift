@@ -130,6 +130,9 @@ struct ProjectSetupCard: View {
             KitTagInput(label: "Situs yang boleh dibuka agent", tags: sites, placeholder: "Contoh: pub.dev")
             KitTagInput(label: "File yang ikut disalin", tags: files, placeholder: "Contoh: .env",
                         hint: "Agent bisa membaca isi file ini. File ini tidak pernah masuk commit.")
+            ListField(label: "Pola file tes", placeholder: "Contoh: **/*.test.*", items: list(\.testPatterns))
+            Text("Agent Test hanya boleh mengubah file yang cocok dengan pola ini.").font(.nail(12)).foregroundStyle(Theme.secondary)
+            ListField(label: "Folder alat di luar project", placeholder: "Contoh: /Users/nama/flutter", items: list(\.toolFolders))
             KitSwitch("Tes satu per satu", detail: "Nyalakan kalau tesnya memakai port atau database yang sama",
                       isOn: Binding { current.testsOneByOne } set: { change(\.testsOneByOne, $0) })
         }
@@ -146,6 +149,10 @@ struct ProjectSetupCard: View {
         problem = nil
         // Hasil coba yang lama tidak berlaku untuk isian yang baru.
         if model.trials[path] != .running { model.trials[path] = nil }
+    }
+
+    private func list(_ part: WritableKeyPath<ProjectProfile, [String]>) -> Binding<[String]> {
+        Binding { current[keyPath: part] } set: { change(part, $0) }
     }
 
     private func text(_ part: WritableKeyPath<ProjectProfile, String>) -> Binding<String> {
@@ -216,6 +223,21 @@ struct ProjectSetupCard: View {
         .kitCard(padding: 22, radius: Theme.sectionRadius)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
+    }
+}
+
+/// Daftar yang dipisah koma. Teksnya disimpan di sini, supaya koma yang baru diketik tidak langsung hilang.
+private struct ListField: View {
+    let label: String
+    let placeholder: String
+    @Binding var items: [String]
+    @State private var draft: String?
+
+    var body: some View {
+        KitTextField(label, text: Binding { draft ?? items.joined(separator: ", ") } set: { text in
+            draft = text
+            items = text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        }, placeholder: placeholder)
     }
 }
 

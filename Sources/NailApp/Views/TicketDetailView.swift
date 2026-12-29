@@ -255,7 +255,8 @@ struct TicketDetailView: View {
     private var canStop: Bool {
         return switch live.status {
         case .merged, .cancelled: false
-        default: true
+        // Hasilnya sedang digabung, jadi sudah terlambat untuk dihentikan.
+        default: runner.mergingTicket != live.id
         }
     }
 

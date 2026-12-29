@@ -99,6 +99,7 @@ final class AppModel {
     var starting: Set<UUID> = []
     /// Hasil "Coba dulu" per folder project.
     var trials: [String: ProfileTrial] = [:]
+    @ObservationIgnored var trialWork: [String: Task<(setup: TestRun?, tests: TestRun?), Never>] = [:]
     /// Memeriksa Claude yang terpasang sebelum ticket pertama; alasannya kalau belum bisa dipakai. Memakai sedikit
     /// kuota, jadi hanya app yang dibuka pemilik yang mengisinya.
     @ObservationIgnored var claudeCheck: () async -> Readiness? = { nil }

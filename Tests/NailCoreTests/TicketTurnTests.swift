@@ -40,6 +40,11 @@ import Testing
         }
         func mergeToMain(job: Job) async -> FinalMerge { final }
         func recover(_ job: Job) async -> [Recovery] { recovery }
+        var app: (@Sendable () -> LaunchedApp)?
+        func launch(_ job: Job) async -> Result<LaunchedApp, AgentFailure> {
+            try? await Task.sleep(for: .milliseconds(20))
+            return app.map { .success($0()) } ?? .failure(.interrupted)
+        }
         func allow(site: String) async { note("allow \(site)") }
         func remember(_ mark: ProcessMark, isRunning: Bool) async { note("proses \(isRunning)") }
     }
@@ -289,6 +294,91 @@ import Testing
             await runner.waitUntilIdle()
             #expect(operations.calls == ["combined"] && runner.job.stageStatus["coba"] == .waitingOwner)
         }
+    }
+
+    // MARK: Temuan pemeriksaan akhir
+
+    /// Ticket yang dilanjutkan selama tes gabungan berjalan membuat hasil tesnya tidak berlaku.
+    @Test func staleCombinedTestsAreIgnored() {
+        var job = passed(Self.two)
+        _ = job.apply(.ticketMerged(ticketID: "T01"))
+        #expect(job.apply(.ticketCancelled(ticketID: "T02")) == [.runCombinedTests])
+        _ = job.apply(.ticketContinued(ticketID: "T02"))
+        _ = job.apply(.combinedTestsFinished(CombinedTests(passed: true, summary: "")))
+        #expect(job.phase == .active && job.combinedTests == nil)
+        #expect(job.apply(.ticketMerged(ticketID: "T02")) == [.runCombinedTests])
+    }
+
+    @Test func feedbackTestsRunAgainAfterReopening() {
+        var job = passed([Self.two[0]])
+        _ = job.apply(.ticketMerged(ticketID: "T01"))
+        _ = job.apply(.combinedTestsFinished(CombinedTests(passed: true, summary: "")))
+        _ = job.apply(.tryOutFeedback("Lambat"))
+        _ = job.apply(.ticketMerged(ticketID: "T02"))
+        #expect(job.apply(.reopened) == [.runCombinedTests])
+    }
+
+    /// T02 dihentikan selagi menunggu giliran gabung; T01 sudah terlanjur digabung.
+    @Test func stoppedTicketIsNotMerged() async {
+        let operations = Recorder()
+        let runner = reopen(passed(Self.two), operations)
+        await runner.recover()
+        await waitFor { runner.mergingTicket == "T01" }
+        runner.send(.ticketCancelled(ticketID: "T01"))
+        runner.send(.ticketCancelled(ticketID: "T02"))
+        await runner.waitUntilIdle()
+        #expect(operations.calls.filter { !$0.hasPrefix("prepare") } == ["merge T01", "combined"])
+        #expect(runner.job.tickets.map(\.status) == [.merged, .cancelled])
+    }
+
+    /// Agent selesai walau izinnya tidak pernah dijawab.
+    @Test func resultWithoutAnAnswerStillCounts() async {
+        let runner = JobRunner(job: plan([Self.two[0]]), adapters: [.claude: Impatient()], slots: AgentSlots(), operations: Recorder())
+        runner.send(.approved(stageID: "ticket"))
+        await waitFor { runner.job.tickets[0].status == .merged }
+        #expect(runner.job.tickets[0].status == .merged && runner.permissions.isEmpty && runner.openWaits.isEmpty)
+    }
+
+    private struct Impatient: AgentAdapter {
+        let id = AgentID.claude
+        func health() async -> AgentHealth { AgentHealth(installed: true, loggedIn: true) }
+        func answer(permission id: UUID, _ decision: PermissionDecision) async {}
+        func run(_ request: AgentRequest) -> AsyncStream<AgentEvent> {
+            AsyncStream { continuation in
+                if request.stage.kind == .work { continuation.yield(.permission(id: UUID(), .site("pub.dev"))) }
+                continuation.yield(.finished(request.stage.kind == .work ? .work(changedFiles: []) : .verdict(passed: true, report: "", findings: [])))
+                continuation.finish()
+            }
+        }
+    }
+
+    @Test func continuingWaitsForTheOtherDependencies() {
+        var job = plan([Self.two[0], Self.two[1], Ticket(id: "T03", title: "c", dependsOn: ["T01", "T02"])])
+        _ = job.apply(.approved(stageID: "ticket"))
+        _ = job.apply(.ticketCancelled(ticketID: "T01"))
+        #expect(job.apply(.ticketContinued(ticketID: "T03")).isEmpty && job.tickets[2].status == .queued)
+        #expect(job.apply(.ticketMerged(ticketID: "T02")) == [.runTicketStage(ticketID: "T03", stageID: "develop", mode: .start)])
+    }
+
+    @Test func endlessTestsAskTheOwner() async {
+        let operations = Recorder()
+        operations.tests = { _ in TestRun(command: "x", passed: false, output: "", timedOut: true) }
+        let runner = runner(plan([Self.two[0]]), operations)
+        runner.send(.approved(stageID: "ticket"))
+        await runner.waitUntilIdle()
+        guard case .needsOwner(.agentError(let text)) = runner.job.tickets[0].status else { Issue.record("harusnya menunggu pemilik"); return }
+        #expect(text.contains("15 menit") && operations.calls.count { $0.hasPrefix("open") } == 2)
+    }
+
+    @Test func launchStoppedWhilePreparingNeverStarts() async {
+        let operations = Recorder(), stops = Counter()
+        operations.app = { LaunchedApp(lines: AsyncStream { _ in }, address: AsyncStream { _ in }) { _ = stops.next() } }
+        let runner = runner(plan([Self.two[0]]), operations)
+        let launch = Task { await runner.launch() }
+        await waitFor { runner.launching != nil }
+        runner.stopLaunched()
+        #expect(await launch.value == nil)
+        #expect(runner.launched == nil && stops.next() == 2)
     }
 }
 

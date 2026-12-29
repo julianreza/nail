@@ -202,6 +202,7 @@ extension AppModel {
         retryUnsaved()
         isQuitting = true
         real.forEach { $0.stopAll() }
+        trialWork.values.forEach { $0.cancel() }
     }
 
     func syncFiles() { runners.forEach { $0.syncFiles() } }

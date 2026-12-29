@@ -20,7 +20,8 @@ public struct ProjectProfile: Codable, Equatable, Sendable {
         (self.testPatterns, self.testsOneByOne) = (testPatterns, testsOneByOne)
     }
 
-    public static let usualTestPatterns = ["**/*.test.*", "**/*.spec.*", "**/__tests__/**", "test/**", "tests/**", "Tests/**", "**/*_test.*"]
+    public static let usualTestPatterns = ["**/*.test.*", "**/*.spec.*", "**/__tests__/**", "**/test/**", "**/tests/**", "**/Tests/**",
+                                              "**/*_test.*", "**/*_spec.*", "**/test_*.*"]
 
     // MARK: Tebakan
 

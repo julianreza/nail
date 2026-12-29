@@ -99,7 +99,12 @@ public final class JobRunner: Identifiable {
     public internal(set) var launched: LaunchedApp?
     public internal(set) var launchLines: [String] = []
     public internal(set) var launchAddress: URL?
-    var isLaunching = false
+    /// Peluncuran yang belum selesai, supaya bisa dibatalkan.
+    var launching: (id: UUID, task: Task<Result<LaunchedApp, AgentFailure>, Never>)?
+    /// Ticket yang sedang digabung, jadi sudah tidak bisa dihentikan.
+    public private(set) var mergingTicket: String?
+    /// Tes gabungan yang terakhir dimulai.
+    private var combining: UUID?
 
     enum RunTarget: Equatable {
         case stage(stageID: String)
@@ -230,7 +235,11 @@ public final class JobRunner: Identifiable {
         default: break
         }
         if case .approved(let stageID) = event, job.stage(stageID)?.kind == .tryOut { stopLaunched() }
-        if case .mergeConfirmed = event { stopLaunched() }
+        switch event {
+        case .mergeConfirmed, .tryOutFeedback: stopLaunched()
+        case .ticketCancelled(mergingTicket): return
+        default: break
+        }
         // Event yang ditolak Job tidak boleh menghentikan run yang masih berjalan.
         switch event {
         case .skipped(let stageID):
@@ -425,9 +434,15 @@ public final class JobRunner: Identifiable {
             case .runTicketStage(let ticketID, let stageID, let mode):
                 startTicket(ticketID, stageID: stageID, mode: mode)
             case .mergeTicket(let ticketID):
+                stopCombinedTests()
                 startSide { runner in
                     guard (try? await runner.merges.acquire()) != nil else { return }
                     defer { Task { await runner.merges.release() } }
+                    // Selama menunggu giliran, ticketnya bisa sudah dihentikan atau dikerjakan lagi.
+                    guard !Task.isCancelled, let ticket = runner.job.tickets.first(where: { $0.id == ticketID }),
+                          ticket.isPassed, ticket.status == .queued else { return }
+                    runner.mergingTicket = ticketID
+                    defer { runner.mergingTicket = nil }
                     switch await runner.operations.mergeTicket(ticketID, job: runner.job) {
                     case .merged: runner.apply(.ticketMerged(ticketID: ticketID))
                     case .conflicted: runner.apply(.ticketConflicted(ticketID: ticketID))
@@ -435,8 +450,15 @@ public final class JobRunner: Identifiable {
                     }
                 }
             case .runCombinedTests:
-                startSide { runner in
+                stopCombinedTests()
+                combining = startSide { runner in
+                    // Memakai folder yang sama dengan penggabungan ticket.
+                    guard (try? await runner.merges.acquire()) != nil else { return }
+                    defer { Task { await runner.merges.release() } }
+                    guard !Task.isCancelled else { return }
                     let result = await runner.operations.runCombinedTests(job: runner.job)
+                    // Yang dibatalkan sudah digantikan tes yang lebih baru.
+                    guard !Task.isCancelled else { return }
                     runner.apply(.combinedTestsFinished(result))
                 }
             case .mergeToMain:
@@ -520,7 +542,13 @@ public final class JobRunner: Identifiable {
         }
     }
 
-    private func startSide(_ body: @escaping @MainActor (JobRunner) async -> Void) {
+    private func stopCombinedTests() {
+        if let combining { runs[combining]?.cancel() }
+        combining = nil
+    }
+
+    @discardableResult
+    private func startSide(_ body: @escaping @MainActor (JobRunner) async -> Void) -> UUID {
         let runID = UUID()
         targets[runID] = .side
         runs[runID] = Task { [weak self] in
@@ -528,6 +556,7 @@ public final class JobRunner: Identifiable {
             await body(self)
             finish(runID)
         }
+        return runID
     }
 
     /// Mengembalikan `true` kalau run sudah selesai, sehingga pembacaan stream berhenti.
