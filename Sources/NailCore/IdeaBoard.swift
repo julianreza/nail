@@ -71,6 +71,26 @@ public struct IdeaBoard: Equatable, Sendable {
     }
 }
 
+extension IdeaBoard {
+    /// Isi satu kartu ringkas: paling banyak dua butir, beserta jumlah seluruhnya.
+    public struct Summary: Equatable, Sendable {
+        public enum Kind: Equatable, Sendable { case build, decisions, assumptions, open }
+        public let kind: Kind
+        public let items: [String]
+        public let total: Int
+    }
+
+    /// Kartu kosong tidak ikut.
+    public var summary: [Summary] {
+        let all: [(Summary.Kind, [String])] = [
+            (.build, build.isEmpty ? [] : [build]), (.decisions, decisions), (.assumptions, assumptions), (.open, open),
+        ]
+        return all
+            .filter { !$0.1.isEmpty }
+            .map { Summary(kind: $0.0, items: Array($0.1.prefix(2)), total: $0.1.count) }
+    }
+}
+
 /// Pesan koreksi untuk satu asumsi, atau `nil` kalau koreksinya kosong.
 ///
 /// Pesan apa pun menutup pertanyaan yang sedang tampil. Karena itu jawaban yang sudah dipilih

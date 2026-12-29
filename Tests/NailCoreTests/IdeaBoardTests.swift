@@ -78,3 +78,16 @@ import Testing
     #expect(last.decisions == first.decisions + ["Dua toko", "Pukul 22.00"])
     #expect(last.assumptions.isEmpty)
 }
+
+@Test func summaryShowsTwoItemsAndTheCount() throws {
+    let board = try #require(IdeaBoard("## Masih terbuka\n- D\n## Asumsi\n- X\n## Keputusan\n- A\n- B\n- C\n## Yang dibangun\nKasir"))
+    #expect(board.summary == [
+        .init(kind: .build, items: ["Kasir"], total: 1), .init(kind: .decisions, items: ["A", "B"], total: 3),
+        .init(kind: .assumptions, items: ["X"], total: 1), .init(kind: .open, items: ["D"], total: 1),
+    ])
+}
+
+@Test func emptyCardsAreLeftOut() throws {
+    let board = try #require(IdeaBoard("## Masalah\nRekap salah\n## Keputusan\n- A"))
+    #expect(board.summary.map(\.kind) == [.decisions])
+}
