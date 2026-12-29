@@ -107,6 +107,13 @@ private func collect(_ stream: AsyncStream<AgentEvent>) async -> [AgentEvent] {
     #expect(plan.contains("T07") && plan.contains("Struk"))
 }
 
+/// Percakapan yang dilanjutkan tidak menerima petunjuk baru, jadi aturannya harus ikut di schema.
+@Test func conversationSchemaExplainsEffects() throws {
+    let schema = try #require(ClaudeCommand.schema(for: stage(.conversation)))
+    #expect(schema.contains(#""why":{"type":"string","description":"#))
+    #expect(schema.contains(#""effects":{"type":"array","maxItems":2,"description":"#))
+}
+
 // MARK: - Keluaran
 
 @Test func conversationResultArrivesWithQuestionsAndSession() {
@@ -114,14 +121,15 @@ private func collect(_ stream: AsyncStream<AgentEvent>) async -> [AgentEvent] {
         #"{"type":"system","subtype":"init","session_id":"s1"}"#,
         "bukan json",
         #"{"type":"assistant","message":{"content":[{"type":"text","text":"Jawaban biasa"},{"type":"tool_use","name":"Read","input":{"file_path":"/a/b/Kasir.swift"}}]}}"#,
-        ##"{"type":"result","subtype":"success","is_error":false,"structured_output":{"reply":"Halo","draft":"# Ide","questions":[{"text":"Siapa?","options":["Saya"]}]}}"##,
+        ##"{"type":"result","subtype":"success","is_error":false,"structured_output":{"reply":"Halo","draft":"# Ide","questions":[{"text":"Siapa?","why":"Menentukan layar","options":[{"text":"Saya","effects":["Tanpa login"]}]}]}}"##,
     ], session: "s1")
     #expect(all.count == 3)
     guard all.count == 3, case .activity(let line) = all[0], case .session(let id) = all[1],
           case .finished(.conversation(let reply, let draft, let questions)) = all[2] else { Issue.record("urutan salah"); return }
     #expect(line == "Membaca Kasir.swift")
     #expect(id == "s1")
-    #expect(reply == "Halo" && draft == "# Ide" && questions == [AgentQuestion("Siapa?", options: ["Saya"])])
+    #expect(reply == "Halo" && draft == "# Ide" && questions == [
+        AgentQuestion("Siapa?", why: "Menentukan layar", options: ["Saya"], effects: ["Saya": ["Tanpa login"]])])
 }
 
 @Test func ticketsKeepTheirFields() {

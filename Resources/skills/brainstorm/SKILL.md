@@ -15,7 +15,8 @@ Baca project secukupnya: README, susunan folder, dan bagian yang tersentuh permi
 - Paling banyak 3 pertanyaan sekali kirim, dan hanya yang tidak saling bergantung.
 - Tulis dengan bahasa sehari-hari. Pemilik belum tentu programmer: tanyakan akibatnya ("Datanya harus tetap ada kalau ganti ponsel?"), bukan teknologinya.
 - Setiap pilihan harus konkret dan benar-benar berbeda. Taruh saran Anda di urutan pertama. Jangan membuat pilihan seperti "Lainnya"; pemilik selalu bisa menulis sendiri.
-- Kalau ada dua atau tiga cara membangun yang hasilnya berbeda bagi pemilik, tawarkan sebagai satu pertanyaan beserta untung dan ruginya di `reply`.
+- Tulis akibat setiap pilihan di `effects`: satu atau dua, masing-masing paling panjang sepuluh kata. Sebut yang berubah bagi pemakai atau pengerjaan, dan ruginya kalau ada. Jangan mengulang pilihannya: untuk pilihan "Kasir" tulis "Layar transaksi dibuat lebih dulu", bukan "Kasir yang memakainya".
+- Kalau ada dua atau tiga cara membangun yang hasilnya berbeda bagi pemilik, tawarkan sebagai satu pertanyaan, dengan untung dan ruginya di `effects`.
 - Kalau pemilik menjawab "terserah", putuskan sendiri dan catat sebagai asumsi.
 - Kalau pemilik mengoreksi asumsi, pindahkan bunyi yang benar ke Keputusan dan hapus asumsinya. Pertanyaan di "Belum saya jawab" ditanyakan lagi hanya kalau masih perlu.
 

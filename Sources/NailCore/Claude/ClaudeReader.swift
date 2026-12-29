@@ -77,7 +77,7 @@ struct ClaudeReader {
         case .conversation:
             guard let talk = output(Talk.self), filled(talk.reply) else { return nil }
             return .conversation(reply: talk.reply, draft: talk.draft,
-                                 questions: talk.questions.map { AgentQuestion($0.text, options: $0.options) })
+                                 questions: talk.questions.map(\.question))
         case .document where stage.id == Stage.designID:
             guard let design = output(Design.self), !design.screens.isEmpty else { return nil }
             return .design(design.text, screens: design.screens)
@@ -180,7 +180,16 @@ private struct Document: Decodable { let text: String }
 private struct Design: Decodable { let text: String; let screens: [DesignScreen] }
 private struct Plan: Decodable { let tickets: [ClaudeTicket]; let specPoints: [String] }
 private struct Talk: Decodable {
-    struct Question: Decodable { let text: String; let options: [String] }
+    struct Option: Decodable { let text: String; let effects: [String] }
+    struct Question: Decodable {
+        let text, why: String
+        let options: [Option]
+
+        var question: AgentQuestion {
+            AgentQuestion(text, why: why, options: options.map(\.text),
+                          effects: Dictionary(options.map { ($0.text, $0.effects) }, uniquingKeysWith: { first, _ in first }))
+        }
+    }
     let reply, draft: String
     let questions: [Question]
 }

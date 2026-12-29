@@ -157,13 +157,30 @@ public enum DemoData {
     private static func questions(for stageID: String) -> [AgentQuestion] {
         switch stageID {
         case "brainstorm":
-            [AgentQuestion("Siapa yang paling sering memakainya?", options: ["Saya sendiri", "Kasir", "Pembeli"]),
+            [AgentQuestion("Siapa yang paling sering memakainya?",
+                           why: "Jawabannya menentukan layar mana yang dibuat lebih dulu.",
+                           options: ["Saya sendiri", "Kasir", "Pembeli"],
+                           effects: ["Saya sendiri": ["Layar laporan dibuat lebih dulu", "Kasir belum bisa ikut mencatat"],
+                                     "Kasir": ["Layar transaksi dibuat lebih dulu", "Setiap kasir perlu masuk dengan akunnya"],
+                                     "Pembeli": ["Halaman pesan dibuat lebih dulu", "Pengerjaannya paling lama"]]),
              AgentQuestion("Apa yang harus langsung terlihat saat dibuka?",
-                           options: ["Penjualan hari ini", "Tombol transaksi baru", "Pembayaran yang belum masuk"]),
-             AgentQuestion("Dari mana datanya masuk?", options: ["Diketik satu per satu", "Impor dari file"])]
+                           why: "Bagian ini memakai tempat paling besar di layar pertama.",
+                           options: ["Penjualan hari ini", "Tombol transaksi baru", "Pembayaran yang belum masuk"],
+                           effects: ["Penjualan hari ini": ["Omzet terbaca tanpa menekan apa pun"],
+                                     "Tombol transaksi baru": ["Mencatat lebih cepat saat ramai", "Omzet dilihat di layar lain"],
+                                     "Pembayaran yang belum masuk": ["Tagihan yang terlewat cepat ketahuan"]]),
+             AgentQuestion("Dari mana datanya masuk?",
+                           why: "Cara masuknya menentukan seberapa banyak pekerjaan kasir.",
+                           options: ["Diketik satu per satu", "Impor dari file"],
+                           effects: ["Diketik satu per satu": ["Bisa dipakai sejak hari pertama", "Lambat kalau transaksinya banyak"],
+                                     "Impor dari file": ["Data lama ikut terbawa", "Format filenya harus selalu sama"]])]
         case "grill":
             [AgentQuestion("Kalau internet toko putus, apa yang boleh dilakukan kasir?",
-                           options: ["Tetap mencatat, dikirim nanti", "Hanya melihat data", "Berhenti sampai tersambung"])]
+                           why: "Sekarang transaksi gagal tersimpan saat koneksi putus.",
+                           options: ["Tetap mencatat, dikirim nanti", "Hanya melihat data", "Berhenti sampai tersambung"],
+                           effects: ["Tetap mencatat, dikirim nanti": ["Toko tetap bisa berjualan", "Dua catatan bisa bentrok saat tersambung lagi"],
+                                     "Hanya melihat data": ["Tidak ada catatan yang bentrok", "Penjualan dicatat di kertas dulu"],
+                                     "Berhenti sampai tersambung": ["Paling cepat dikerjakan", "Penjualan berhenti selama internet putus"]])]
         default: []
         }
     }

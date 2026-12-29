@@ -6,7 +6,7 @@ enum ClaudeCommand {
     static func schema(for stage: Stage) -> String? {
         switch stage.kind {
         case .conversation:
-            #"{"type":"object","additionalProperties":false,"required":["reply","draft","questions"],"properties":{"reply":{"type":"string"},"draft":{"type":"string"},"questions":{"type":"array","maxItems":3,"items":{"type":"object","additionalProperties":false,"required":["text","options"],"properties":{"text":{"type":"string"},"options":{"type":"array","maxItems":4,"items":{"type":"string"}}}}}}}"#
+            #"{"type":"object","additionalProperties":false,"required":["reply","draft","questions"],"properties":{"reply":{"type":"string"},"draft":{"type":"string"},"questions":{"type":"array","maxItems":3,"items":{"type":"object","additionalProperties":false,"required":["text","why","options"],"properties":{"text":{"type":"string"},"why":{"type":"string","description":"Satu kalimat: mengapa jawaban ini penting."},"options":{"type":"array","maxItems":4,"items":{"type":"object","additionalProperties":false,"required":["text","effects"],"properties":{"text":{"type":"string"},"effects":{"type":"array","maxItems":2,"description":"Satu atau dua akibat memilih ini, masing-masing paling panjang sepuluh kata. Sebut yang berubah bagi pemakai atau pengerjaan, dan ruginya kalau ada. Jangan mengulang pilihannya.","items":{"type":"string"}}}}}}}}}}"#
         case .document where stage.id == Stage.designID:
             #"{"type":"object","additionalProperties":false,"required":["text","screens"],"properties":{"text":{"type":"string"},"screens":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,"required":["id","name","html","isWide"],"properties":{"id":{"type":"string"},"name":{"type":"string"},"html":{"type":"string"},"isWide":{"type":"boolean"}}}}}}"#
         // Mencari penyebab bug perlu menjalankan perintah di worktree, yang belum ada.
@@ -127,8 +127,8 @@ enum ClaudeCommand {
         case .conversation:
             """
             Isi `reply` dengan balasan singkat, `draft` dengan seluruh dokumen Markdown tahap ini yang sudah diperbarui, \
-            dan `questions` dengan pertanyaan berikutnya beserta 2 sampai 4 pilihan jawaban singkat. Jangan mengulang \
-            pertanyaannya di `reply`. Kosongkan `questions` kalau semuanya sudah jelas.
+            dan `questions` dengan pertanyaan berikutnya, alasannya, dan 2 sampai 4 pilihan jawaban singkat beserta \
+            akibat masing-masing. Jangan mengulang pertanyaannya di `reply`. Kosongkan `questions` kalau semuanya sudah jelas.
             """
         case .ticketSplit:
             """

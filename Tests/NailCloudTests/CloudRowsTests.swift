@@ -280,6 +280,17 @@ private extension [CloudRow] {
         #expect(rows([later]).filter { !before.contains($0.hash) }.map(\.table) == [.messages])
     }
 
+    @Test func reasonAndEffectsFollowTheOptions() throws {
+        let saved = SavedJob(
+            job: startedJob(), createdAt: created, savedAt: created, chats: [:], drafts: [:],
+            questions: ["grill": [AgentQuestion("Siapa?", why: "Menentukan\u{0} layar", options: ["Saya", "Kasir"],
+                                                effects: ["Saya": ["Tanpa\u{0} login"]])]],
+            designComments: [:], ticketComments: [], documentComments: [:], sessions: [:], records: [],
+            files: DocumentFiles(), active: [])
+        #expect(try json(#require(rows([saved]).of(.questions).first?.values["items"]))
+                == #"[{"effects":[["Tanpa login"],[]],"options":["Saya","Kasir"],"text":"Siapa?","why":"Menentukan layar"}]"#)
+    }
+
     @Test func nulIsRemovedEverywhere() throws {
         let bad = "a\u{0}b"
         var job = startedJob()

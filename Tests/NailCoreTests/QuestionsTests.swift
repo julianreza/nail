@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import NailCore
 
@@ -9,6 +10,24 @@ import Testing
     ])
     #expect(cleaned.map(\.text) == ["Siapa pemakainya?", "Dua", "Tiga"])
     #expect(cleaned[0].options == ["Saya", "Kasir", "Pembeli", "Admin"])
+}
+
+@Test func oldQuestionsStillOpen() throws {
+    let old = try JSONDecoder().decode(AgentQuestion.self, from: Data(#"{"text":"Siapa?","options":["Saya"]}"#.utf8))
+    #expect(old == AgentQuestion("Siapa?", options: ["Saya"]))
+}
+
+@Test func reasonAndEffectsAreSaved() throws {
+    let question = AgentQuestion("Siapa?", why: "Menentukan layar", options: ["Saya"], effects: ["Saya": ["Tanpa login"]])
+    #expect(try JSONDecoder().decode(AgentQuestion.self, from: JSONEncoder().encode(question)) == question)
+}
+
+@Test func effectsAreCleaned() {
+    let cleaned = AgentQuestion.cleaned([AgentQuestion(
+        "Siapa?", why: "  ", options: [" Kasir ", "Pembeli", "A", "B", "Kelima"],
+        effects: [" Kasir ": [" Layar cepat ", "", "kasir", "Tanpa ponsel", "Ketiga"], "Kelima": ["X"], "Asing": ["Y"]])])
+    #expect(cleaned[0].why == nil)
+    #expect(cleaned[0].effects == ["Kasir": ["Layar cepat", "Tanpa ponsel"]])
 }
 
 @Test func replyKeepsQuestionsNextToTheirAnswers() {
@@ -45,6 +64,7 @@ import Testing
     runner.send(.start)
     await runner.waitUntilIdle()
     #expect(runner.questions["brainstorm"]?.count == 3)
+    #expect(runner.questions["brainstorm"]?.allSatisfy { $0.why != nil && $0.effects.count == $0.options.count } == true)
     runner.acceptConversation(stageID: "brainstorm")
     await runner.waitUntilIdle()
     #expect(runner.questions["grill"]?.count == 1)

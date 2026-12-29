@@ -66,7 +66,7 @@ private func jobRows(_ saved: SavedJob, projectID: CloudValue) -> [CloudRow] {
     for (stageID, questions) in saved.questions.sorted(by: { $0.key < $1.key }) {
         add(.questions, [
             "job_id": jobID, "stage_id": .text(stageID),
-            "items": .json(questions.map { ["text": CloudValue.text($0.text), "options": .json($0.options)] }),
+            "items": .json(questions.map(questionValues)),
         ])
     }
     for (kind, documents) in [("final", job.documents), ("draft", saved.drafts)] {
@@ -163,4 +163,12 @@ private extension TicketStatus {
     var message: String? {
         if case .needsOwner(let reason) = self { reason.message } else { nil }
     }
+}
+
+/// Akibatnya sejajar dengan urutan pilihan, supaya teks pilihan tidak menjadi kunci JSON.
+private func questionValues(_ question: AgentQuestion) -> [String: CloudValue] {
+    var values: [String: CloudValue] = ["text": .text(question.text), "options": .json(question.options)]
+    if let why = question.why { values["why"] = .text(why) }
+    if !question.effects.isEmpty { values["effects"] = .json(question.options.map { question.effects[$0] ?? [] }) }
+    return values
 }
