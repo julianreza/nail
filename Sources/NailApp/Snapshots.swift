@@ -70,14 +70,14 @@ enum Snapshots {
         SnapshotCase("pertanyaan", 1440, 1300, settle: 2, view: AnyView(screen(questionDemo))),
         SnapshotCase("papan-ide-tanpa-pertanyaan", 1440, 1300, settle: 2, view: AnyView(screen(brainstormTalk(answered: true)))),
         SnapshotCase("papan-ide-menjawab", 1440, 900, settle: 1, view: AnyView(screen(brainstormTalk(answered: false)))),
-        SnapshotCase("papan-ide-koreksi", 960, 760, view: AnyView(IdeaBoardView(
-            board: IdeaBoard(brainstormNote)!,
+        SnapshotCase("papan-ide-koreksi", 1136, 860, view: AnyView(IdeaMapView(
+            board: IdeaBoard(brainstormNote)!, center: .init(board: IdeaBoard(brainstormNote), jobTitle: "Aplikasi kasir"),
             correction: .init(hint: "Jawaban yang sudah Anda pilih ikut dikirim.",
                               draft: { _ in .constant("Dua toko sejak awal") }, send: { _ in false }),
             correcting: IdeaBoard(brainstormNote)!.assumptions[0])
             .padding(32).background(Theme.base).foregroundStyle(Theme.text))),
         SnapshotCase("latar-cair", 1100, 520, view: AnyView(LagoonBackground())),
-    ] + treeCases + [
+    ] + treeCases + mapCases + [
         SnapshotCase("brainstorm-bekerja", 1440, 900, settle: 2, view: AnyView(screen(brainstormWorking))),
         SnapshotCase("brainstorm-bekerja-sempit", 1000, 900, settle: 2, view: AnyView(screen(brainstormWorking))),
         SnapshotCase("brainstorm-percakapan", 1440, 900, settle: 2, view: AnyView(screen(brainstormChat))),
@@ -251,6 +251,82 @@ enum Snapshots {
             + tree("selesai", [], reply: "Semua sudah jelas. Anda bisa lanjut.")
             + tree("panjang", long, [0: .option(treeQuestions[1].options[1])], reply: String(repeating: "Project ini sudah punya layar kasir, jadi sebagian idenya tinggal disambung. ", count: 8))
     }
+
+    private static var mapCases: [SnapshotCase] {
+        func map(_ name: String, _ note: String, label: String? = nil, center: String? = nil, height: Double = 1000, opened: String? = nil,
+                 status: AgentStatus? = nil, reply: String? = nil, chat: Bool = false, canCorrect: Bool = false) -> [SnapshotCase] {
+            [("", 1136.0), ("-sempit", 704.0)].map { suffix, width in
+                SnapshotCase("peta-ide-\(name)\(suffix)", width, width > 1000 ? height : height * 1.7, view: AnyView(
+                    IdeaMapView(board: IdeaBoard(note)!, center: .init(board: IdeaBoard(center ?? note), jobTitle: "Aplikasi kasir", label: label),
+                                status: status, reply: reply, chat: chat ? .init(count: 6) {} : nil,
+                                correction: canCorrect ? .init(draft: { _ in .constant("") }, send: { _ in false }) : nil, opened: opened)
+                        .padding(32).frame(maxHeight: .infinity, alignment: .top)
+                        .background(Theme.base).foregroundStyle(Theme.text)))
+            }
+        }
+        return map("besar", bigNote, height: 1250, opened: "assumptions-3", status: AgentStatus(text: "Tidak ada pertanyaan lagi"),
+                   reply: "Semua sudah jelas. Periksa asumsinya, lalu lanjut.", canCorrect: true)
+            + map("lama", brainstormNote, height: 760, chat: true)
+            + map("grill", bigGrillNote, label: "Diuji di Grill me", center: bigNote, opened: "decisions-2", chat: true)
+            + map("sedikit", "## Keputusan\n- Hanya mencoba alurnya.\n## Masih terbuka\n- Ide yang ingin dibangun.", height: 480, chat: true)
+            + map("satu-sisi", "## Yang dibangun\nKasir mencatat penjualan.\n## Risiko\n- **PIN bocor:** bisa diganti.\n- Internet putus.", height: 480)
+            + map("kosong", "## Keputusan\n- (belum ada)", height: 360)
+    }
+
+    private static let bigNote = """
+        ## Masalah dan pemakai
+        Bengkel mencatat servis di buku tulis, jadi riwayat motor sulit dicari. Dua pemakai:
+        - **Mekanik:** mencatat pekerjaan
+        - **Pemilik:** melihat pendapatan
+        ## Yang dibangun
+        Aplikasi catatan servis untuk satu bengkel motor
+        **Alur mekanik**
+        1. Mekanik mencari nomor polisi.
+        2. Mekanik mencatat pekerjaan dan suku cadangnya.
+        3. Pelanggan membayar:
+        - **Tunai:** kembalian dihitung otomatis.
+        - **Transfer:** ditandai lunas setelah dicek.
+        **Alur pemilik**
+        - Melihat pendapatan harian.
+        ## Keputusan
+        - **Satu bengkel dulu**
+        - **Dipakai di tablet:** layarnya cukup besar untuk tangan yang kotor.
+        - **Riwayat per nomor polisi**
+        - **Tunai dan transfer**
+        - **Data tersimpan online:** tetap aman kalau tablet rusak.
+        - **Nota dikirim lewat WhatsApp**
+        - **Tanpa stok suku cadang**
+        - **Pendapatan harian untuk pemilik**
+        ## Asumsi
+        - **Project baru dari nol:** foldernya masih kosong.
+        - **Semua mekanik berbagi satu akun**
+        - **Butuh internet:** mencatat saat offline tidak masuk versi pertama.
+        - **Harga diisi manual:** setiap pekerjaan berbeda, jadi daftar harga tetap baru dibuat kalau pemilik memintanya.
+        - Pengingat servis berikutnya belum dibuat karena pemilik tidak menyebutkannya dan pelanggan belum tentu mau dihubungi.
+        - **Bahasa Indonesia saja**
+        - **Tanpa pajak dan diskon:** pemilik tidak menyebutkannya.
+        ## Tidak termasuk
+        - Banyak bengkel
+        - **Stok suku cadang:** tetap di buku.
+        - Pembayaran kartu
+        - Jadwal mekanik
+        ## Masih terbuka
+        - **Nomor WhatsApp pengirim nota:** nomor bengkel atau nomor pemilik.
+        """
+    private static let bigGrillNote = """
+        ## Keputusan
+        - **Catatan bentrok disimpan dua-duanya**
+        - **Nota lama tidak berubah:** harga disalin saat nota dibuat.
+        - **Hapus catatan hanya oleh pemilik:** catatan ditandai batal beserta alasannya, supaya pekerjaan tidak hilang tanpa jejak.
+        - **Backend kecil di internet.** Menyimpan data dan mengirim nota.
+        ## Risiko
+        - Kalau layanan online gangguan, bengkel kembali ke buku tulis. Catatannya dimasukkan ulang nanti.
+        - **Akun bersama:** tidak terlihat mekanik mana yang mencatat.
+        - **Nomor polisi salah ketik:** riwayatnya terpisah.
+        ## Masih terbuka
+        - **Batas hari pendapatan:** usulan pukul 00.00.
+        - Motor yang ganti pemilik tetap memakai riwayat lama?
+        """
 
     /// Three questions waiting: one picked, one typed, one with an option longer than its row.
     private static var questionDemo: AppModel {

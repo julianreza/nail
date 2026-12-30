@@ -41,8 +41,8 @@ enum TreeCheck {
         let adapter = FakeAdapter { request in
             [.init(event: .activity("Membaca README.md")),
              .init(delay: .milliseconds(request.message == nil ? 50 : 1500), event: .finished(.conversation(
-                 reply: "Baik.", draft: "## Keputusan\n- Kasir\n## Asumsi\n- Satu toko",
-                 questions: request.message == nil ? questions : late)))]
+                 reply: "Baik.", draft: "## Keputusan\n- Kasir\n## Asumsi\n- **Satu toko:** tanpa cabang",
+                 questions: request.message == nil ? questions : request.message?.hasPrefix("Siapa") == true ? late : [])))]
         }
         let job = Job(project: "toko", title: "Uji", request: "Uji", workflow: Workflow.builtIns[0])
         let runner = JobRunner(job: job, adapters: [.claude: adapter], slots: AgentSlots(), operations: FakeOperations())
@@ -173,14 +173,43 @@ enum TreeCheck {
         await wait(0.6)
         check("Escape menutup percakapan", !model.showsChat)
 
+        // Peta ide: agent tidak bertanya lagi, lalu asumsinya dibuka dan dikoreksi.
+        model.setAnswers([0: .option("Besok")], to: late, jobID: runner.id, stageID: stage)
+        model.setText("", jobID: runner.id, stageID: stage)
+        runner.say("Sudah cukup", stageID: stage)
+        await until { runner.thinking.contains(stage) }
+        await until { !runner.thinking.contains(stage) }
+        await wait(1.2)
+        photograph("peta")
+        await click(x: 1190, y: 500)
+        photograph("peta-dibuka")
+        await click(x: 1350, y: 496)
+        await wait(0.5)
+        await type("2 toko")
+        photograph("peta-koreksi")
+        let key = "\(stage)/asumsi/**Satu toko:** tanpa cabang"
+        check("Koreksi langsung bisa diketik, termasuk angka", model.text(for: runner.id, stageID: key) == "2 toko")
+        model.select(.dashboard)
+        await wait(1)
+        model.select(.job(runner.id))
+        await wait(1.2)
+        check("koreksi yang belum dikirim bertahan", model.text(for: runner.id, stageID: key) == "2 toko")
+        await click(x: 1350, y: 496)
+        await wait(0.5)
+        await enter()
+        check("koreksi mengutip bunyi asli asumsinya",
+              runner.chats[stage]?.last(where: \.fromOwner)?.text == "Koreksi asumsi \"**Satu toko:** tanpa cabang\": 2 toko")
+        await until { !runner.thinking.contains(stage) }
+        await wait(1.2)
+
         let before = processorTime()
         await wait(6)
-        print(String(format: "CPU pohon yang diam: %.1f%%", (processorTime() - before) / 6 * 100))
+        print(String(format: "CPU peta yang diam: %.1f%%", (processorTime() - before) / 6 * 100))
         activity.isActive = false
         await wait(3)
         let behind = processorTime()
         await wait(6)
-        print(String(format: "CPU pohon di belakang app lain: %.1f%%", (processorTime() - behind) / 6 * 100))
+        print(String(format: "CPU peta di belakang app lain: %.1f%%", (processorTime() - behind) / 6 * 100))
         activity.isActive = true
         model.select(.dashboard)
         await wait(3)

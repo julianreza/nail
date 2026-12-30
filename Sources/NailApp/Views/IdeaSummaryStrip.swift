@@ -1,7 +1,7 @@
 import NailCore
 import SwiftUI
 
-/// Papan ide dalam empat kartu kecil di bawah pohon keputusan.
+/// Papan ide dalam beberapa kartu kecil di bawah pohon keputusan.
 struct IdeaSummaryStrip: View {
     let summary: [IdeaBoard.Summary]
     let showAll: () -> Void

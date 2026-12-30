@@ -1,7 +1,7 @@
 import NailCore
 import SwiftUI
 
-/// Tahap percakapan: pohon keputusan di atas, lalu papan ide atau draf dokumennya. Kotak pesannya
+/// Tahap percakapan: pohon keputusan selama ada pertanyaan, dan peta ide atau draf dokumennya. Kotak pesannya
 /// `ConversationComposer`, dan riwayatnya `ChatDrawer`; keduanya dipasang oleh `JobView`.
 struct ConversationView: View {
     let model: AppModel
@@ -42,12 +42,16 @@ struct ConversationView: View {
     }
 
     private var board: IdeaBoard? {
-        stage.skill == "brainstorm" ? draft.flatMap(IdeaBoard.init) : nil
+        isMapped ? draft.flatMap(IdeaBoard.init) : nil
     }
+    /// Skill yang drafnya memakai bagian papan ide.
+    private var isMapped: Bool { ["brainstorm", "grill"].contains(stage.skill) }
+    private var isBusy: Bool { !readOnly && (thinking || !questions.isEmpty) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            if readOnly { chatButton } else { turn }
+            // Tanpa pertanyaan, status dan balasannya menjadi baris atas peta.
+            if board == nil, readOnly { chatButton } else if board == nil || isBusy { turn }
             if let board {
                 boardPanel(board)
             } else {
@@ -68,7 +72,7 @@ struct ConversationView: View {
         let shown = thinking ? asked : nil
         return DecisionTreeView(
             questions: shown?.questions ?? questions, answers: shown.map { .constant($0.answers) } ?? answers,
-            marksSuggestion: ["brainstorm", "grill"].contains(stage.skill), status: status, reply: reply, isLocked: thinking,
+            marksSuggestion: isMapped, status: status, reply: reply, isLocked: thinking,
             // Pesan yang sedang diketik di kotak bawah tidak boleh kehilangan kursornya.
             takesFocus: model.text(for: job.id, stageID: stage.id).isEmpty && !model.showsChat, send: sendAnswers)
     }
@@ -108,7 +112,6 @@ struct ConversationView: View {
     /// Ringkas selama ada pertanyaan; lengkap begitu tinggal diperiksa.
     @ViewBuilder
     private func boardPanel(_ board: IdeaBoard) -> some View {
-        let isBusy = !readOnly && (thinking || !questions.isEmpty)
         if isBusy, !showsBoard, !board.summary.isEmpty {
             IdeaSummaryStrip(summary: board.summary, showAll: { toggleBoard(true) },
                              correct: correction == nil ? nil : { toggleBoard(true) })
@@ -120,15 +123,24 @@ struct ConversationView: View {
                     KitButton("Ringkas", compact: true) { toggleBoard(false) }.help("Kembali ke ringkasan papan ide")
                 }
             }
-            IdeaBoardView(board: board, correction: correction)
+            IdeaMapView(board: board, center: center(board), status: readOnly || isBusy ? nil : status, reply: isBusy || readOnly ? nil : reply,
+                        chat: readOnly ? .init(count: messages.count) { model.showsChat = true } : nil,
+                        correction: correction, isStill: isBusy)
         }
+    }
+
+    /// Grill me menguji ide dari Brainstorm, jadi itulah yang ada di tengah petanya.
+    private func center(_ board: IdeaBoard) -> IdeaMapView.Center {
+        guard stage.skill == "grill" else { return .init(board: board, jobTitle: job.title) }
+        let source = job.workflow.stages.first { $0.skill == "brainstorm" }.flatMap { job.documents[$0.id] }
+        return .init(board: source.flatMap(IdeaBoard.init), jobTitle: job.title, label: "Diuji di \(stage.name)")
     }
 
     private func toggleBoard(_ shows: Bool) {
         withAnimation(Theme.ease(reduceMotion)) { showsBoard = shows }
     }
 
-    private var correction: IdeaBoardView.Correction? {
+    private var correction: IdeaMapView.Correction? {
         guard canEdit, !readOnly, !thinking else { return nil }
         let hasAnswers = questionReply(questions, answers: answers.wrappedValue) != nil
         return .init(hint: hasAnswers ? "Jawaban yang sudah Anda pilih ikut dikirim." : nil,
