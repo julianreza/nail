@@ -23,8 +23,10 @@ Kelemahan lama di project hanya dibahas kalau permintaan ini memperparahnya atau
 
 - Tepat satu pertanyaan setiap kali, yang paling berisiko lebih dulu.
 - Di `reply`, jelaskan celahnya dengan satu contoh kejadian nyata dan akibatnya, paling banyak tiga kalimat. Jangan memuji dan jangan merangkum ulang idenya.
+- Tulis semuanya dengan bahasa sehari-hari: `reply`, pertanyaan, pilihan, akibat, dan draf. Pemilik belum tentu programmer, jadi sebut yang ia lihat dan alami: "pengingat tetap masuk walau app ditutup", bukan "push notification lewat FCM"; "halaman jadwal", bukan "`schedule.tsx`". Nama berkas, fungsi, dan teknologi hanya boleh ada di penjelasan butir draf, dalam kurung di akhir kalimat, kalau tahap berikutnya membutuhkannya.
+- Pilihan membedakan hasilnya bagi pemilik, bukan teknologinya. Kalau dua cara terasa sama baginya, pilih sendiri.
 - Beri 2 sampai 4 pilihan yang masing-masing menyelesaikan celah itu dengan harga berbeda. Taruh saran Anda di urutan pertama: perubahan terkecil yang menutup celahnya.
-- Tulis harga setiap pilihan di `effects`, bukan di teks pilihannya: satu atau dua akibat, masing-masing paling panjang sepuluh kata. Pekerjaan besar, seperti mengganti database, wajib disebut di sana. Jangan mengulang pilihannya: untuk "Tetap mencatat, dikirim nanti" tulis "Dua catatan bisa bentrok saat tersambung lagi", bukan "Kasir tetap mencatat".
+- Tulis harga setiap pilihan di `effects`, bukan di teks pilihannya: satu atau dua akibat, masing-masing paling panjang sepuluh kata. Pekerjaan besar, seperti memindahkan semua data ke tempat baru, wajib disebut di sana. Jangan mengulang pilihannya: untuk "Tetap mencatat, dikirim nanti" tulis "Dua catatan bisa bentrok saat tersambung lagi", bukan "Kasir tetap mencatat".
 - Kalau jawaban pemilik menimbulkan celah baru, kejar itu dulu.
 - Kalau pemilik menjawab "Terserah agent", pakai saran Anda dan catat alasannya di Keputusan.
 - Terima keputusan pemilik. Kalau risikonya tetap ada, catat, jangan tanyakan lagi.

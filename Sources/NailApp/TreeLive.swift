@@ -60,6 +60,7 @@ enum TreeLive {
                 if message == nil { break }
             }
         }
+        var mapped = true
         for (number, turn) in turns.enumerated() {
             print("\n=== \(stageID) giliran \(number + 1), \(Int(turn.seconds)) dtk\n\(turn.reply)")
             for (index, question) in turn.questions.enumerated() {
@@ -70,20 +71,34 @@ enum TreeLive {
                 }
                 await photograph(turn, index, output.appending(path: "\(stageID)-\(number + 1)-\(index + 1).png"))
             }
+            guard let board = IdeaBoard(turn.draft) else { print("GAGAL \(stageID): draf tidak terbaca sebagai peta"); mapped = false; continue }
+            print("\n--- draf\n\(turn.draft)\n--- ide: \(board.idea ?? "(tidak ada)")")
+            for (name, items) in [("keputusan", board.decisions), ("asumsi", board.assumptions), ("risiko", board.risks),
+                                  ("tidak termasuk", board.excluded), ("terbuka", board.open)] {
+                for point in items.map(IdeaBoard.Point.init) { print("[\(name)] \(point.title.split(separator: " ").count) kata: \(point.title)") }
+            }
+            let center = documents["brainstorm"].map { IdeaMapView.Center(board: IdeaBoard($0), jobTitle: "Uji", label: "Diuji di Grill me") }
+                ?? .init(board: board, jobTitle: "Uji")
+            await photograph(IdeaMapView(board: board, center: center, status: AgentStatus(text: "Claude menunggu jawaban Anda")), height: 1250,
+                             output.appending(path: "\(stageID)-\(number + 1)-peta.png"))
         }
         // Tanpa akibat, layarnya kembali menjadi daftar biasa.
-        return !turns.isEmpty && turns.flatMap(\.questions).allSatisfy { question in
+        return mapped && !turns.isEmpty && turns.flatMap(\.questions).allSatisfy { question in
             question.why?.isEmpty == false && question.options.allSatisfy { question.effects[$0]?.isEmpty == false }
         }
     }
 
     private static func photograph(_ turn: Turn, _ index: Int, _ file: URL) async {
         let question = turn.questions[index]
-        let view = NSHostingView(rootView: DecisionTreeView(
+        await photograph(DecisionTreeView(
             questions: [question], answers: .constant(question.options.first.map { [0: .option($0)] } ?? [:]), marksSuggestion: true,
-            status: AgentStatus(text: "Claude menunggu jawaban Anda"), reply: turn.reply, isLocked: false, takesFocus: false, send: {})
-            .padding(32).frame(width: 1136, height: 760, alignment: .top).background(Theme.base).foregroundStyle(Theme.text))
-        let window = NSWindow(contentRect: CGRect(x: -20000, y: 0, width: 1136, height: 760), styleMask: .borderless, backing: .buffered, defer: false)
+            status: AgentStatus(text: "Claude menunggu jawaban Anda"), reply: turn.reply, isLocked: false, takesFocus: false, send: {}), height: 760, file)
+    }
+
+    private static func photograph(_ content: some View, height: CGFloat, _ file: URL) async {
+        let view = NSHostingView(rootView: content
+            .padding(32).frame(width: 1136, height: height, alignment: .top).background(Theme.base).foregroundStyle(Theme.text))
+        let window = NSWindow(contentRect: CGRect(x: -20000, y: 0, width: 1136, height: height), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = view
         window.orderFrontRegardless()
