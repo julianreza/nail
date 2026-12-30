@@ -511,13 +511,13 @@ enum DemoRun {
         let qris = model.runners[0].id
         model.select(.job(qris))
         try? await Task.sleep(for: .seconds(1))
-        await click(841, 148)
+        await click(812, 148)
         check("klik ubin Ticket yang selesai membuka layarnya", model.openedStageID == "ticket")
-        await click(1054, 148)
+        await click(1024, 148)
         check("ubin Test yang belum selesai tidak bisa dibuka", model.openedStageID == "ticket")
-        await click(948, 148)
+        await click(919, 148)
         check("klik ubin aktif kembali ke pekerjaan", model.openedStageID == nil)
-        await click(736, 186)
+        await click(707, 186)
         check("klik nama tahap juga membukanya", model.openedStageID == "desain-ui")
         await press("\u{1B}", 53)
         check("Esc menutup layar tahap", model.openedStageID == nil && model.selection == .job(qris))
@@ -642,20 +642,21 @@ enum DemoRun {
         func picked() -> QuestionAnswer? { model.answers(to: asked, jobID: report.id, stageID: "grill")[0] }
         check("bilah Lanjut mengingatkan pertanyaan yang belum dijawab",
               report.caption(for: .proceed(stageID: "grill")).hasPrefix("Masih ada pertanyaan"))
-        await click(1318, 823)
+        await click(1250, 764)
         check("Kirim jawaban terkunci sebelum ada jawaban", report.questions["grill"]?.count == 1)
-        await click(640, 531)
+        await click(916, 462)
         check("klik pilihan menjawab pertanyaan", picked() == .option("Tetap mencatat, dikirim nanti"))
-        await click(700, 759)
+        await press("5", 23)
+        try? await Task.sleep(for: .milliseconds(500))
         for letter in "kas" { await press(String(letter), 0) }
         check("mengetik sendiri melepas pilihan", picked() == .own("kas"))
-        await click(640, 587)
+        await click(916, 555)
         check("memilih lagi mengganti teks sendiri", picked() == .option("Hanya melihat data"))
         model.select(.dashboard)
         model.select(.job(report.id))
         try? await Task.sleep(for: .seconds(1))
         check("pilihan tidak hilang saat pindah layar", picked() == .option("Hanya melihat data"))
-        await click(1318, 823)
+        await press("\r", 36)
         _ = await wait { !report.thinking.contains("grill") }
         check("Kirim jawaban mengirim pertanyaan beserta jawabannya dan menutup kartu",
               report.chats["grill"]?.last(where: \.fromOwner)?.text == "\(asked[0].text)\nHanya melihat data"
@@ -689,14 +690,18 @@ enum DemoRun {
         try? await Task.sleep(for: .seconds(1))
         let ideas = idea.questions["brainstorm"] ?? []
         func chosen() -> [Int: QuestionAnswer] { model.answers(to: ideas, jobID: idea.id, stageID: "brainstorm") }
-        await click(640, 607)
-        await click(1329, 843)
-        await click(640, 719)
+        await press("2", 19)
+        await press("\r", 36)
+        try? await Task.sleep(for: .seconds(1))
+        await press("4", 21)
+        try? await Task.sleep(for: .milliseconds(600))
         check("Berikutnya membuka pertanyaan kedua tanpa mengirim",
               chosen() == [0: .option("Kasir"), 1: .option("Terserah agent")] && idea.questions["brainstorm"] == ideas)
         let assumed = IdeaBoard(idea.drafts["brainstorm"] ?? "")?.assumptions ?? []
         await showField()
-        await click(1337, 569)
+        await click(1134, 678)
+        await showField()
+        await click(1351, 397)
         for letter in "dua" { await press(String(letter), 0) }
         await press("\r", 36)
         _ = await wait { !idea.thinking.contains("brainstorm") && idea.questions["brainstorm"] == nil }

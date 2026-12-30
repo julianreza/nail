@@ -56,7 +56,8 @@ struct IdeaMapView: View {
                 card(section.title.isEmpty ? "Pengantar" : section.title) { MarkdownText(section.text) }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // `minWidth` menjaga ukurannya tetap dari luar, seperti di pohon keputusan.
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Peta ide")

@@ -81,7 +81,8 @@ struct DecisionTreeView: View {
         }
         .disabled(isLocked)
         .padding(isWide ? Self.padding : 20)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // Tanpa `minWidth`, isi yang sedikit terlalu lebar melebarkan panel, lebarnya mengubah isi lagi, dan Nail macet.
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .background { LagoonBackground().clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous)) }
         .surface(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
         .meltCard(Self.radius)
