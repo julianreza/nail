@@ -1,6 +1,6 @@
 # Peta ide untuk Brainstorm dan Grill me
 
-Status: menunggu persetujuan pemilik. Grill me ditambahkan atas permintaan pemilik, 30 Desember 2026
+Status: disetujui pemilik 30 Desember 2026. Grill me ditambahkan atas permintaan pemilik, 30 Desember 2026
 
 Melanjutkan [Pohon keputusan](2026-12-29-pohon-keputusan-design.md). Rancangan ini menggantikan papan ide lengkap yang di sana sengaja dibiarkan.
 
