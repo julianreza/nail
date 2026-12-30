@@ -80,7 +80,7 @@ import Testing
 }
 
 @Test func summaryShowsTwoItemsAndTheCount() throws {
-    let board = try #require(IdeaBoard("## Masih terbuka\n- D\n## Asumsi\n- X\n## Keputusan\n- A\n- B\n- C\n## Yang dibangun\nKasir"))
+    let board = try #require(IdeaBoard("## Masih terbuka\n- D\n## Asumsi\n- X\n## Keputusan\n- **A:** alasan\n- B\n- C\n## Yang dibangun\nKasir. Lalu pemilik."))
     #expect(board.summary == [
         .init(kind: .build, items: ["Kasir"], total: 1), .init(kind: .decisions, items: ["A", "B"], total: 3),
         .init(kind: .assumptions, items: ["X"], total: 1), .init(kind: .open, items: ["D"], total: 1),
@@ -90,4 +90,55 @@ import Testing
 @Test func emptyCardsAreLeftOut() throws {
     let board = try #require(IdeaBoard("## Masalah\nRekap salah\n## Keputusan\n- A"))
     #expect(board.summary.map(\.kind) == [.decisions])
+}
+
+@Test(arguments: [
+    ("**Satu toko:** pemilik tidak menyebut cabang.", "Satu toko", "pemilik tidak menyebut cabang."),
+    ("**Satu toko**: tanpa cabang", "Satu toko", "tanpa cabang"),
+    ("**Tagihan disimpan di server.** Kasir menekan \"Cek status\".", "Tagihan disimpan di server", "Kasir menekan \"Cek status\"."),
+    ("**Gateway yang dipakai** (dari Brainstorm): diputuskan nanti", "Gateway yang dipakai", "(dari Brainstorm): diputuskan nanti"),
+    ("**Tanpa struk**", "Tanpa struk", nil),
+    // Tebal di awal kalimat biasa bukan judul.
+    ("**Kasir** memakai tablet. Pemilik memakai ponsel.", "**Kasir** memakai tablet", "Pemilik memakai ponsel."),
+    ("Data disimpan di browser. Akibatnya, data bisa hilang.", "Data disimpan di browser", "Akibatnya, data bisa hilang."),
+    ("Versi 1.4 membaca `README.md` dulu", "Versi 1.4 membaca `README.md` dulu", nil),
+    ("Database online, mis. Firebase. Perlu akun.", "Database online, mis. Firebase", "Perlu akun."),
+    ("Teks kosong ditolak, atau tetap ditambahkan? Belum diputuskan.", "Teks kosong ditolak, atau tetap ditambahkan?", "Belum diputuskan."),
+    ("Jalankan `a. B` dulu", "Jalankan `a. B` dulu", nil),
+    ("QRIS per transaksi\n- termasuk pesan antar", "QRIS per transaksi", "- termasuk pesan antar"),
+    ("**:** kosong", "**:** kosong", nil),
+] as [(String, String, String?)])
+func pointHasAShortTitle(text: String, title: String, detail: String?) {
+    let point = IdeaBoard.Point(text)
+    #expect(point.title == title)
+    #expect(point.detail == detail)
+    #expect(point.text == text)
+}
+
+@Test func grillDraftIsABoardWithRisks() throws {
+    let board = try #require(IdeaBoard("# Grill me\n## Keputusan\n- (belum ada)\n## Risiko\n- **PIN bocor:** bisa diganti.\n## Masih terbuka\n_(belum ada)_"))
+    #expect(board.risks == ["**PIN bocor:** bisa diganti."])
+    #expect(board.decisions.isEmpty && board.open.isEmpty && board.others.isEmpty)
+    #expect(board.summary == [.init(kind: .risks, items: ["PIN bocor"], total: 1)])
+}
+
+@Test func emptySectionsStillMakeABoard() throws {
+    let board = try #require(IdeaBoard("## Keputusan\n_(belum ada keputusan baru dari tahap ini)_\n## Risiko\n- (Belum ada)"))
+    #expect(board.decisions.isEmpty && board.risks.isEmpty)
+    // Kalimat biasa bukan penanda kosong.
+    #expect(IdeaBoard("## Risiko\n- Belum ada cadangan data.")?.risks == ["Belum ada cadangan data."])
+}
+
+@Test(arguments: [
+    ("Kasir mencatat penjualan. Datanya online.\n1. Pilih menu", "Kasir mencatat penjualan", "Datanya online.\n1. Pilih menu"),
+    ("**Aplikasi kasir untuk satu kafe.**\n\n**Alur kasir**\n1. Pilih menu", "Aplikasi kasir untuk satu kafe", "**Alur kasir**\n1. Pilih menu"),
+    ("1. Kasir membuat QRIS.", nil, "1. Kasir membuat QRIS."),
+    ("**Alur kasir**\n1. Pilih menu", nil, "**Alur kasir**\n1. Pilih menu"),
+    ("### Alur\n- Pilih menu", nil, "### Alur\n- Pilih menu"),
+    ("Kasir mencatat penjualan.", "Kasir mencatat penjualan", ""),
+] as [(String, String?, String)])
+func buildSplitsIntoIdeaAndFlow(text: String, idea: String?, flow: String) throws {
+    let board = try #require(IdeaBoard("## Yang dibangun\n\(text)"))
+    #expect(board.idea == idea)
+    #expect(board.flow == flow)
 }

@@ -64,6 +64,7 @@ struct IdeaSummaryStrip: View {
         case .build: "Yang dibangun"
         case .decisions: "Keputusan Anda"
         case .assumptions: "Asumsi agent"
+        case .risks: "Risiko"
         case .open: "Masih terbuka"
         }
     }
