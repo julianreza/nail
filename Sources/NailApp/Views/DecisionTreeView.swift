@@ -169,9 +169,9 @@ struct DecisionTreeView: View {
             HStack(spacing: 14) {
                 Text(caption).font(.nail(12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
                 if isLast {
-                    KitButton("Kirim jawaban", role: .primary, symbol: "arrow.up", action: advance).disabled(answered == 0)
+                    KitButton("Kirim jawaban", role: .primary, symbol: "arrow.up", action: advance).disabled(answered == 0).fixedSize()
                 } else {
-                    KitButton("Berikutnya", role: .primary, action: advance)
+                    KitButton("Berikutnya", role: .primary, action: advance).fixedSize()
                 }
             }
             .padding(.leading, 20)
@@ -181,8 +181,8 @@ struct DecisionTreeView: View {
     }
 
     private var caption: String {
-        if answered == 0 { return isLast ? "Pilih atau tulis minimal satu jawaban." : "Boleh dilewati dulu." }
-        return answered == questions.count ? "Semua sudah dijawab." : "\(answered) dari \(questions.count) dijawab. Sisanya boleh kosong."
+        if answered == 0 { return isLast ? "Pilih atau tulis satu jawaban." : "Boleh dilewati dulu." }
+        return answered == questions.count ? "Semua sudah dijawab." : "\(answered) dari \(questions.count) dijawab."
     }
 
     // MARK: - Pohon
@@ -196,7 +196,7 @@ struct DecisionTreeView: View {
                 wide(question, branches, picked)
             } else {
                 VStack(alignment: .leading, spacing: 14) {
-                    QuestionNode(question: question).node(.question)
+                    QuestionNode(question: question).melting(.question, radius: 24)
                     VStack(spacing: 14) {
                         ForEach(branches) { node($0, picked: picked, showsEffects: $0.number == picked) }
                     }
@@ -222,7 +222,7 @@ struct DecisionTreeView: View {
         let room = width - Self.padding * 2
         return HStack(spacing: room * 0.08) {
             QuestionNode(question: question)
-                .node(.question)
+                .melting(.question, radius: 24)
                 .frame(width: room * 0.25)
             VStack(spacing: 11) {
                 ForEach(branches) { branch in
@@ -257,7 +257,7 @@ struct DecisionTreeView: View {
                 .padding(.vertical, isPicked ? 14 : 11)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .floating(RoundedRectangle(cornerRadius: 20, style: .continuous), fill: picked == nil || isPicked ? Theme.base : Theme.branchDim)
-                .node(.effect(branch.number, position))
+                .melting(.effect(branch.number, position), radius: 20)
             }
         }
         .frame(maxWidth: .infinity)
@@ -291,7 +291,7 @@ struct DecisionTreeView: View {
                 OptionNode(branch: branch, isPicked: isPicked, isDim: isDim, showsEffects: showsEffects) { pick(branch) }
             }
         }
-        .node(.branch(branch.number))
+        .melting(.branch(branch.number), radius: 22)
     }
 
     private func isPicked(_ branch: DecisionBranch) -> Bool {
@@ -350,6 +350,9 @@ private nonisolated struct NodesKey: PreferenceKey {
 
 private extension View {
     func node(_ node: Node) -> some View { anchorPreference(key: NodesKey.self, value: .bounds) { [node: $0] } }
+
+    /// Kartu yang ikut meleleh saat pertanyaannya berganti.
+    func melting(_ node: Node, radius: CGFloat) -> some View { self.node(node).meltCard(radius) }
 
     /// Kartu di atas latar cair. Bayangan terang milik `surface` menjadi pendar putih di atas warna, jadi tidak dipakai.
     func floating(_ shape: some Shape, fill: Color = Theme.base) -> some View {

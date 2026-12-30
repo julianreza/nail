@@ -103,6 +103,13 @@ enum Main {
             }
             exit(box.code)
         }
+        // Pohon keputusan di jendela sungguhan dengan agent palsu: --tree-verify <folder foto>.
+        if let flag = arguments.firstIndex(of: "--tree-verify"), arguments.indices.contains(flag + 1) {
+            let photos = URL(fileURLWithPath: arguments[flag + 1])
+            Task { @MainActor in exit(await TreeCheck.run(photos: photos)) }
+            NSApplication.shared.setActivationPolicy(.accessory)
+            NSApplication.shared.run()
+        }
         // Uji nyata yang memakai sedikit kuota Claude: --claude-verify <folder project>.
         if let flag = arguments.firstIndex(of: "--claude-verify"), arguments.indices.contains(flag + 1) {
             let folder = URL(fileURLWithPath: arguments[flag + 1])
