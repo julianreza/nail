@@ -33,10 +33,12 @@ Berhenti kalau celah yang tersisa tidak akan mengubah spec. Biasanya setelah 3 s
 
 ## Draf
 
-Isinya hanya yang baru dari tahap ini. Jangan menyalin dokumen Brainstorm, karena tahap berikutnya membaca keduanya.
+Isinya hanya yang baru dari tahap ini. Jangan menyalin dokumen Brainstorm, karena tahap berikutnya membaca keduanya. Lewati bagian yang kosong, jangan diisi "(belum ada)".
 
 - `## Keputusan`: yang diputuskan, alasannya, dan keputusan Brainstorm yang digantikannya kalau ada
 - `## Risiko`: yang diterima pemilik, dan yang terjadi kalau itu muncul
 - `## Masih terbuka`
+
+Tulis setiap butir Keputusan, Risiko, dan Masih terbuka sebagai `- **Judul:** penjelasan`. Judulnya paling panjang enam kata dan sudah berarti tanpa penjelasannya, karena Nail menampilkan judulnya dulu: "**Data hanya di tablet:** hilang kalau tablet rusak", bukan "**Data:** hanya di tablet". Penjelasannya satu atau dua kalimat, dan boleh tidak ada kalau judulnya sudah cukup.
 
 Celah yang belum ditanyakan masuk ke Masih terbuka, bukan ke Keputusan.

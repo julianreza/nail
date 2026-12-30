@@ -24,13 +24,15 @@ Berhenti bertanya kalau pemakai, masalah, alur utama, data, dan batas versi pert
 
 ## Draf
 
-Perbarui seluruh draf di setiap balasan, dengan bagian ini. Lewati bagian yang memang kosong.
+Perbarui seluruh draf di setiap balasan, dengan bagian ini. Lewati bagian yang memang kosong, jangan diisi "(belum ada)".
 
 - `## Masalah dan pemakai`
-- `## Yang dibangun`: alur utamanya dari sudut pandang pemakai
+- `## Yang dibangun`: baris pertama satu kalimat tentang hasilnya, paling panjang dua belas kata. Setelah itu alur utamanya dari sudut pandang pemakai, sebagai langkah bernomor
 - `## Keputusan`: hanya yang dikatakan atau dipilih pemilik
 - `## Asumsi`: yang Anda putuskan sendiri, beserta alasannya
 - `## Tidak termasuk`
 - `## Masih terbuka`
+
+Tulis setiap butir Keputusan, Asumsi, Tidak termasuk, dan Masih terbuka sebagai `- **Judul:** penjelasan`. Judulnya paling panjang enam kata dan sudah berarti tanpa penjelasannya, karena Nail menampilkan judulnya dulu: "**Data hanya di tablet:** hilang kalau tablet rusak", bukan "**Data:** hanya di tablet". Penjelasannya satu atau dua kalimat, dan boleh tidak ada kalau judulnya sudah cukup.
 
 Jangan mencampur keputusan pemilik dengan asumsi Anda.
