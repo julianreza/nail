@@ -110,6 +110,13 @@ enum Main {
             NSApplication.shared.setActivationPolicy(.accessory)
             NSApplication.shared.run()
         }
+        // Pohon keputusan dengan Claude asli, memakai sedikit kuota: --tree-live <folder project> <folder hasil>.
+        if let flag = arguments.firstIndex(of: "--tree-live"), arguments.indices.contains(flag + 2) {
+            let folders = (URL(fileURLWithPath: arguments[flag + 1]), URL(fileURLWithPath: arguments[flag + 2]))
+            Task { @MainActor in exit(await TreeLive.run(project: folders.0, output: folders.1)) }
+            NSApplication.shared.setActivationPolicy(.accessory)
+            NSApplication.shared.run()
+        }
         // Uji nyata yang memakai sedikit kuota Claude: --claude-verify <folder project>.
         if let flag = arguments.firstIndex(of: "--claude-verify"), arguments.indices.contains(flag + 1) {
             let folder = URL(fileURLWithPath: arguments[flag + 1])
