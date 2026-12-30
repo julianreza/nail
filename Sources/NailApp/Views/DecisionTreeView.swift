@@ -208,8 +208,10 @@ struct DecisionTreeView: View {
             GeometryReader { area in
                 ForEach(links(branches, nodes: nodes), id: \.self) { link in
                     if let from = nodes[link.from], let to = nodes[link.to] {
-                        Branch(from: area[from], to: area[to], trunk: isWide ? nil : trunk(link, nodes: nodes, in: area),
-                               isOn: link.isOn,
+                        let from = area[from], to = area[to]
+                        Branch(start: isWide ? CGPoint(x: from.maxX, y: from.midY)
+                                   : CGPoint(x: from.minX + Branch.inset, y: trunk(link, nodes: nodes, in: area)),
+                               end: CGPoint(x: to.minX, y: to.midY), isUpright: !isWide, isOn: link.isOn,
                                delay: link.from == .question ? 0 : 0.16)
                     }
                 }
@@ -322,7 +324,7 @@ struct DecisionTreeView: View {
     private func trunk(_ link: Link, nodes: [Node: Anchor<CGRect>], in area: GeometryProxy) -> CGFloat {
         let top = nodes[.question].map { area[$0].maxY } ?? 0
         guard !link.isOn, case .branch(let number) = link.to, let above = nodes[.branch(number - 1)] else { return top }
-        return area[above].midY - Curve.bend
+        return area[above].midY - Branch.bend
     }
 
     private func links(_ branches: [DecisionBranch], nodes: [Node: Anchor<CGRect>]) -> [Link] {
@@ -354,11 +356,6 @@ private extension View {
     /// Kartu yang ikut meleleh saat pertanyaannya berganti.
     func melting(_ node: Node, radius: CGFloat) -> some View { self.node(node).meltCard(radius) }
 
-    /// Kartu di atas latar cair. Bayangan terang milik `surface` menjadi pendar putih di atas warna, jadi tidak dipakai.
-    func floating(_ shape: some Shape, fill: Color = Theme.base) -> some View {
-        background { shape.fill(fill).shadow(color: .black.opacity(0.18), radius: 9, y: Capture.flip(5)) }
-    }
-
     func outlined(isPicked: Bool, isFocused: Bool) -> some View {
         focusEffectDisabled().overlay {
             OptionNode.shape.strokeBorder(Theme.coralText, lineWidth: 3).opacity(isPicked ? 1 : 0)
@@ -389,20 +386,6 @@ private struct QuestionNode: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .floating(RoundedRectangle(cornerRadius: 24, style: .continuous))
         .accessibilityElement(children: .combine)
-    }
-}
-
-private struct NumberBadge: View {
-    let number: Int
-    let isPicked: Bool
-
-    var body: some View {
-        Text("\(number)")
-            .font(.nail(12, .bold))
-            .foregroundStyle(isPicked ? Theme.onCoral : Theme.secondary)
-            .frame(width: 24, height: 24)
-            .background(isPicked ? Theme.coral : Theme.skeleton, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .accessibilityHidden(true)
     }
 }
 
@@ -443,158 +426,12 @@ private struct OptionNode: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Self.shape)
         }
-        .buttonStyle(FloatingPress(fill: isDim ? Theme.branchDim : Theme.base))
+        .buttonStyle(FloatingPress(shape: Self.shape, fill: isDim ? Theme.branchDim : Theme.base))
         .focusable(interactions: .activate)
         .focused($focused)
         .outlined(isPicked: isPicked, isFocused: focused)
         .accessibilityLabel(branch.effects.isEmpty ? branch.title : "\(branch.title). Akibat: \(branch.effects.joined(separator: ". "))")
         .accessibilityHint(branch.isSuggested ? "Saran agent" : "")
         .accessibilityAddTraits(isPicked ? .isSelected : [])
-    }
-}
-
-private struct FloatingPress: ButtonStyle {
-    let fill: Color
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.floating(OptionNode.shape, fill: fill).jelly(configuration.isPressed)
-    }
-}
-
-// MARK: - Garis cabang
-
-/// Satu garis: putus-putus, lalu tebal dan mengalir dari pangkalnya setelah dipilih.
-private struct Branch: View {
-    let from: CGRect
-    let to: CGRect
-    /// Awal garis di pohon tegak; `nil` di pohon lebar.
-    let trunk: CGFloat?
-    let isOn: Bool
-    let delay: Double
-
-    @State private var flow = 0.0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        let curve = Curve(start: trunk.map { CGPoint(x: from.minX + 22, y: $0) } ?? CGPoint(x: from.maxX, y: from.midY),
-                          end: CGPoint(x: to.minX, y: to.midY), isUpright: trunk != nil)
-        if isOn {
-            curve.trim(from: 0, to: Capture.isOffscreen || reduceMotion ? 1 : flow)
-                .stroke(Theme.coralText, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                .onAppear { withAnimation(Theme.ease(reduceMotion)?.delay(delay)) { flow = 1 } }
-        } else {
-            curve.stroke(Theme.coralText.opacity(0.65), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [0.5, 6]))
-        }
-    }
-}
-
-private nonisolated struct Curve: Shape {
-    static let bend: CGFloat = 18
-
-    var start: CGPoint
-    var end: CGPoint
-    let isUpright: Bool
-
-    var animatableData: AnimatablePair<CGPoint.AnimatableData, CGPoint.AnimatableData> {
-        get { AnimatablePair(start.animatableData, end.animatableData) }
-        set { start.animatableData = newValue.first; end.animatableData = newValue.second }
-    }
-
-    func path(in _: CGRect) -> Path {
-        Path { path in
-            path.move(to: start)
-            if isUpright {
-                path.addLine(to: CGPoint(x: start.x, y: max(start.y, end.y - Self.bend)))
-                path.addQuadCurve(to: end, control: CGPoint(x: start.x, y: end.y))
-            } else {
-                let middle = (start.x + end.x) / 2
-                path.addCurve(to: end, control1: CGPoint(x: middle, y: start.y), control2: CGPoint(x: middle, y: end.y))
-            }
-        }
-    }
-}
-
-// MARK: - Status dan balasan
-
-private struct StatusPill: View {
-    let status: AgentStatus
-
-    var body: some View {
-        HStack(spacing: 10) {
-            if status.isWorking {
-                Spinner(size: 14, color: Theme.coral)
-            } else {
-                Circle().fill(Theme.coral).frame(width: 8, height: 8)
-            }
-            Text(status.text).lineLimit(1).truncationMode(.middle)
-            if let since = status.since {
-                TimelineView(.periodic(from: since, by: 1)) { context in
-                    Text(Self.duration(context.date.timeIntervalSince(since)))
-                        .monospacedDigit()
-                        .foregroundStyle(Theme.onPill.opacity(0.75))
-                }
-                .fixedSize()
-                .accessibilityHidden(true)
-            }
-        }
-        .font(.nail(13, .semibold))
-        .foregroundStyle(Theme.onPill)
-        .padding(.horizontal, 16)
-        .frame(minHeight: 40)
-        .floating(Capsule(), fill: Theme.pill)
-        .accessibilityElement(children: .combine)
-    }
-
-    static func duration(_ seconds: TimeInterval) -> String {
-        let whole = max(0, Int(seconds))
-        return whole < 60 ? "\(whole) dtk" : "\(whole / 60) mnt \(whole % 60) dtk"
-    }
-}
-
-/// Balasan agent, tiga baris sampai pemilik membukanya.
-private struct ReplyCard: View {
-    let text: String
-
-    @State private var isOpen = false
-    @State private var shown: CGFloat = 0
-    @State private var whole: CGFloat = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var preview: Text { Text(MarkdownText.preview(text)).font(.nail(14)) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if isOpen {
-                MarkdownText(text)
-            } else {
-                preview
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shown = $0 }
-                    .background(alignment: .top) {
-                        preview
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { whole = $0 }
-                            .hidden()
-                    }
-            }
-            if isOpen || whole > shown + 2 {
-                Button(isOpen ? "Ringkas" : "Selengkapnya") {
-                    withAnimation(Theme.ease(reduceMotion)) { isOpen.toggle() }
-                }
-                .buttonStyle(.plain)
-                .font(.nail(13, .semibold))
-                .foregroundStyle(Theme.coralText)
-            }
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 11)
-        .frame(maxWidth: 720, alignment: .leading)
-        .floating(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Balasan agent")
     }
 }

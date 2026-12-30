@@ -1,9 +1,12 @@
 import SwiftUI
 
-/// Latar cair pohon keputusan: warna hijau laut yang mengalir pelan.
+/// Latar cair pohon keputusan dan peta ide: warna hijau laut yang mengalir pelan.
 ///
 /// Paling banyak 30 gambar per detik, dan berhenti saat jendela tidak aktif.
 struct LagoonBackground: View {
+    /// Diam selama ada latar cair lain yang bergerak di layar.
+    var isPaused = false
+
     @State private var clock = Clock()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.appearsActive) private var appearsActive
@@ -22,7 +25,7 @@ struct LagoonBackground: View {
 
     var body: some View {
         let isStill = reduceMotion || Capture.isOffscreen
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: isStill || !appearsActive)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: isStill || isPaused || !appearsActive)) { context in
             MeshGradient(width: 3, height: 3, points: Self.points(isStill ? 0 : clock.step(to: context.date)),
                          colors: Theme.lagoon)
         }
