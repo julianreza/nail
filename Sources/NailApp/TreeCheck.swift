@@ -12,6 +12,18 @@ enum TreeCheck {
         override var isKeyWindow: Bool { true }
     }
 
+    @Observable final class Activity { var isActive = true }
+
+    /// Nail di depan atau di belakang app lain, tanpa benar-benar mengambil fokus.
+    private struct Stage: View {
+        let model: AppModel
+        let activity: Activity
+        var body: some View {
+            RootView(model: model).background(Theme.base).foregroundStyle(Theme.text)
+                .environment(\.appearsActive, activity.isActive)
+        }
+    }
+
     private static let asked = [
         AgentQuestion("Siapa pemakainya?", why: "Menentukan layar.", options: ["Kasir", "Pemilik"],
                       effects: ["Kasir": ["Layar kasir dulu", "Pemilik menyusul"], "Pemilik": ["Rekap dulu"]]),
@@ -35,11 +47,11 @@ enum TreeCheck {
         let job = Job(project: "toko", title: "Uji", request: "Uji", workflow: Workflow.builtIns[0])
         let runner = JobRunner(job: job, adapters: [.claude: adapter], slots: AgentSlots(), operations: FakeOperations())
         let model = AppModel(runners: [runner]), stage = "brainstorm"
+        let activity = Activity()
         let size = CGSize(width: 1440, height: 1000)
         let window = KeyWindow(contentRect: CGRect(origin: CGPoint(x: -20000, y: 0), size: size), styleMask: .borderless,
                                backing: .buffered, defer: false)
-        let view = NSHostingView(rootView: RootView(model: model).background(Theme.base).foregroundStyle(Theme.text)
-            .environment(\.appearsActive, true))
+        let view = NSHostingView(rootView: Stage(model: model, activity: activity))
         window.contentView = view
         window.orderFrontRegardless()
         window.makeKey()
@@ -58,6 +70,17 @@ enum TreeCheck {
                 }
             }
             await wait(0.08)
+        }
+        /// `x` dan `y` dari kiri atas jendela.
+        func click(x: Double, y: Double) async {
+            for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                if let event = NSEvent.mouseEvent(with: kind, location: CGPoint(x: x, y: size.height - y), modifierFlags: [],
+                                                  timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                  context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                    window.sendEvent(event)
+                }
+            }
+            await wait(0.4)
         }
         func type(_ text: String) async { for letter in text { await press(String(letter)) } }
         func enter() async { await press("\r", code: 36) }
@@ -79,6 +102,11 @@ enum TreeCheck {
         runner.send(.start)
         await until { runner.questions[stage] != nil }
         await wait(1)
+        photograph("kosong")
+        await click(x: 950, y: 545)
+        check("klik memilih cabang", answers == [0: .option("Pemilik")])
+        await press("2")
+        check("angka berlaku setelah klik", answers.isEmpty)
         await press("2")
         check("angka memilih cabang", answers == [0: .option("Pemilik")])
         await press("2")
@@ -139,6 +167,8 @@ enum TreeCheck {
         check("angka di kotak pesan tidak memilih cabang", model.answers(to: late, jobID: runner.id, stageID: stage).isEmpty)
         check("percakapan tetap terbuka", model.showsChat)
         photograph("percakapan")
+        await click(x: 700, y: 935)
+        check("klik di kotak pesan tidak menutup percakapan", model.showsChat)
         await press("\u{1B}", code: 53)
         await wait(0.6)
         check("Escape menutup percakapan", !model.showsChat)
@@ -146,6 +176,12 @@ enum TreeCheck {
         let before = processorTime()
         await wait(6)
         print(String(format: "CPU pohon yang diam: %.1f%%", (processorTime() - before) / 6 * 100))
+        activity.isActive = false
+        await wait(3)
+        let behind = processorTime()
+        await wait(6)
+        print(String(format: "CPU pohon di belakang app lain: %.1f%%", (processorTime() - behind) / 6 * 100))
+        activity.isActive = true
         model.select(.dashboard)
         await wait(3)
         let dashboard = processorTime()

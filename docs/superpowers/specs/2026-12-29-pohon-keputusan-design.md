@@ -47,11 +47,11 @@ Panel besar berlatar cair hijau laut. Semua teks berada di atas kartu, tidak lan
 
 - **Pil status**, kiri atas: "Claude menunggu jawaban Anda", atau kegiatan terakhir agent selama bekerja, misalnya "Membaca README.md", beserta lamanya. Datanya sudah ada di log tahap.
 - **Penunjuk pertanyaan**, kanan atas: "1 dari 3" dengan tombol sebelumnya dan berikutnya. Hilang kalau pertanyaannya satu.
-- **Balasan agent**: satu kartu di bawah pil, paling banyak tiga baris, dengan "Selengkapnya". Gambarnya belum memuat ini. Tanpa balasan ini penjelasan agent hanya terlihat kalau percakapan dibuka.
+- **Balasan agent**: satu kartu di samping pil (di bawahnya pada pohon tegak), paling banyak tiga baris, dengan "Selengkapnya". Gambarnya belum memuat ini. Tanpa balasan ini penjelasan agent hanya terlihat kalau percakapan dibuka.
 - **Kartu pertanyaan** di kiri: penanda "Perlu Anda", pertanyaannya, dan satu kalimat alasan ditanyakan.
 - **Pilihan** di tengah, bernomor: pilihan agent, "Terserah agent", lalu "Tulis sendiri". Pilihan pertama diberi tanda "Saran agent". Paling banyak enam cabang; panelnya meninggi mengikuti isinya.
 - **Akibat** di kanan, satu atau dua kalimat per pilihan. Akibat "Terserah agent" ditulis Nail: "Agent memilih dan mencatat alasannya".
-- **Tombol utama**, kanan bawah: "Berikutnya", dan "Kirim jawaban" di pertanyaan terakhir. Gambarnya belum memuat ini.
+- **Tombol utama**, kanan bawah, di ruang kosong sebelah "Tulis sendiri": "Berikutnya", dan "Kirim jawaban" di pertanyaan terakhir. Gambarnya belum memuat ini.
 
 Sebelum ada yang dipilih, semua garis putus-putus. Setelah dipilih, garis ke pilihan dan akibatnya menebal dan mengalir, dan cabang lain meredup. Mengklik pilihan yang sama melepasnya. "Tulis sendiri" berubah menjadi kotak ketik di tempat.
 
@@ -65,7 +65,7 @@ Baris kartu di bawah panel: Yang dibangun, Keputusan Anda, Asumsi agent, dan Mas
 
 ### 4.3 Kotak pesan dan percakapan
 
-Kotak pesan di bawah untuk ide atau pesan bebas. Aturannya tetap: mengirim pesan bebas menutup pertanyaan yang tampil.
+Kotak pesan menempel di bawah layar, jadi tetap terlihat saat isinya digulir. Gunanya untuk ide atau pesan bebas. Aturannya tetap: mengirim pesan bebas menutup pertanyaan yang tampil.
 
 "Lihat percakapan" membuka riwayat di panel dari sisi kanan. Pesan Anda berwarna hijau laut; balasan agent berupa teks tanpa gelembung dengan tebal, butir, dan kode yang terformat.
 

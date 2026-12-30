@@ -40,7 +40,6 @@ struct ChatDrawer: View {
         .surface(RoundedRectangle(cornerRadius: Theme.sectionRadius, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Percakapan, \(messages.count) pesan")
-        .accessibilityAddTraits(.isModal)
     }
 
     @ViewBuilder

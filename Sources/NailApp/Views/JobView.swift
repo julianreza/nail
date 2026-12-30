@@ -89,9 +89,9 @@ struct JobView: View {
                 ChatDrawer(messages: runner.chats[stage.id] ?? [], agent: job.stage(stage.id)?.agent ?? stage.agent,
                            emptyText: openedStageID == nil ? "Belum ada pesan." : "Percakapan tahap ini tidak tersimpan.",
                            isOpen: Binding { model.showsChat } set: { model.showsChat = $0 })
-                    // Kotak pesan di bawah tetap bisa dipakai selama percakapannya dibaca.
-                    .padding(.bottom, openedStageID == nil ? 78 : 0)
             }
+            // Kotak pesan di bawah tetap bisa dipakai selama percakapannya dibaca.
+            .padding(.bottom, openedStageID == nil ? 78 : 0)
             .transition(.move(edge: .trailing).combined(with: .offset(x: 40)))
         }
     }
