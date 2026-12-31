@@ -34,7 +34,7 @@ public struct Role: Identifiable, Codable, Hashable, Sendable {
         Role(id: "developer", name: "Developer", symbol: "chevron.left.forwardslash.chevron.right",
              way: "Ubah sesedikit mungkin dan ikuti cara yang sudah dipakai project. Tulis tes untuk setiap perilaku yang berubah."),
         Role(id: "qa", name: "QA", symbol: "checkmark.shield",
-             way: "Anggap hasilnya belum benar sampai terbukti. Coba input kosong, salah, dan ganda. Laporkan cara mengulang setiap kesalahan."),
+             way: "Anggap hasilnya belum benar sampai terbukti. Coba input kosong, salah, dan ganda. Laporkan cara mengulang setiap kesalahan. Yang dihitung kesalahan hanya yang melanggar permintaan atau bisa terjadi saat dipakai wajar."),
     ]
 
     /// Peran bawaan untuk tahap yang memakai skill ini.

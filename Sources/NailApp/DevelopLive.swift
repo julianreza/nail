@@ -110,8 +110,10 @@ extension ProjectCheck {
         }
         check("selesai", isDone)
         if step == "peran" {
-            let lines = seen.keys.flatMap { runner.activity[$0] ?? [] } + runner.log.values.flatMap { $0 }.map(\.text)
-            check("ringkasan Developer mengikuti cara kerjanya", lines.contains { $0.contains(mark) })
+            // Setiap ringkasan ditulis setelah "Menyusun hasil"; milik QA berupa jumlah kriteria.
+            let done = runner.records.count { $0.stageID == "develop" && $0.outcome == .succeeded }
+            let marked = runner.log.values.flatMap { $0 }.count { $0.text.contains(mark) }
+            check("setiap ringkasan Developer mengikuti cara kerjanya (\(marked) dari \(done))", done > 0 && marked == done)
         }
         for ticket in runner.job.tickets {
             say("\(ticket.id) \(ticket.title) · tes \(ticket.tests.map { "\($0.passed)" } ?? "-") · \(ticket.changes?.map(\.path).joined(separator: ", ") ?? "-")")

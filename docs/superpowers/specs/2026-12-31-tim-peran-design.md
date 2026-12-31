@@ -99,7 +99,7 @@ Tim                                              [+ Tambah peran]
 | Desainer | Desain UI | Ikuti gaya yang sudah ada di project. Di setiap layar, satu hal paling penting harus terlihat lebih dulu. Tulis teks tombol dengan kata kerja yang jelas. |
 | Tech Lead | Ticket, Review | Jaga susunannya tetap sederhana. Pecah pekerjaan supaya setiap ticket bisa dicoba sendiri. Tolak perubahan yang tidak diminta. |
 | Developer | Develop, Cari penyebab | Ubah sesedikit mungkin dan ikuti cara yang sudah dipakai project. Tulis tes untuk setiap perilaku yang berubah. |
-| QA | Test | Anggap hasilnya belum benar sampai terbukti. Coba input kosong, salah, dan ganda. Laporkan cara mengulang setiap kesalahan. |
+| QA | Test | Anggap hasilnya belum benar sampai terbukti. Coba input kosong, salah, dan ganda. Laporkan cara mengulang setiap kesalahan. Yang dihitung kesalahan hanya yang melanggar permintaan atau bisa terjadi saat dipakai wajar. |
 
 Coba tetap milik "Anda" dan tidak bisa diberi peran.
 
