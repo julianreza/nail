@@ -15,7 +15,7 @@ struct DocumentPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Dokumen").font(.nail(16, .bold))
+            PixelTitle("Dokumen", .card)
             ScrollView {
                 DocTree(nodes: nodes, selection: $selection, done: doneIDs)
                     .padding(.vertical, 2)

@@ -17,7 +17,7 @@ struct TicketChangesView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 12) {
-                Text("Perubahan").font(.nail(16, .bold))
+                PixelTitle("Perubahan", .card)
                 Spacer(minLength: 8)
                 Text("\(changes.count) file").font(.nail(13)).foregroundStyle(Theme.secondary)
             }

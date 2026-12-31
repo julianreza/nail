@@ -22,7 +22,7 @@ struct DesignThemeCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("Tema").font(.nail(16, .bold))
+                PixelTitle("Tema", .card)
                 Spacer(minLength: 8)
                 Text("Semua layar").font(.nail(12)).foregroundStyle(Theme.secondary)
             }

@@ -212,7 +212,7 @@ struct ProjectSetupCard: View {
     private func card(_ title: String, _ detail: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.nail(16, .bold))
+                PixelTitle(title, .card)
                 Text(detail).font(.nail(13)).foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

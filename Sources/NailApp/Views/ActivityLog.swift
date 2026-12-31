@@ -17,7 +17,7 @@ struct ActivityLog: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text(title).font(.nail(16, .bold))
+                PixelTitle(title, .card)
                 Spacer(minLength: 8)
                 Text("\(records.count) kali jalan").font(.nail(13)).foregroundStyle(Theme.secondary)
             }

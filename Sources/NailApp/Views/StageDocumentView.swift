@@ -46,7 +46,7 @@ private struct PlainDocumentView: View {
 
     private var page: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(stage.name).font(.nail(16, .bold))
+            PixelTitle(stage.name, .card)
             if let text = runner.job.documents[stage.id] {
                 MarkdownText(text.droppingTitle(stage.name))
                     .padding(20)
@@ -178,7 +178,7 @@ private struct SpecView: View {
 
     private var pointsCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Poin").font(.nail(16, .bold))
+            PixelTitle("Poin", .card)
             VStack(spacing: 12) {
                 ForEach(spec.points, id: \.id) { point in
                     row(point.id, id: point.id, title: point.title,
@@ -300,7 +300,7 @@ private struct SpecView: View {
 
     private func textCard(_ title: String, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.nail(16, .bold))
+            PixelTitle(title, .card)
             MarkdownText(text)
         }
         .kitCard(padding: 22, radius: Theme.sectionRadius)

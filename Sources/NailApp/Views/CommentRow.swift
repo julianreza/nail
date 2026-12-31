@@ -76,7 +76,7 @@ struct CommentsCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("Komentar").font(.nail(16, .bold))
+                PixelTitle("Komentar", .card)
                 Spacer(minLength: 8)
                 if open > 0 { Text("\(open) belum dikirim").font(.nail(12)).foregroundStyle(Theme.secondary) }
             }

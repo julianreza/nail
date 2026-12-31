@@ -83,5 +83,14 @@ Diminta pemilik setelah Dashboard. Font isi tetap SF Pro, dan kode tetap SF Mono
 - Judul Pekerjaan baru dipendekkan menjadi "Mau mengerjakan apa?" supaya ikut piksel. "Tahap untuk pekerjaan ini" menjadi "Tahap pekerjaan ini", dan nama pekerjaan di "Ubah alur" pindah ke keterangannya.
 - Batas 24 huruf tetap berlaku, jadi judul ticket yang panjang memakai font biasa.
 - Judul layar yang tidak muat dengan titik 3 pt dicoba dengan 2,5 pt dulu, baru font biasa.
-- Judul kartu di dalam layar selain Dashboard tetap font biasa.
 - Tombol di kepala layar Alur selalu satu baris; sebelumnya katanya terpotong di jendela sempit.
+
+## 9. Judul kartu di semua layar
+
+Diminta pemilik setelah judul layar.
+
+- Piksel: judul tetap di kepala kartu dan panel, nama tahap, "Kru ...", dan "Langkah T01".
+- Font biasa: judul isi (ticket, poin spec, pertanyaan), kalimat pemberitahuan, nama alur, dan nama bulan di kalender, yang panjangnya berubah-ubah.
+- Titiknya 2,5 pt; di kartu sempit 2 pt tanpa celah, lalu font biasa.
+- Judul tidak boleh dipaksa selebar pikselnya (`fixedSize`), karena bisa mendorong layar melewati jendela.
+- "Pekerjaan yang dijadwalkan" menjadi "Pilih pekerjaan", dan "Hasil tes" menjadi "Tes".

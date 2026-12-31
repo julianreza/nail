@@ -13,7 +13,7 @@ struct ProgressTracker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(title).font(.nail(14, .bold))
+                PixelTitle(title, .card)
                 Spacer(minLength: 12)
                 Text("\(doneCount) dari \(steps.count)").font(.nail(13)).foregroundStyle(Theme.secondary)
             }

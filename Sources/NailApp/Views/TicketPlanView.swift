@@ -49,7 +49,7 @@ struct TicketPlanView: View {
         let steps = ticketMap(tickets, columns: columns)
         return VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 12) {
-                Text("Rencana ticket").font(.nail(16, .bold))
+                PixelTitle("Rencana ticket", .card)
                 Spacer(minLength: 8)
                 Text("\(tickets.count) ticket, \(steps.count) langkah").font(.nail(13)).foregroundStyle(Theme.secondary)
             }

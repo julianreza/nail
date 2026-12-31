@@ -23,7 +23,7 @@ struct DecisionInbox: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
-                Text(title).font(.nail(16, .bold))
+                PixelTitle(title, .card)
                 if !decisions.isEmpty {
                     Text("\(decisions.count)")
                         .font(.nail(13, .bold))

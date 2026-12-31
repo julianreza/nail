@@ -66,9 +66,7 @@ struct TryOutView: View {
                     .font(.system(size: 38, weight: .semibold))
             }
             .accessibilityLabel("Coba hasil")
-            Text(tests?.passed == false ? "Perlu dicoba lagi" : "Siap dicoba")
-                .font(.system(size: 24, weight: .bold))
-                .tracking(-0.02)
+            PixelTitle(tests?.passed == false ? "Perlu dicoba lagi" : "Siap dicoba", .duration)
             Text("Semua perubahan sudah digabung di salinan terpisah. Kode utama belum berubah.")
                 .font(.nail(14))
                 .foregroundStyle(Theme.secondary)
@@ -123,7 +121,7 @@ struct TryOutView: View {
     private var testsCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                Text("Tes gabungan").font(.nail(16, .bold))
+                PixelTitle("Tes gabungan", .card)
                 Spacer(minLength: 12)
                 if let tests {
                     Badge(tests.passed ? "Lulus" : "Gagal", tone: tests.passed ? .success : .danger)
@@ -154,7 +152,7 @@ struct TryOutView: View {
 
     private var notesCard: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Catatan Anda").font(.nail(16, .bold))
+            PixelTitle("Catatan Anda", .card)
             Text("Tulis yang terasa kurang. Catatan bisa langsung menjadi ticket baru.")
                 .font(.nail(13))
                 .foregroundStyle(Theme.secondary)

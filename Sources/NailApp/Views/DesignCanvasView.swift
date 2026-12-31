@@ -167,7 +167,7 @@ struct DesignCanvasView: View {
     private var commentsCard: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("Komentar").font(.nail(16, .bold))
+                PixelTitle("Komentar", .card)
                 Spacer(minLength: 8)
                 if !open.isEmpty {
                     Text("\(open.count) belum dikirim").font(.nail(12)).foregroundStyle(Theme.secondary)
@@ -225,7 +225,7 @@ struct DesignCanvasView: View {
 
     private func notesCard(_ notes: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Catatan desain").font(.nail(16, .bold))
+            PixelTitle("Catatan desain", .card)
             MarkdownText(notes.droppingTitle(stage.name))
         }
         .kitCard(padding: 22, radius: Theme.sectionRadius)

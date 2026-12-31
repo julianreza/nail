@@ -7,7 +7,7 @@ struct CloudCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Supabase").font(.nail(16, .bold))
+            PixelTitle("Supabase", .card)
             switch model.cloudStatus {
             case nil: CloudNote(waitingText)
             case .signedOut(let expired): CloudLogin(model: model, expired: expired)
