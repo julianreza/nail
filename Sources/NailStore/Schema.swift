@@ -92,6 +92,12 @@ enum Schema {
                 t.primaryKey(["pid", "startedAt"])
             }
         }
+        migrator.registerMigration("v4") { db in
+            try db.create(table: "team") { t in
+                t.primaryKey("id", .integer).check { $0 == 1 }
+                t.column("body", .blob).notNull()
+            }
+        }
         return migrator
     }
 }

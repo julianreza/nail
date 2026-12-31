@@ -104,6 +104,21 @@ private extension [CloudRow] {
         }
     }
 
+    /// Server belum mengenal peran, dan cara kerjanya milik pemilik.
+    @Test func rolesStayOnTheMac() throws {
+        func bare(_ workflow: Workflow) -> Workflow {
+            var copy = workflow
+            for index in copy.stages.indices { copy.stages[index].roleID = nil }
+            return copy
+        }
+        var plain = try fullJob(), staffed = plain
+        try plain.job.editWorkflow(bare(plain.job.workflow))
+        try staffed.job.editWorkflow(Workflow.builtIns[0].staffed(by: Role.builtIns))
+        #expect(try json(staffed).contains("Utamakan masalah pemakai"))
+        #expect(try rows([staffed], workflows: Workflow.builtIns).map { try json($0.values) }
+            == rows([plain], workflows: Workflow.builtIns.map(bare)).map { try json($0.values) })
+    }
+
     @Test func rowsUseExactlyTheirTableColumns() throws {
         var failed = startedJob()
         _ = failed.apply(.stageFailed(stageID: "brainstorm", .notLoggedIn))

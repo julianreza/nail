@@ -214,6 +214,66 @@ private let fileName = "nail.sqlite"
         #expect(try database.queue.read { try String.fetchOne($0, sql: "SELECT body FROM workflowChanges") } == "rusak")
     }
 
+    private static let team = {
+        var roles = Role.builtIns
+        roles[4].way = "Coba dua kali."
+        return TeamChanges(library: roles, base: Role.builtIns)
+    }()
+
+    @Test func teamSurvivesReopening() throws {
+        let state = try TempFolder()
+        do {
+            let database = try NailDatabase(directory: state.url)
+            #expect(try database.load().team == nil && database.load().isTeamSaved == false)
+            try database.save(Self.team)
+        }
+        let loaded = try NailDatabase(directory: state.url).load()
+        #expect(loaded.team == Self.team && loaded.isTeamSaved && loaded.unreadable == 0)
+        #expect(loaded.team?.library(base: Role.builtIns)[4].way == "Coba dua kali.")
+    }
+
+    @Test func versionThreeDatabaseHasNoTeamYet() throws {
+        let state = try TempFolder()
+        let body = #"{"changed":[],"deleted":["matangkan-ide"],"order":["fitur-baru"]}"#
+        do {
+            let queue = try DatabaseQueue(path: state.url.appendingPathComponent(fileName).path)
+            try Schema.migrator.migrate(queue, upTo: "v3")
+            try queue.write { try $0.execute(sql: "INSERT INTO workflowChanges (id, body) VALUES (1, ?)", arguments: [body]) }
+        }
+        let loaded = try NailDatabase(directory: state.url).load()
+        #expect(loaded.workflows?.deleted == ["matangkan-ide"] && !loaded.isTeamSaved && loaded.unreadable == 0)
+    }
+
+    @Test func damagedTeamIsKeptAside() throws {
+        let state = try TempFolder()
+        let database = try NailDatabase(directory: state.url)
+        try database.save(Self.team)
+        try database.queue.write { try $0.execute(sql: "UPDATE team SET body = 'rusak'") }
+        let loaded = try database.load()
+        #expect(loaded.team == nil && loaded.isTeamSaved && loaded.unreadable == 1)
+        try database.save(Self.team)
+        #expect(try String(contentsOf: state.url.appendingPathComponent("tim-rusak.json"), encoding: .utf8) == "rusak")
+        #expect(try database.load().team == Self.team)
+    }
+
+    @Test func firstTeamAndWorkflowsAreSavedTogether() throws {
+        let state = try TempFolder()
+        let database = try NailDatabase(directory: state.url)
+        let old = WorkflowChanges(library: Workflow.builtIns, base: Workflow.builtIns)
+        let new = WorkflowChanges(library: [], base: Workflow.builtIns)
+        try database.save(old)
+        try database.queue.write {
+            try $0.execute(sql: "CREATE TRIGGER tolak BEFORE INSERT ON team BEGIN SELECT RAISE(ABORT, 'ditolak'); END")
+        }
+        #expect(throws: (any Error).self) { try database.saveFirstTeam(Self.team, workflows: new) }
+        #expect(try database.load().workflows == old && !database.load().isTeamSaved)
+        try database.queue.write { try $0.execute(sql: "DROP TRIGGER tolak") }
+        try database.saveFirstTeam(Self.team, workflows: nil)
+        #expect(try database.load().workflows == old && database.load().team == Self.team)
+        try database.saveFirstTeam(Self.team, workflows: new)
+        #expect(try database.load().workflows == new)
+    }
+
     @Test func damagedFileIsLeftAlone() throws {
         let state = try TempFolder()
         let file = state.url.appendingPathComponent(fileName)
