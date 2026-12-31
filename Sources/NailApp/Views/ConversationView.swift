@@ -118,7 +118,7 @@ struct ConversationView: View {
         } else {
             if isBusy, !board.summary.isEmpty {
                 HStack {
-                    IdeaBoardTitle()
+                    PixelTitle("Papan ide", .card)
                     Spacer(minLength: 12)
                     KitButton("Ringkas", compact: true) { toggleBoard(false) }.help("Kembali ke ringkasan papan ide")
                 }

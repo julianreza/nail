@@ -1166,7 +1166,7 @@ private extension Snapshots {
                 VStack(alignment: .leading, spacing: 24) {
                     ForEach(["Aplikasi kasir", "Laporan penjualan harian", "Laporan penjualan harian untuk pemilik", "Kasir ☕"], id: \.self) { title in
                         VStack(alignment: .leading, spacing: 2) {
-                            JobTitle(title)
+                            PixelTitle(title, .page)
                             Text("Teks di bawah judul").font(.nail(14)).foregroundStyle(Theme.secondary)
                         }
                     }

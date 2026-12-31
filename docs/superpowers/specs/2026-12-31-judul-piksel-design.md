@@ -20,7 +20,7 @@ Gambar: `2026-12-31-judul-piksel/terang.png` dan `2026-12-31-judul-piksel/nama-p
 
 **Bukan bagian ini**
 - Pertanyaan, pilihan, akibat, isi kartu, balasan agent, dan dokumen.
-- Judul ticket, Dashboard, dan judul layar lain.
+- Judul ticket dan judul layar lain. Dashboard ditambahkan kemudian, lihat bagian 7.
 - Animasi pada hurufnya.
 
 **Kegagalan walaupun secara teknis jalan**
@@ -66,3 +66,11 @@ Satu nama tidak pernah mencampur dua gaya.
 - Tes: semua huruf yang dijanjikan tersedia dan ukurannya benar; nama 24 huruf piksel, 25 huruf biasa; emoji dan huruf beraksen membuat seluruh nama biasa.
 - Foto layar terang dan gelap: nama pendek, nama panjang, jendela sempit, ringkasan dan papan lengkap.
 - Tes yang sudah ada tetap lulus.
+
+## 7. Tambahan: Dashboard
+
+Diminta pemilik 31 Desember 2026 setelah judul piksel terpasang. Cakupannya usulan perancang:
+- Piksel: judul halaman (titik 3 pt), judul keempat kartu (2,5 pt), angka "Hasilnya" (3,5 pt), dan lama menunggu (2,5 pt, tetap berwarna aksen).
+- Lama kerja di dalam dan di sekitar tetes juga piksel, diminta pemilik setelah melihat fotonya. Titiknya 2,5, 2, atau 1,5 pt mengikuti besar tetes; di bawah 2,5 pt celahnya dihilangkan supaya tidak pudar.
+- Font biasa: nama pekerjaan di tetes, label tabung per hari, dan semua keterangan kecil.
+- Aturan 24 huruf dan muat satu baris sama dengan nama pekerjaan.
