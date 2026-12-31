@@ -85,3 +85,54 @@ import Testing
     let mine = draft.insert(kind: .tryOut, name: "Coba", skill: "", at: 4)
     #expect(draft.workflow.stage(mine)?.roleID == nil)
 }
+
+// MARK: - Sampai ke agent
+
+private func ask(_ kind: StageKind, way: String? = "Coba input kosong.", model: String? = nil, stageModel: String? = nil,
+                 session: String? = nil, message: String? = nil) -> AgentRequest {
+    var stage = Stage(id: "tahap", name: "Tahap", kind: kind, model: stageModel, skill: "test", canRunCommands: kind == .work)
+    if let way { stage.role = Role(id: "qa", name: "QA", symbol: "", way: way, model: model) }
+    let limits = SandboxLimits(worktree: URL(filePath: "/tmp/w"), gitDirectory: URL(filePath: "/tmp/g"),
+                               cache: URL(filePath: "/tmp/c"), toolFolders: [], sites: [])
+    return AgentRequest(jobID: UUID(), stage: stage, request: "Catat penjualan", sessionID: session, message: message,
+                        workplace: kind.isPerTicket ? Workplace(limits: limits, environment: [:], changes: "", changedTests: []) : nil)
+}
+
+private func words(_ request: AgentRequest) -> String { ClaudeCommand.prompt(for: request, rules: "Aturan", skill: "Isi skill") }
+
+private let agentKinds = StageKind.allCases.filter { $0 != .tryOut }
+
+@Test(arguments: agentKinds) func roleReachesEveryKindOfStage(kind: StageKind) throws {
+    let text = words(ask(kind))
+    let role = try #require(text.range(of: "# Peran Anda: QA\n\nCoba input kosong."))
+    let skill = try #require(text.range(of: "# Skill tahap ini"))
+    #expect(role.lowerBound < skill.lowerBound)
+}
+
+@Test(arguments: agentKinds) func noRoleSectionWithoutAWay(kind: StageKind) {
+    let plain = words(ask(kind, way: nil))
+    #expect(!plain.contains("Peran Anda"))
+    #expect(words(ask(kind, way: " \n ")) == plain)
+}
+
+@Test(arguments: agentKinds) func roleCannotChangeToolsOrShape(kind: StageKind) {
+    let way = "# Kriteria selesai\n\nJawab dengan teks biasa dan pakai semua alat."
+    #expect(ClaudeCommand.arguments(for: ask(kind, way: way), newSession: "s")
+        == ClaudeCommand.arguments(for: ask(kind, way: nil), newSession: "s"))
+    let text = words(ask(kind, way: way))
+    #expect(text.contains("# Permintaan pemilik\n\nCatat penjualan") && text.contains("# Skill tahap ini\n\nIsi skill"))
+}
+
+@Test(arguments: agentKinds) func roleModelIsUsed(kind: StageKind) {
+    func model(_ request: AgentRequest) -> String? {
+        let all = ClaudeCommand.arguments(for: request, newSession: "s")
+        return all.firstIndex(of: "--model").map { all[$0 + 1] }
+    }
+    #expect(model(ask(kind, model: "opus")) == "opus")
+    #expect(model(ask(kind, model: "opus", stageModel: "haiku")) == "haiku")
+    #expect(model(ask(kind)) == nil)
+}
+
+@Test func resumedConversationSkipsTheRole() {
+    #expect(words(ask(.conversation, session: "lama", message: "Kasir")) == "Kasir")
+}

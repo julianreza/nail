@@ -18,6 +18,12 @@ public struct Role: Identifiable, Codable, Hashable, Sendable {
         self.model = model
     }
 
+    /// Cara kerja yang dikirim ke agent; nil kalau kosong.
+    var usedWay: String? {
+        let text = way.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+
     public static let builtIns: [Role] = [
         Role(id: "pm", name: "PM", symbol: "safari",
              way: "Utamakan masalah pemakai, bukan fiturnya. Pilih versi paling kecil yang sudah berguna. Kalau ada yang belum jelas, tanyakan akibatnya bagi pemakai, bukan teknologinya."),

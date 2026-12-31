@@ -260,6 +260,7 @@ public struct StitchAdapter: AgentAdapter {
     private func prompt(for request: AgentRequest) -> String {
         var parts = ["Rancang satu layar antarmuka untuk permintaan ini. Teks di layar memakai bahasa permintaannya.",
                      "Permintaan:\n\(request.request)"]
+        if let way = request.stage.role?.usedWay { parts.append("Arahan desain:\n\(way)") }
         if readsDocuments {
             for id in request.stage.inputs {
                 if let text = request.documents[id] { parts.append("Dokumen \(id):\n\(text)") }
