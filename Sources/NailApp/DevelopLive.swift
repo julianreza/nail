@@ -5,7 +5,7 @@ import NailStore
 /// Develop dengan Claude asli. Memakai kuota pemilik, jadi hanya dijalankan kalau diminta.
 extension ProjectCheck {
     /// `batas` menjalankan `batas.sh` milik project lewat agent, `fitur` sampai Gabung. `mulai` berjalan sampai dimatikan
-    /// paksa dari luar, lalu `lanjut` membuka status yang sama.
+    /// paksa dari luar, lalu `lanjut` membuka status yang sama. `peran` memeriksa cara kerja dan model dari peran Developer.
     static func liveDevelop(in project: URL, state: URL, step: String) async -> Int32 {
         setvbuf(stdout, nil, _IOLBF, 0)
         let begin = Date()
@@ -15,6 +15,7 @@ extension ProjectCheck {
             say("\(passed ? "LULUS" : "GAGAL") \(name)")
             if !passed { failures += 1 }
         }
+        let mark = "SELESAI-DEV"
         let opened = AppModel.openStore(at: state)
         if let problem = opened.problem { print(problem); return 1 }
         let model = AppModel(store: opened.store)
@@ -42,7 +43,17 @@ extension ProjectCheck {
                 let kept = Set(workflow.stages.map(\.id))
                 for index in workflow.stages.indices { workflow.stages[index].inputs.removeAll { !kept.contains($0) } }
             }
-            for index in workflow.stages.indices { workflow.stages[index].model = "haiku" }
+            if step == "peran" {
+                // Modelnya dari peran, bukan tahap, supaya jalur itu ikut teruji.
+                workflow = workflow.staffed(by: Role.builtIns.map { role in
+                    var role = role
+                    role.model = "haiku"
+                    if role.id == "developer" { role.way += " Akhiri setiap ringkasan dengan kata \(mark)." }
+                    return role
+                })
+            } else {
+                for index in workflow.stages.indices { workflow.stages[index].model = "haiku" }
+            }
             workflow.id = "uji-\(step)"
             runner = JobRunner(job: Job(project: folder.name, title: "Uji \(step)", request: request, workflow: workflow, folder: folder.path),
                                adapters: model.agentsForFolder(folder.url), slots: model.slots, operations: model.operations(for: folder.url))
@@ -98,6 +109,10 @@ extension ProjectCheck {
             if let problem = runner.job.mergeProblem { say(problem); check("Gabung berhasil", false); break }
         }
         check("selesai", isDone)
+        if step == "peran" {
+            let lines = seen.keys.flatMap { runner.activity[$0] ?? [] } + runner.log.values.flatMap { $0 }.map(\.text)
+            check("ringkasan Developer mengikuti cara kerjanya", lines.contains { $0.contains(mark) })
+        }
         for ticket in runner.job.tickets {
             say("\(ticket.id) \(ticket.title) · tes \(ticket.tests.map { "\($0.passed)" } ?? "-") · \(ticket.changes?.map(\.path).joined(separator: ", ") ?? "-")")
             ticket.findings.forEach { say("   temuan: \($0.prefix(300))") }

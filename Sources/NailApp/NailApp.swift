@@ -143,10 +143,10 @@ enum Main {
             Task { @MainActor in exit(await ProjectCheck.live(in: folder, request: request)) }
             RunLoop.main.run()
         }
-        // Develop dengan Claude asli dan model kecil: --develop-verify <folder project git> <folder status> <batas|fitur|mulai|lanjut>.
+        // Develop dengan Claude asli dan model kecil: --develop-verify <folder project git> <folder status> <batas|fitur|mulai|lanjut|peran>.
         if let flag = arguments.firstIndex(of: "--develop-verify") {
             guard arguments.indices.contains(flag + 3) else {
-                print("Pakai: --develop-verify <folder project> <folder status> <batas|fitur|mulai|lanjut>")
+                print("Pakai: --develop-verify <folder project> <folder status> <batas|fitur|mulai|lanjut|peran>")
                 exit(2)
             }
             let folders = (URL(fileURLWithPath: arguments[flag + 1]), URL(fileURLWithPath: arguments[flag + 2]))
