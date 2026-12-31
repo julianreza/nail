@@ -57,6 +57,11 @@ enum Snapshots {
         SnapshotCase("kru-butuh-anda", 1440, 900, view: AnyView(screen(needsOwnerCrew))),
         SnapshotCase("kru-selesai", 1440, 900, view: AnyView(screen(finishedCrew))),
         SnapshotCase("tetes", 1100, 560, view: AnyView(tetes)),
+        SnapshotCase("huruf-piksel", 1100, 420, view: AnyView(pixelLetters)),
+        SnapshotCase("huruf-piksel-bukan-retina", 1100, 420, view: AnyView(pixelLetters.environment(\.displayScale, 1))),
+        SnapshotCase("judul-piksel", 1100, 700, view: AnyView(pixelTitles)),
+        SnapshotCase("judul-piksel-tombol", 1440, 640, view: AnyView(screen(longestPixelTitle))),
+        SnapshotCase("judul-piksel-tombol-sempit", 1000, 640, view: AnyView(screen(longestPixelTitle))),
         SnapshotCase("tetes-judul-panjang", 1000, 640, view: AnyView(screen(longTitle))),
         SnapshotCase("rel-status", 1200, 400, view: AnyView(railStatuses)),
         SnapshotCase("tahap-selesai-percakapan", 1440, 900, settle: 2, view: AnyView(screen(reopened("Pembayaran QRIS", "brainstorm")))),
@@ -1136,6 +1141,50 @@ private extension Snapshots {
         .padding(40)
         .frame(maxHeight: .infinity)
         .background(Theme.base)
+    }
+
+    /// Semua huruf piksel dalam dua ukuran yang dipakai.
+    private static var pixelLetters: some View {
+        let letters = PixelFont.characters.sorted().filter { $0 != " " }
+        let lines = stride(from: 0, to: letters.count, by: 26).map { String(letters[$0..<min($0 + 26, letters.count)]) }
+        return VStack(alignment: .leading, spacing: 10) {
+            ForEach([3, 2.5] as [CGFloat], id: \.self) { dot in
+                ForEach(lines, id: \.self) { line in
+                    if let layout = PixelFont.layout(line) { PixelText(line, layout: layout, dot: dot, font: .nail(28, .bold)) }
+                }
+            }
+        }
+        .padding(32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Theme.base)
+    }
+
+    /// Nama pendek, tepat 24 huruf, lebih panjang, dan beremoji; lebar lalu sempit.
+    private static var pixelTitles: some View {
+        HStack(alignment: .top, spacing: 40) {
+            ForEach([700, 300] as [CGFloat], id: \.self) { width in
+                VStack(alignment: .leading, spacing: 24) {
+                    ForEach(["Aplikasi kasir", "Laporan penjualan harian", "Laporan penjualan harian untuk pemilik", "Kasir ☕"], id: \.self) { title in
+                        VStack(alignment: .leading, spacing: 2) {
+                            JobTitle(title)
+                            Text("Teks di bawah judul").font(.nail(14)).foregroundStyle(Theme.secondary)
+                        }
+                    }
+                }
+                .frame(width: width, alignment: .leading)
+            }
+        }
+        .padding(28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Theme.base)
+        .foregroundStyle(Theme.text)
+    }
+
+    /// Nama terpanjang yang masih piksel, di samping tombol "Ubah alur".
+    private static var longestPixelTitle: AppModel {
+        var job = frozenFeatureJob
+        job.title = "Laporan penjualan harian"
+        return shown(job)
     }
 
     static var longTitle: AppModel {
