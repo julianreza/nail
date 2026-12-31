@@ -4,6 +4,7 @@ import SwiftUI
 /// Log satu ticket yang dibaca seperti cerita: satu kelompok per tahap yang dijalankan,
 /// dengan waktu, hasil, dan pertanyaan agent di tempat terjadinya.
 struct ActivityLog: View {
+    let job: Job
     let records: [RunRecord]
     let entries: [ActivityEntry]
     let openWaits: [UUID: Date]
@@ -132,7 +133,7 @@ struct ActivityLog: View {
         case .checkFailed: "perlu perbaikan"
         case .failed: "gagal"
         case .cancelled: "dihentikan"
-        case nil: openWaits[record.id] == nil ? "\(record.agent.name) sedang bekerja" : "menunggu Anda"
+        case nil: openWaits[record.id] == nil ? "\(job.worker(of: record)) sedang bekerja" : "menunggu Anda"
         }
     }
 

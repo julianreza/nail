@@ -90,6 +90,8 @@ struct RootView: View {
             }
         case .workflows:
             WorkflowEditorView(model: model)
+        case .team:
+            TeamScreen(model: model)
         case .timeline:
             TimelineScreen(model: model)
         case .schedule:

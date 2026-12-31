@@ -67,7 +67,7 @@ struct JobView: View {
             if job.isPlanSaved { await model.refreshSetup(of: runner) }
         }
         .sheet(isPresented: $showsWorkflowEditor) {
-            JobWorkflowEditor(runner: runner) { showsWorkflowEditor = false }
+            JobWorkflowEditor(runner: runner, team: model.team) { showsWorkflowEditor = false }
         }
     }
 
@@ -86,7 +86,7 @@ struct JobView: View {
                 // Klik di luar panel menutupnya.
                 Color.clear.contentShape(Rectangle()).onTapGesture { model.showsChat = false }
                     .accessibilityHidden(true)
-                ChatDrawer(messages: runner.chats[stage.id] ?? [], agent: job.stage(stage.id)?.agent ?? stage.agent,
+                ChatDrawer(messages: runner.chats[stage.id] ?? [], stage: job.stage(stage.id) ?? stage,
                            emptyText: openedStageID == nil ? "Belum ada pesan." : "Percakapan tahap ini tidak tersimpan.",
                            isOpen: Binding { model.showsChat } set: { model.showsChat = $0 })
             }
@@ -161,7 +161,7 @@ struct JobView: View {
                     .font(.system(size: 28, weight: .bold))
                     .tracking(-0.03)
                     .lineLimit(2)
-                Text("Bagian dari \(job.title), dikerjakan \(job.agent(forTicket: ticket.id)?.name ?? "agent")")
+                Text("Bagian dari \(job.title), dikerjakan \(job.stage(forTicket: ticket.id)?.worker ?? "agent")")
                     .font(.nail(14))
                     .foregroundStyle(Theme.secondary)
                     .lineLimit(1)
@@ -231,13 +231,13 @@ struct JobView: View {
             let ending = id == Stage.designID && job.canRestyle ? "Temanya masih bisa diubah." : "Layar ini hanya untuk dibaca."
             return "Tahap \(job.stage(id)?.name ?? id) sudah selesai. \(ending)"
         case .plan(let id) where job.stageStatus[id] == .running:
-            return "\(agent(of: id).name) sedang merevisi rencana ticket."
+            return "\(worker(of: id)) sedang merevisi rencana ticket."
         case .plan where job.isPlanSaved:
             return "Alur \(job.workflow.name). Komentari ticketnya untuk minta revisi, atau mulai kerjakan."
         case .plan(let id) where job.stageStatus[id] != .waitingOwner:
             return "Tahap \(job.stage(id)?.name ?? id) belum selesai."
         case .plan(let id):
-            return "Rencana ticket dari \(agent(of: id).name), menunggu persetujuan Anda."
+            return "Rencana ticket dari \(worker(of: id)), menunggu persetujuan Anda."
         case .tryOut:
             return "Alur \(job.workflow.name), giliran Anda mencoba hasilnya."
         default:
@@ -254,8 +254,8 @@ struct JobView: View {
         }
     }
 
-    private func agent(of stageID: String) -> AgentID {
-        job.stage(stageID)?.agent ?? .claude
+    private func worker(of stageID: String) -> String {
+        job.stage(stageID)?.worker ?? "Agent"
     }
 
     // MARK: - Decisions
@@ -520,7 +520,7 @@ struct JobView: View {
     /// Dokumen dari agent asli bisa makan beberapa menit, jadi yang sedang dibacanya ditampilkan.
     private func workingCard(_ stage: Stage) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            ThinkingLoader(phase: "\(stage.agent.name) mengerjakan \(stage.name)")
+            ThinkingLoader(phase: "\(stage.worker) mengerjakan \(stage.name)")
             ForEach(Array((runner.activity[stage.id] ?? []).suffix(4).enumerated()), id: \.offset) { _, line in
                 Text(line).font(.nail(13)).foregroundStyle(Theme.secondary).lineLimit(1)
             }

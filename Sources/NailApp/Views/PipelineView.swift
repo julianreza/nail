@@ -226,9 +226,9 @@ struct PipelineView: View {
         }
     }
 
-    /// Yang mengerjakan tahapnya. Coba dikerjakan pemilik, bukan agent.
+    /// Yang mengerjakan tahapnya: perannya, agent-nya, atau pemilik.
     private func worker(_ item: PipelineItem) -> String {
-        stages.first { $0.id == item.id }?.kind == .tryOut ? "Anda" : item.agent.name
+        stages.first { $0.id == item.id }?.worker ?? item.agent.name
     }
 
     private func nameColor(_ item: PipelineItem, active: Bool) -> Color {
@@ -263,8 +263,8 @@ struct PipelineView: View {
                 TicketTag(id: dot.id, needsOwner: dot.needsOwner, place: .rail)
                     .matchedGeometryEffect(id: dot.id, in: rail)
                     .help(dot.needsOwner
-                          ? "\(dot.id) \(dot.agent.name), butuh Anda"
-                          : "\(dot.id) \(dot.agent.name)")
+                          ? "\(dot.id) \(worker(item)), butuh Anda"
+                          : "\(dot.id) \(worker(item))")
             }
             if hidden > 0 {
                 Text("+\(hidden)")

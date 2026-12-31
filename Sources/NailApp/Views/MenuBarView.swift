@@ -36,8 +36,8 @@ struct MenuBarView: View {
             if !running.isEmpty {
                 section("Sedang jalan", count: nil) {
                     ForEach(running.prefix(Self.limit)) { run in
-                        row(symbol: run.agent.symbol, tint: Theme.text, title: run.title,
-                            detail: "\(run.agent.name) · \(run.detail)", since: run.since) {
+                        row(symbol: run.symbol, tint: Theme.text, title: run.title,
+                            detail: "\(run.worker) · \(run.detail)", since: run.since) {
                             model.select(run.target)
                         }
                     }

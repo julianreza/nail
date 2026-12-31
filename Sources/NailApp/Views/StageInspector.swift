@@ -6,6 +6,7 @@ import SwiftUI
 struct StageInspector: View {
     @Binding var draft: WorkflowDraft
     let stageID: String
+    let team: [Role]
     var issues: [WorkflowIssue]
     /// Pekerjaan di project nyata hanya menawarkan agent yang sudah tersambung.
     var inFolder = false
@@ -84,6 +85,18 @@ struct StageInspector: View {
                 label: "Jenis tahap"
             )
 
+            if stage.kind != .tryOut {
+                KitSelect(
+                    selection: Binding(
+                        get: { role(of: stage)?.id ?? "" },
+                        set: { id in draft.update(stageID) { $0.roleID = id.isEmpty ? nil : id } }
+                    ),
+                    options: [KitOption("", "Tanpa peran", detail: "Dikerjakan atas nama agent-nya")]
+                        + team.map { KitOption($0.id, $0.name, symbol: $0.symbol) },
+                    label: "Peran"
+                )
+            }
+
             KitSelect(
                 selection: Binding(
                     get: { stage.agent },
@@ -96,7 +109,7 @@ struct StageInspector: View {
             KitTextField("Model", text: Binding(
                 get: { stage.model ?? "" },
                 set: { model in draft.update(stageID) { $0.model = model.isEmpty ? nil : model } }
-            ), placeholder: "Bawaan agent")
+            ), placeholder: inheritedModel(stage))
 
             SkillPicker(
                 skill: Binding(
@@ -106,6 +119,14 @@ struct StageInspector: View {
                 kind: stage.kind
             )
         }
+    }
+
+    private func role(of stage: Stage) -> Role? { team.first { $0.id == stage.roleID } }
+
+    /// Model yang dipakai kalau isiannya kosong.
+    private func inheritedModel(_ stage: Stage) -> String {
+        guard stage.agent == .claude, let role = role(of: stage), let model = role.model, !model.isEmpty else { return "Bawaan agent" }
+        return "Ikut \(role.name): \(Role.modelName(model))"
     }
 
     private func inputs(_ stage: Stage) -> some View {
@@ -181,6 +202,7 @@ struct StageInspector: View {
             stage.kind = kind
             let current = SkillInfo.builtIns.first { $0.id == stage.skill }
             if kind == .tryOut {
+                stage.roleID = nil
                 stage.skill = ""
             } else if current?.kinds.contains(kind) != true {
                 stage.skill = allowed

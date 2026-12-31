@@ -2,7 +2,7 @@ import Foundation
 import GRDB
 import NailCore
 
-/// Status di disk: project, pekerjaan, dan alur dalam satu file `nail.sqlite`.
+/// Status di disk: project, pekerjaan, alur, dan tim dalam satu file `nail.sqlite`.
 public final class NailDatabase: Sendable {
     public struct State: Sendable {
         public var folders: [ProjectFolder]
@@ -10,9 +10,13 @@ public final class NailDatabase: Sendable {
         public var jobs: [SavedJob]
         /// Nil kalau belum pernah disimpan.
         public var workflows: WorkflowChanges?
+        /// Nil kalau belum pernah disimpan atau rusak.
+        public var team: TeamChanges?
+        /// Benar juga untuk tim yang rusak: tahapnya sudah pernah diberi peran.
+        public var isTeamSaved = false
         /// Data rusak yang dilewati saat dibaca. Baris pekerjaan dan project dibiarkan, kecuali project
-        /// yang disimpan lagi dengan path sama. Alur yang rusak diganti saat alur disimpan, setelah
-        /// isinya disalin ke `alur-rusak.json`.
+        /// yang disimpan lagi dengan path sama. Alur dan tim yang rusak diganti saat disimpan lagi, setelah
+        /// isinya disalin ke `alur-rusak.json` atau `tim-rusak.json`.
         public var unreadable: Int
     }
 
@@ -60,10 +64,12 @@ public final class NailDatabase: Sendable {
             read { try Self.job(row, in: db) }
         }
         let workflows = try Row.fetchOne(db, sql: "SELECT body FROM workflowChanges").flatMap { row in
-            read { try Self.workflows(row) }
+            read { try Self.changes(row) as WorkflowChanges }
         }
-        return State(folders: folders, jobs: jobs,
-                     workflows: workflows, unreadable: unreadable)
+        let teamRow = try Row.fetchOne(db, sql: "SELECT body FROM team")
+        let team = teamRow.flatMap { row in read { try Self.changes(row) as TeamChanges } }
+        return State(folders: folders, jobs: jobs, workflows: workflows,
+                     team: team, isTeamSaved: teamRow != nil, unreadable: unreadable)
     }
 
     public func save(_ job: SavedJob) throws {
@@ -75,16 +81,39 @@ public final class NailDatabase: Sendable {
     }
 
     public func save(_ workflows: WorkflowChanges) throws {
+        try queue.write { try write(workflows, to: .workflows, in: $0) }
+    }
+
+    public func save(_ team: TeamChanges) throws {
+        try queue.write { try write(team, to: .team, in: $0) }
+    }
+
+    /// Tim pertama dan alur yang tahapnya baru diberi peran, bersamaan supaya pengisiannya tidak setengah jadi.
+    /// `workflows` nil kalau alurnya tidak boleh ditulis.
+    public func saveFirstTeam(_ team: TeamChanges, workflows: WorkflowChanges?) throws {
+        try queue.write { db in
+            if let workflows { try write(workflows, to: .workflows, in: db) }
+            try write(team, to: .team, in: db)
+        }
+    }
+
+    /// Tabel satu baris berisi perubahan pemilik terhadap bawaan.
+    private enum Library: String {
+        case workflows = "workflowChanges", team
+
+        /// Nama cadangan kalau isinya rusak.
+        var copyName: String { self == .team ? "tim-rusak" : "alur-rusak" }
+    }
+
+    private func write<Item>(_ changes: LibraryChanges<Item>, to table: Library, in db: Database) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        let body = try encoder.encode(workflows)
-        try queue.write { db in
-            try keepDamagedWorkflows(in: db)
-            try db.execute(sql: """
-                INSERT INTO workflowChanges (id, body) VALUES (1, ?)
-                ON CONFLICT DO UPDATE SET body = excluded.body
-                """, arguments: [body])
-        }
+        let body = try encoder.encode(changes)
+        try keepDamaged(table, as: Item.self, in: db)
+        try db.execute(sql: """
+            INSERT INTO \(table.rawValue) (id, body) VALUES (1, ?)
+            ON CONFLICT DO UPDATE SET body = excluded.body
+            """, arguments: [body])
     }
 
     // MARK: - Project nyata
@@ -131,15 +160,16 @@ public final class NailDatabase: Sendable {
         }
     }
 
-    /// Alur tersimpan yang tidak bisa dibaca adalah satu-satunya salinan buatan pemilik, jadi isinya
+    /// Alur atau tim tersimpan yang tidak bisa dibaca adalah satu-satunya salinan buatan pemilik, jadi isinya
     /// disalin dulu sebelum diganti. Salinan lama tidak pernah ditimpa.
-    private func keepDamagedWorkflows(in db: Database) throws {
-        guard let row = try Row.fetchOne(db, sql: "SELECT body, CAST(body AS BLOB) AS bytes FROM workflowChanges"),
-              (try? Self.workflows(row)) == nil else { return }
-        var copy = directory.appendingPathComponent("alur-rusak.json")
+    private func keepDamaged<Item>(_ table: Library, as: Item.Type, in db: Database) throws
+    where Item: Identifiable & Codable & Equatable & Sendable, Item.ID == String {
+        guard let row = try Row.fetchOne(db, sql: "SELECT body, CAST(body AS BLOB) AS bytes FROM \(table.rawValue)"),
+              (try? Self.changes(row) as LibraryChanges<Item>) == nil else { return }
+        var copy = directory.appendingPathComponent("\(table.copyName).json")
         var number = 2
         while FileManager.default.fileExists(atPath: copy.path) {
-            copy = directory.appendingPathComponent("alur-rusak \(number).json")
+            copy = directory.appendingPathComponent("\(table.copyName) \(number).json")
             number += 1
         }
         try (row.decode(forColumn: "bytes") as Data).write(to: copy, options: .withoutOverwriting)
@@ -151,8 +181,8 @@ public final class NailDatabase: Sendable {
         ProjectFolder(name: try row.decode(forColumn: "name"), path: try row.decode(forColumn: "path"))
     }
 
-    private static func workflows(_ row: Row) throws -> WorkflowChanges {
-        try JSONDecoder().decode(WorkflowChanges.self, from: row.decode(forColumn: "body"))
+    private static func changes<Item>(_ row: Row) throws -> LibraryChanges<Item> {
+        try JSONDecoder().decode(LibraryChanges<Item>.self, from: row.decode(forColumn: "body"))
     }
 
     /// Satu baris yang akan disimpan, per nama kolom.

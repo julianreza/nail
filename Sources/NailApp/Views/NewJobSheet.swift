@@ -63,7 +63,7 @@ struct NewJobSheet: View {
         .foregroundStyle(Theme.text)
         .task(id: "\(model.newJobProject)\n\(model.newJobText)") { await refreshSuggestion() }
         .sheet(isPresented: $showsStages) {
-            JobDraftSheet(workflow: $jobWorkflow, inFolder: inFolder)
+            JobDraftSheet(workflow: $jobWorkflow, inFolder: inFolder, team: model.team)
         }
     }
 
@@ -407,14 +407,16 @@ struct NewJobSheet: View {
 private struct JobDraftSheet: View {
     @Binding var workflow: Workflow
     let inFolder: Bool
+    let team: [Role]
 
     @Environment(\.dismiss) private var dismiss
     @State private var draft: WorkflowDraft
     @State private var selectedStageID: String?
 
-    init(workflow: Binding<Workflow>, inFolder: Bool) {
+    init(workflow: Binding<Workflow>, inFolder: Bool, team: [Role]) {
         _workflow = workflow
         self.inFolder = inFolder
+        self.team = team
         _draft = State(initialValue: WorkflowDraft(workflow.wrappedValue))
         _selectedStageID = State(initialValue: workflow.wrappedValue.stages.first?.id)
     }
@@ -445,10 +447,11 @@ private struct JobDraftSheet: View {
                         .font(.nail(13))
                         .foregroundStyle(Theme.danger)
                 }
-                WorkflowCanvas(draft: $draft, selectedStageID: $selectedStageID)
+                WorkflowCanvas(draft: $draft, selectedStageID: $selectedStageID, team: team)
                 StageInspector(
                     draft: $draft,
                     stageID: selectedStageID ?? "",
+                    team: team,
                     issues: draft.issues,
                     inFolder: inFolder,
                     onMove: { moveSelected($0) },

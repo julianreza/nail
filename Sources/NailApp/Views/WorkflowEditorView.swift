@@ -44,10 +44,11 @@ struct WorkflowEditorView: View {
                     if !issues.isEmpty {
                         issueBanner
                     }
-                    WorkflowCanvas(draft: $draft, selectedStageID: $selectedStageID)
+                    WorkflowCanvas(draft: $draft, selectedStageID: $selectedStageID, team: model.team)
                     StageInspector(
                         draft: $draft,
                         stageID: selectedStageID ?? "",
+                        team: model.team,
                         issues: issues,
                         onMove: moveSelected,
                         onDelete: deleteSelectedStage
@@ -64,8 +65,12 @@ struct WorkflowEditorView: View {
         .onAppear { selectedStageID = selectedStageID ?? draft.workflow.stages.first?.id }
         .onChange(of: model.requestedWorkflowID, initial: true) { _, id in
             guard let id else { return }
+            let stageID = model.requestedStageID
             requestSwitch(to: id)
+            // Dari layar Tim. Kalau alurnya menunggu konfirmasi, tahapnya tidak dipilih.
+            if id == selectedID, let stageID, draft.workflow.stage(stageID) != nil { selectedStageID = stageID }
             model.requestedWorkflowID = nil
+            model.requestedStageID = nil
         }
         .onChange(of: draft.workflow, initial: true) { _, _ in
             selectedStageID = selectedStageID ?? draft.workflow.stages.first?.id
@@ -241,11 +246,14 @@ struct WorkflowEditorView: View {
 struct WorkflowCanvas: View {
     @Binding var draft: WorkflowDraft
     @Binding var selectedStageID: String?
+    let team: [Role]
+    /// Alur pekerjaan yang diubah: tahap yang tidak disentuh memakai salinan perannya.
+    var keeping: Workflow?
 
     var body: some View {
         ScrollView(.horizontal) {
             HStack(alignment: .top, spacing: 14) {
-                ForEach(Array(draft.workflow.stages.enumerated()), id: \.element.id) { index, stage in
+                ForEach(Array(draft.workflow.staffed(by: team, keeping: keeping).stages.enumerated()), id: \.element.id) { index, stage in
                     column(stage, index: index)
                     insertMenu(after: stage, at: index + 1)
                 }
@@ -276,8 +284,10 @@ struct WorkflowCanvas: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .help(stage.name)
-                Text(stage.agent.name)
+                Text(stage.worker)
                     .font(.nail(12))
+                    .lineLimit(1)
+                    .help(stage.worker)
                     .foregroundStyle(Theme.secondary)
                 if stage.isOptional {
                     Text("opsional")
@@ -331,7 +341,7 @@ struct WorkflowCanvas: View {
     }
 
     private func accessibilityText(_ stage: Stage, issues: [WorkflowIssue], selected: Bool) -> String {
-        var parts = ["\(stage.name), \(stage.kind.label), \(stage.agent.name)"]
+        var parts = ["\(stage.name), \(stage.kind.label), \(stage.worker)"]
         if stage.isOptional { parts.append("opsional") }
         if !issues.isEmpty { parts.append("\(issues.count) isu") }
         if selected { parts.append("dipilih") }
@@ -378,14 +388,20 @@ struct WorkflowCanvas: View {
 /// `JobRunner.editWorkflow`. Mesin menolak perubahan pada tahap yang sudah mulai.
 struct JobWorkflowEditor: View {
     let runner: JobRunner
+    /// Tim sekarang, ditambah peran di pekerjaan ini yang sudah dihapus dari tim.
+    let team: [Role]
     let onClose: () -> Void
 
     @State private var draft: WorkflowDraft
     @State private var selectedStageID: String?
     @State private var error: String?
 
-    init(runner: JobRunner, onClose: @escaping () -> Void) {
+    init(runner: JobRunner, team: [Role], onClose: @escaping () -> Void) {
         self.runner = runner
+        let known = Set(team.map(\.id))
+        self.team = team + runner.job.workflow.stages.compactMap(\.role).reduce(into: [Role]()) { gone, role in
+            if !known.contains(role.id), !gone.contains(where: { $0.id == role.id }) { gone.append(role) }
+        }
         self.onClose = onClose
         _draft = State(initialValue: WorkflowDraft(runner.job.workflow))
         _selectedStageID = State(initialValue: runner.job.workflow.stages.first?.id)
@@ -427,10 +443,11 @@ struct JobWorkflowEditor: View {
                         .font(.nail(13))
                         .foregroundStyle(Theme.danger)
                 }
-                WorkflowCanvas(draft: $draft, selectedStageID: $selectedStageID)
+                WorkflowCanvas(draft: $draft, selectedStageID: $selectedStageID, team: team, keeping: runner.job.workflow)
                 StageInspector(
                     draft: $draft,
                     stageID: selectedStageID ?? "",
+                    team: team,
                     issues: draft.issues,
                     inFolder: runner.job.folder != nil,
                     onMove: moveSelected,
@@ -452,7 +469,7 @@ struct JobWorkflowEditor: View {
             return
         }
         do {
-            try runner.editWorkflow(draft.workflow)
+            try runner.editWorkflow(draft.workflow.staffed(by: team, keeping: runner.job.workflow))
             onClose()
         } catch {
             self.error = message(for: error)

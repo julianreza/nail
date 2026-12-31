@@ -144,6 +144,18 @@ extension AgentID {
     }
 }
 
+extension Stage {
+    /// Simbol perannya, atau agent-nya kalau tanpa peran.
+    var workerSymbol: String { role?.symbol ?? agent.symbol }
+}
+
+extension Role {
+    /// Model yang ditawarkan; nama lain bisa diketik.
+    static let models = [("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")]
+
+    static func modelName(_ model: String) -> String { models.first { $0.0 == model }?.1 ?? model }
+}
+
 // MARK: - Pergantian isi
 
 extension View {

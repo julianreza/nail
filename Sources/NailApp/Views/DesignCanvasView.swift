@@ -132,12 +132,12 @@ struct DesignCanvasView: View {
     }
 
     private var hint: String {
-        if working { return "\(agentName) sedang merevisi. Desain baru muncul di sini." }
+        if working { return "\(worker) sedang merevisi. Desain baru muncul di sini." }
         if !waiting { return "Komentar bisa ditulis saat desain menunggu Anda." }
         return picking ? "Klik bagian desain yang ingin dikomentari." : "Tekan Komentar, lalu klik bagian desainnya."
     }
 
-    private var agentName: String { job.stage(stage.id)?.agent.name ?? "Agent" }
+    private var worker: String { job.stage(stage.id)?.worker ?? "Agent" }
 
     private func preview(_ screen: DesignScreen) -> some View {
         let shape = RoundedRectangle(cornerRadius: device == .phone ? 30 : 14, style: .continuous)
@@ -186,7 +186,7 @@ struct DesignCanvasView: View {
                     runner.requestRevision(stageID: stage.id)
                 }
                 .disabled(!waiting || open.isEmpty || picked != nil)
-                .help(open.isEmpty ? "Tulis komentar dulu" : "Kirim semua komentar ke \(agentName)")
+                .help(open.isEmpty ? "Tulis komentar dulu" : "Kirim semua komentar ke \(worker)")
             }
         }
         .kitCard(padding: 22, radius: Theme.sectionRadius)

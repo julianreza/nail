@@ -18,6 +18,7 @@ final class AppModel {
         case jobs
         case attention
         case workflows
+        case team
         case timeline
         case schedule
         case settings
@@ -25,6 +26,8 @@ final class AppModel {
 
     var runners: [JobRunner]
     var workflows: [Workflow]
+    /// Peran yang bisa memegang tahap (AppTeam.swift).
+    var team = Role.builtIns
     private(set) var selection: Selection? {
         didSet {
             openedStageID = nil
@@ -67,6 +70,7 @@ final class AppModel {
     var openDocument: OpenDocument?
     /// Alur yang diminta dibuka; layar Alur mengosongkannya setelah dipakai.
     var requestedWorkflowID: String?
+    var requestedStageID: String?
 
     var toasts: [KitToast] = []
 
@@ -92,6 +96,10 @@ final class AppModel {
     @ObservationIgnored var unsaved: Set<Unsaved> = []
     /// Perubahan alur terakhir belum masuk ke database.
     @ObservationIgnored var workflowsPending = false
+    @ObservationIgnored var teamPending = false
+    /// Kegagalan menyimpan tim sudah dikabarkan.
+    @ObservationIgnored var teamFailed = false
+    @ObservationIgnored var teamWrite: Task<Void, Never>?
     @ObservationIgnored var isQuitting = false
 
     // Develop (AppDevelop.swift).
@@ -192,7 +200,7 @@ final class AppModel {
     var selected: JobRunner? {
         switch selection {
         case .job(let id), .ticket(let id, _): runners.first { $0.id == id }
-        case .dashboard, .jobs, .attention, .workflows, .timeline, .schedule, .settings, nil: nil
+        case .dashboard, .jobs, .attention, .workflows, .team, .timeline, .schedule, .settings, nil: nil
         }
     }
 
@@ -361,7 +369,8 @@ final class AppModel {
 
     private func addJob(project: String, title: String, request: String, workflow: Workflow, theme: DesignTheme?) -> JobRunner {
         let folder = folder(named: project)
-        let job = Job(project: project, title: title, request: request, workflow: workflow, folder: folder?.path, theme: theme)
+        let job = Job(project: project, title: title, request: request, workflow: workflow.staffed(by: team),
+                      folder: folder?.path, theme: theme)
         let runner = JobRunner(job: job, adapters: folder.map { agentsForFolder($0.url) } ?? adapters,
                                slots: slots, operations: operations(for: folder?.url))
         insert(runner)
@@ -603,12 +612,15 @@ extension Job {
         return active?.name ?? "Antre"
     }
 
-    /// Agent yang mengerjakan ticket ini. Ticket yang sudah digabung tidak punya tahap
-    /// berjalan lagi, jadi dipakai agent tahap Kerja alurnya.
-    func agent(forTicket id: String) -> AgentID? {
-        tickets.first { $0.id == id }?.currentStageID.flatMap(stage)?.agent
-            ?? workflow.stages.first { $0.kind == .work }?.agent
+    /// Tahap ticket ini sekarang, untuk nama yang mengerjakannya. Ticket yang sudah digabung
+    /// tidak punya tahap berjalan lagi, jadi dipakai tahap Kerja alurnya.
+    func stage(forTicket id: String) -> Stage? {
+        tickets.first { $0.id == id }?.currentStageID.flatMap(stage)
+            ?? workflow.stages.first { $0.kind == .work }
     }
+
+    /// Nama yang tampil untuk satu jalan: perannya, atau agent-nya kalau tahapnya sudah tidak ada.
+    func worker(of record: RunRecord) -> String { stage(record.stageID)?.worker ?? record.agent.name }
 }
 
 /// Tahap yang gagal, menunggu kuota, atau perlu ditinjau, beserta tindakan yang tersedia.

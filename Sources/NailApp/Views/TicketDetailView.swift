@@ -15,8 +15,13 @@ struct TicketDetailView: View {
 
     private var job: Job { runner.job }
     private var live: Ticket { runner.liveTicket(ticket.id) ?? ticket }
-    private var agent: AgentID {
-        job.agent(forTicket: ticket.id) ?? .claude
+    private var stage: Stage? { job.stage(forTicket: ticket.id) }
+    private var worker: String { stage?.worker ?? "Agent" }
+    /// "QA · Claude · Sonnet"; tanpa peran cukup nama agent-nya.
+    private var workerLine: String {
+        guard let stage else { return worker }
+        return ([worker] + (stage.role == nil ? [] : [stage.agent.name]) + (stage.usedModel.map { [Role.modelName($0)] } ?? []))
+            .joined(separator: " · ")
     }
     private var permission: PendingPermission? {
         runner.permissions.first { $0.ticketID == ticket.id }
@@ -117,7 +122,7 @@ struct TicketDetailView: View {
             }
             .kitCard(padding: 22, radius: Theme.sectionRadius)
         } else {
-            ActivityLog(records: records, entries: runner.log[ticket.id] ?? [], openWaits: runner.openWaits)
+            ActivityLog(job: job, records: records, entries: runner.log[ticket.id] ?? [], openWaits: runner.openWaits)
         }
     }
 
@@ -202,13 +207,13 @@ struct TicketDetailView: View {
                 .foregroundStyle(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
-                Text(agent.name).font(.nail(13, .semibold))
-                Image(systemName: agent.symbol)
+                Text(workerLine).font(.nail(13, .semibold))
+                Image(systemName: stage?.workerSymbol ?? "questionmark")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Theme.secondary)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Dikerjakan \(agent.name)")
+            .accessibilityLabel("Dikerjakan \(workerLine)")
 
             VStack(alignment: .leading, spacing: 12) {
                 if canRetry, live.git != nil {
@@ -271,7 +276,7 @@ struct TicketDetailView: View {
         case .waitingQuota(let stageID):
             return "Agent menunggu kuota di tahap \(stageName(stageID))."
         case .running(let stageID):
-            return "\(agent.name) sedang mengerjakan \(stageName(stageID))."
+            return "\(worker) sedang mengerjakan \(stageName(stageID))."
         case .queued:
             if live.currentStageID != nil {
                 return "Ticket antre menunggu giliran agent."

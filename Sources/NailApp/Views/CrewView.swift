@@ -419,7 +419,7 @@ private struct CrewCard: View {
 
     private var isFull: Bool { ticket.status != .merged && ticket.hasBegun && !isHeld }
     private var canRetry: Bool { isFull && job.canRetry(ticket) }
-    private var agent: AgentID? { job.agent(forTicket: ticket.id) }
+    private var stage: Stage? { job.stage(forTicket: ticket.id) }
 
     @ViewBuilder
     private var content: some View {
@@ -429,7 +429,7 @@ private struct CrewCard: View {
                     agentMark
                     VStack(alignment: .leading, spacing: 1) {
                         title
-                        Text(agent?.name ?? "Agent").font(.nail(12)).foregroundStyle(Theme.secondary)
+                        Text(stage?.worker ?? "Agent").font(.nail(12)).foregroundStyle(Theme.secondary).lineLimit(1)
                     }
                 }
                 Text(line)
@@ -486,7 +486,7 @@ private struct CrewCard: View {
     private var agentMark: some View {
         ZStack {
             Well(shape: Circle(), width: 36, depth: .raised, amount: 0.7)
-            Image(systemName: agent?.symbol ?? "questionmark")
+            Image(systemName: stage?.workerSymbol ?? "questionmark")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Theme.text)
         }
@@ -509,7 +509,7 @@ private struct CrewCard: View {
     }
 
     private var spoken: String {
-        var parts = ["\(ticket.id) \(ticket.title)", agent?.name ?? "Agent", ticket.statusLabel(in: job.workflow)]
+        var parts = ["\(ticket.id) \(ticket.title)", stage?.worker ?? "Agent", ticket.statusLabel(in: job.workflow)]
         if isFull {
             if passed < stageCount { parts.append("tahap \(passed + 1) dari \(stageCount)") }
             parts.append(line)

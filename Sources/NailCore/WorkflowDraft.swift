@@ -21,7 +21,8 @@ public struct WorkflowDraft: Sendable {
         let documents = workflow.stages[..<position].filter { $0.kind == .conversation || $0.kind == .document }
         let stage = Stage(
             id: uniqueID(for: name), name: name, kind: kind, skill: skill, inputs: documents.map(\.id),
-            needsApproval: [.document, .ticketSplit, .tryOut].contains(kind), canRunCommands: kind == .work)
+            needsApproval: [.document, .ticketSplit, .tryOut].contains(kind), canRunCommands: kind == .work,
+            roleID: kind == .tryOut ? nil : Role.defaultID(forSkill: skill))
         workflow.stages.insert(stage, at: position)
         return stage.id
     }

@@ -55,8 +55,9 @@ private final class StitchServer: @unchecked Sendable {
 
 @MainActor private func stitchRunner(_ server: StitchServer, readsDocuments: Bool = true, key: String? = "rahasia") async -> JobRunner {
     let workflow = Workflow(id: "w", name: "W", purpose: "", stages: [
-        Stage(id: Stage.designID, name: "Desain UI", kind: .document, agent: .stitch, skill: "desain-ui", needsApproval: true),
-    ])
+        Stage(id: Stage.designID, name: "Desain UI", kind: .document, agent: .stitch, skill: "desain-ui", needsApproval: true,
+              roleID: "desainer"),
+    ]).staffed(by: Role.builtIns)
     let runner = JobRunner(job: Job(project: "p", title: "t", request: "Layar kasir", workflow: workflow),
                            adapters: [.stitch: server.adapter(readsDocuments: readsDocuments, key: key)],
                            slots: AgentSlots(), operations: FakeOperations())
@@ -71,6 +72,7 @@ private final class StitchServer: @unchecked Sendable {
     #expect(runner.job.designs[Stage.designID] == [DesignScreen(id: "projects/7/screens/a", name: "Kasir", html: "<p>lokal</p>")])
     #expect(runner.job.documents[Stage.designID] == "Catatan a")
     #expect((server.argument("prompt", of: "generate_screen_from_text") as? String)?.contains("Layar kasir") == true)
+    #expect((server.argument("prompt", of: "generate_screen_from_text") as? String)?.contains("Arahan desain:\nIkuti gaya") == true)
 
     runner.comment(on: ("body > p", "Teks: Total"), screenID: "projects/7/screens/a", text: "Perbesar", stageID: Stage.designID)
     runner.requestRevision(stageID: Stage.designID)
@@ -78,6 +80,7 @@ private final class StitchServer: @unchecked Sendable {
     #expect(server.tools == ["create_project", "generate_screen_from_text", "download_file", "edit_screens", "download_file"])
     #expect(server.argument("selectedScreenIds", of: "edit_screens") as? [String] == ["a"])
     #expect((server.argument("prompt", of: "edit_screens") as? String)?.contains("- Teks: Total: Perbesar") == true)
+    #expect((server.argument("prompt", of: "edit_screens") as? String)?.contains("Arahan desain") == false)
     // Id-nya baru, tetapi namanya tetap yang dikenal pemilik.
     #expect(runner.job.designs[Stage.designID]?.map(\.id) == ["projects/7/screens/b"])
     #expect(runner.job.designs[Stage.designID]?.map(\.name) == ["Kasir"])

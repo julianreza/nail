@@ -232,7 +232,7 @@ public enum DemoData {
     private static func qrisJob() -> Job {
         var job = Job(project: "nail", title: "Pembayaran QRIS",
                       request: "Tambahkan pembayaran QRIS di halaman bayar.",
-                      workflow: Workflow.builtIns[0])
+                      workflow: Workflow.builtIns[0].staffed(by: Role.builtIns))
         _ = job.apply(.start)
         _ = job.apply(.conversationAccepted(stageID: "brainstorm", draft: document(for: "brainstorm")))
         _ = job.apply(.conversationAccepted(stageID: "grill", draft: document(for: "grill")))
@@ -249,7 +249,7 @@ public enum DemoData {
     private static func designJob() -> Job {
         var job = Job(project: "nail", title: "Kasir di ponsel",
                       request: "Kasir bisa menerima QRIS dari ponsel.",
-                      workflow: Workflow.builtIns[0])
+                      workflow: Workflow.builtIns[0].staffed(by: Role.builtIns))
         _ = job.apply(.start)
         _ = job.apply(.conversationAccepted(stageID: "brainstorm", draft: document(for: "brainstorm")))
         _ = job.apply(.conversationAccepted(stageID: "grill", draft: document(for: "grill")))
@@ -263,7 +263,7 @@ public enum DemoData {
     private static func grillJob() -> Job {
         var job = Job(project: "toko", title: "Laporan bulanan",
                       request: "Tambah laporan penjualan bulanan.",
-                      workflow: Workflow.builtIns[0])
+                      workflow: Workflow.builtIns[0].staffed(by: Role.builtIns))
         _ = job.apply(.start)
         _ = job.apply(.conversationAccepted(stageID: "brainstorm", draft: document(for: "brainstorm")))
         return job
@@ -272,7 +272,7 @@ public enum DemoData {
     private static func loginBugJob() -> Job {
         var job = Job(project: "nail", title: "Tombol login mati",
                       request: "Tombol login tidak bereaksi saat diklik.",
-                      workflow: Workflow.builtIns[1])
+                      workflow: Workflow.builtIns[1].staffed(by: Role.builtIns))
         _ = job.apply(.start)
         _ = job.apply(.documentReady(stageID: "cari-penyebab", text: document(for: "cari-penyebab")))
         _ = job.apply(.approved(stageID: "cari-penyebab"))
@@ -290,7 +290,7 @@ public enum DemoData {
     private static func kasirJob() -> Job {
         var job = Job(project: "toko", title: "Aplikasi kasir",
                       request: "Saya punya ide aplikasi kasir untuk toko kecil.",
-                      workflow: Workflow.builtIns[3])
+                      workflow: Workflow.builtIns[3].staffed(by: Role.builtIns))
         _ = job.apply(.start)
         _ = job.apply(.conversationAccepted(stageID: "brainstorm", draft: document(for: "brainstorm")))
         _ = job.apply(.conversationAccepted(stageID: "grill", draft: document(for: "grill")))

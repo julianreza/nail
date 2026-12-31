@@ -42,7 +42,7 @@ enum ClaudeCommand {
             "--permission-prompts", "none",
         ]
         if let schema = schema(for: request.stage) { arguments += ["--json-schema", schema] }
-        if let model = request.stage.model, !model.isEmpty { arguments += ["--model", model] }
+        if let model = request.stage.usedModel { arguments += ["--model", model] }
         if request.stage.kind != .conversation {
             arguments.append("--no-session-persistence")
         } else if let session = request.sessionID {
@@ -65,7 +65,7 @@ enum ClaudeCommand {
         ]
         if isActive { arguments += ["--allowedTools", "WebSearch"] }
         if let schema = schema(for: stage) { arguments += ["--json-schema", schema] }
-        if let model = stage.model, !model.isEmpty { arguments += ["--model", model] }
+        if let model = stage.usedModel { arguments += ["--model", model] }
         return arguments
     }
 
@@ -76,6 +76,14 @@ enum ClaudeCommand {
         var parts = [instructions(for: request.stage)]
         func add(_ title: String, _ text: String?) {
             if let text, !text.isEmpty { parts.append("# \(title)\n\n\(text)") }
+        }
+        if let role = request.stage.role, let way = role.usedWay {
+            add("Peran Anda: \(role.name)", """
+                \(way)
+
+                Kalau ada yang bertentangan, aturan project menang atas cara kerja ini, dan cara kerja ini menang atas skill. \
+                Bentuk hasil dan izin di atas selalu berlaku.
+                """)
         }
         add("Skill tahap ini", skill)
         add("Aturan project", rules)
