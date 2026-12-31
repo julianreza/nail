@@ -267,8 +267,7 @@ private struct WorkDrops: View {
                 .contentShape(Circle())
                 .overlay {
                     VStack(spacing: 2) {
-                        Text(Clock.duration(drop.worked))
-                            .font(.system(size: inside ? min(26, spot.radius * 0.28) : 14, weight: .bold))
+                        PixelTitle(Clock.duration(drop.worked), .drop(size: inside ? min(26, spot.radius * 0.28) : 14))
                         Text(drop.title).font(.nail(13)).foregroundStyle(inside ? Theme.onCoral : Theme.secondary)
                     }
                     .foregroundStyle(inside ? Theme.onCoral : Theme.text)

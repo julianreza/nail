@@ -71,5 +71,6 @@ Satu nama tidak pernah mencampur dua gaya.
 
 Diminta pemilik 31 Desember 2026 setelah judul piksel terpasang. Cakupannya usulan perancang:
 - Piksel: judul halaman (titik 3 pt), judul keempat kartu (2,5 pt), angka "Hasilnya" (3,5 pt), dan lama menunggu (2,5 pt, tetap berwarna aksen).
-- Font biasa: tulisan di dalam dan di sekitar tetes, label tabung per hari, dan semua keterangan kecil.
+- Lama kerja di dalam dan di sekitar tetes juga piksel, diminta pemilik setelah melihat fotonya. Titiknya 2,5, 2, atau 1,5 pt mengikuti besar tetes; di bawah 2,5 pt celahnya dihilangkan supaya tidak pudar.
+- Font biasa: nama pekerjaan di tetes, label tabung per hari, dan semua keterangan kecil.
 - Aturan 24 huruf dan muat satu baris sama dengan nama pekerjaan.
