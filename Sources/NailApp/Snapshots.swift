@@ -57,6 +57,7 @@ enum Snapshots {
         SnapshotCase("kru-butuh-anda", 1440, 900, view: AnyView(screen(needsOwnerCrew))),
         SnapshotCase("kru-selesai", 1440, 900, view: AnyView(screen(finishedCrew))),
         SnapshotCase("tetes", 1100, 560, view: AnyView(tetes)),
+        SnapshotCase("tetes-gerak", 1300, 1290, view: AnyView(tetesFrames)),
         SnapshotCase("huruf-piksel", 1100, 420, view: AnyView(pixelLetters)),
         SnapshotCase("huruf-piksel-bukan-retina", 1100, 420, view: AnyView(pixelLetters.environment(\.displayScale, 1))),
         SnapshotCase("judul-piksel", 1100, 700, view: AnyView(pixelTitles)),
@@ -1147,6 +1148,28 @@ private extension Snapshots {
         .padding(40)
         .frame(maxHeight: .infinity)
         .background(Theme.base)
+    }
+
+    /// Gerak Tetes sebagai rangkaian gambar: tiap suasana, saat jatuh, dan saat berganti suasana.
+    private static var tetesFrames: some View {
+        VStack(spacing: 10) {
+            ForEach([Mood.idle, .working, .waiting, .done, .failed], id: \.self) { mood in
+                strip(mood == .idle ? 0.55 : 0.12) { TetesFrame(mood: mood, time: $0, size: $1) }
+            }
+            strip(0.12) { TetesFrame(mood: .idle, time: $0, size: $1, enter: $0) }
+            strip(0.08) { TetesFrame(mood: .waiting, time: $0, size: $1, from: .working) }
+            strip(0.08) { TetesFrame(mood: .failed, time: $0, size: $1, from: .working) }
+            strip(0.08) { TetesFrame(mood: .idle, time: $0, size: $1, from: .failed) }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.base)
+    }
+    private static func strip(_ step: Double, _ frame: @escaping (Double, CGFloat) -> TetesFrame) -> some View {
+        HStack(spacing: 4) {
+            ForEach(0..<10, id: \.self) { i in frame(Double(i) * step, i < 5 ? 100 : 72).frame(maxWidth: .infinity) }
+        }
+        .frame(height: 130)
     }
 
     /// Semua huruf piksel dalam dua ukuran yang dipakai.

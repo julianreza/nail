@@ -12,6 +12,8 @@ enum Theme {
     static let light = dynamic(0xFFFFFF, 0x414147)
     static let shade = dynamic(0xCDC8C1, 0x141416)
     static let knob = dynamic(0xF1EFEC, 0x303034)
+    /// Kartu yang dioper Tetes; lebih terang dari alasnya supaya ubinnya terbaca.
+    static let jobCard = dynamic(0xF8F7F5, 0x4A4A51)
     /// Cairan waktu kerja di tabung per hari: netral, tetapi terbaca di atas `base`.
     static let workLiquid = dynamic(0x9A958F, 0x7A7A83)
     static let text = dynamic(0x2B2A2D, 0xECEAE6)
