@@ -35,9 +35,7 @@ struct TimelineScreen: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(span == .today ? "Linimasa hari ini" : "Linimasa minggu ini")
-                    .font(.system(size: 28, weight: .bold))
-                    .tracking(-0.03)
+                PixelTitle(span == .today ? "Linimasa hari ini" : "Linimasa minggu ini", .page)
                 Text("Kapan setiap agent bekerja, dan kapan menunggu Anda")
                     .font(.nail(14))
                     .foregroundStyle(Theme.secondary)

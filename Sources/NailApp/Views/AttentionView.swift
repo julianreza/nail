@@ -51,9 +51,7 @@ struct AttentionView: View {
         HStack(spacing: 16) {
             if !items.isEmpty { Tetes(.waiting, size: 72, pulse: calls) }
             VStack(alignment: .leading, spacing: 2) {
-                Text("Butuh Anda")
-                    .font(.system(size: 28, weight: .bold))
-                    .tracking(-0.03)
+                PixelTitle("Butuh Anda", .page)
                 Text("Semua keputusan dari semua project, di satu tempat")
                     .font(.nail(14))
                     .foregroundStyle(Theme.secondary)

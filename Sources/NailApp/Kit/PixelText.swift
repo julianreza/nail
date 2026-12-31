@@ -50,7 +50,7 @@ struct PixelTitle: View {
         /// Dari yang terbesar; dipakai yang pertama muat.
         var dots: [CGFloat] {
             switch self {
-            case .page: [3]
+            case .page: [3, 2.5]
             case .number: [3.5]
             case .card, .duration: [2.5]
             case .drop(let size): [2.5, 2, 1.5].filter { $0 <= max(1.5, size * 0.105) }

@@ -54,7 +54,7 @@ struct TeamScreen: View {
     private var header: some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Tim").font(.system(size: 28, weight: .bold)).tracking(-0.03)
+                PixelTitle("Tim", .page)
                 Text("\(model.team.count) peran, berlaku untuk semua alur").font(.nail(14)).foregroundStyle(Theme.secondary)
             }
             Spacer(minLength: 16)

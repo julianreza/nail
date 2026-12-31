@@ -74,3 +74,13 @@ Diminta pemilik 31 Desember 2026 setelah judul piksel terpasang. Cakupannya usul
 - Lama kerja di dalam dan di sekitar tetes juga piksel, diminta pemilik setelah melihat fotonya. Titiknya 2,5, 2, atau 1,5 pt mengikuti besar tetes; di bawah 2,5 pt celahnya dihilangkan supaya tidak pudar.
 - Font biasa: nama pekerjaan di tetes, label tabung per hari, dan semua keterangan kecil.
 - Aturan 24 huruf dan muat satu baris sama dengan nama pekerjaan.
+
+## 8. Judul semua layar
+
+Diminta pemilik setelah Dashboard. Font isi tetap SF Pro, dan kode tetap SF Mono.
+
+- Piksel: judul Butuh Anda, Alur, Tim, Jadwal, Linimasa, Setting, detail ticket, Ubah alur, dan Tahap untuk pekerjaan ini.
+- Batas 24 huruf tetap berlaku, jadi "Apa yang ingin dikerjakan?" dan judul ticket yang panjang memakai font biasa.
+- Judul layar yang tidak muat dengan titik 3 pt dicoba dengan 2,5 pt dulu, baru font biasa.
+- Judul kartu di dalam layar selain Dashboard tetap font biasa.
+- Tombol di kepala layar Alur selalu satu baris; sebelumnya katanya terpotong di jendela sempit.

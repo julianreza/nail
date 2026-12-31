@@ -71,7 +71,7 @@ struct ScheduleScreen: View {
     private var header: some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Jadwal").font(.system(size: 28, weight: .bold)).tracking(-0.03)
+                PixelTitle("Jadwal", .page)
                 Text("Biarkan agent bekerja saat Anda istirahat").font(.nail(14)).foregroundStyle(Theme.secondary)
             }
             Spacer(minLength: 16)
