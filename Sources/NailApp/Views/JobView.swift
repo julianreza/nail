@@ -182,7 +182,7 @@ struct JobView: View {
         HStack(spacing: 16) {
             Tetes(mood(of: runner), size: 72).id(job.id)
             VStack(alignment: .leading, spacing: 2) {
-                JobTitle(job.title)
+                PixelTitle(job.title, .page)
                 Text(subtitle)
                     .font(.nail(14))
                     .foregroundStyle(Theme.secondary)

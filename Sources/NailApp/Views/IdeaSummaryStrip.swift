@@ -13,7 +13,7 @@ struct IdeaSummaryStrip: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                IdeaBoardTitle()
+                PixelTitle("Papan ide", .card)
                 Spacer(minLength: 12)
                 KitButton("Lihat semua", compact: true, action: showAll).help("Buka papan ide lengkap")
             }

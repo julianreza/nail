@@ -29,7 +29,7 @@ struct PixelText: View {
                     path.addRect(CGRect(x: CGFloat(dot.column) * step, y: CGFloat(dot.row) * step,
                                         width: step - pixel, height: step - pixel))
                 }
-                context.fill(path, with: .color(Theme.text))
+                context.fill(path, with: .foreground)
             }
             .frame(width: CGFloat(layout.columns) * step, height: CGFloat(PixelFont.rows) * step)
             .alignmentGuide(.firstTextBaseline) { _ in CGFloat(PixelFont.baseline) * step }
@@ -38,18 +38,30 @@ struct PixelText: View {
     }
 }
 
-/// Nama pekerjaan: piksel kalau pendek dan muat satu baris, selain itu font biasa.
-struct JobTitle: View {
-    let title: String
+/// Teks piksel kalau pendek dan muat satu baris, selain itu font biasa.
+struct PixelTitle: View {
+    enum Style {
+        case page, card, number, duration
 
-    private static let font = Font.system(size: 28, weight: .bold)
+        var dot: CGFloat { switch self { case .page: 3; case .number: 3.5; case .card, .duration: 2.5 } }
+        var size: CGFloat { switch self { case .page: 28; case .card: 16; case .number: 34; case .duration: 24 } }
+        var tracking: CGFloat { switch self { case .page: -0.03; case .number: -0.6; case .card, .duration: 0 } }
+    }
 
-    init(_ title: String) { self.title = title }
+    let text: String
+    let style: Style
+
+    init(_ text: String, _ style: Style) {
+        self.text = text
+        self.style = style
+    }
+
+    private var font: Font { .system(size: style.size, weight: .bold) }
 
     var body: some View {
-        if let layout = PixelFont.title(title) {
+        if let layout = PixelFont.title(text) {
             ViewThatFits(in: .horizontal) {
-                PixelText(title, layout: layout, dot: 3, font: Self.font)
+                PixelText(text, layout: layout, dot: style.dot, font: font)
                 regular
             }
         } else {
@@ -58,17 +70,6 @@ struct JobTitle: View {
     }
 
     private var regular: some View {
-        Text(title).font(Self.font).tracking(-0.03).lineLimit(2)
-    }
-}
-
-struct IdeaBoardTitle: View {
-    private static let title = "Papan ide"
-    private static let layout = PixelFont.layout(title)
-
-    var body: some View {
-        if let layout = Self.layout {
-            PixelText(Self.title, layout: layout, dot: 2.5, font: .nail(16, .bold))
-        }
+        Text(text).font(font).tracking(style.tracking).lineLimit(2)
     }
 }

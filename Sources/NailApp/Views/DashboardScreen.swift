@@ -67,9 +67,7 @@ struct DashboardScreen: View {
     private func header(_ summary: WorkSummary, now: Date) -> some View {
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(span == .today ? "Hari ini" : "7 hari terakhir")
-                    .font(.system(size: 28, weight: .bold))
-                    .tracking(-0.03)
+                PixelTitle(span == .today ? "Hari ini" : "7 hari terakhir", .page)
                 Text(sentence(summary, now: now))
                     .font(.nail(14))
                     .foregroundStyle(Theme.secondary)
@@ -114,7 +112,7 @@ private struct WorkDropsCard: View {
         let shown = jobs.prefix(Self.limit).map { WorkDrop(id: $0.jobID, title: model.jobTitle($0.jobID), worked: $0.worked) }
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 12) {
-                Text("Ke mana waktunya").font(.nail(16, .bold))
+                PixelTitle("Ke mana waktunya", .card)
                 Spacer(minLength: 12)
                 if !shown.isEmpty {
                     Text(jobs.count > Self.limit ? "\(Self.limit) terlama dari \(jobs.count) pekerjaan"
@@ -295,7 +293,7 @@ private struct ResultsCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            Text("Hasilnya").font(.nail(16, .bold))
+            PixelTitle("Hasilnya", .card)
             if wide {
                 numbers
                 Spacer(minLength: 0)
@@ -320,7 +318,7 @@ private struct ResultsCard: View {
 
     private func number(_ value: Int, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("\(value)").font(.system(size: 34, weight: .bold)).tracking(-0.6)
+            PixelTitle("\(value)", .number)
             Text(text).font(.nail(13)).foregroundStyle(Theme.secondary)
         }
         .accessibilityElement(children: .combine)
@@ -329,8 +327,7 @@ private struct ResultsCard: View {
     private var waited: some View {
         let waiting = summary.waited > 0
         return VStack(alignment: .leading, spacing: 2) {
-            Text(waiting ? Clock.duration(summary.waited) : "0 mnt")
-                .font(.system(size: 24, weight: .bold))
+            PixelTitle(waiting ? Clock.duration(summary.waited) : "0 mnt", .duration)
                 .foregroundStyle(waiting ? Theme.coralText : Theme.text)
             Text("agent berhenti menunggu Anda")
                 .font(.nail(13))
@@ -353,7 +350,7 @@ private struct WeekCard: View {
         let longest = days.map { $0.worked + $0.waited }.max() ?? 0
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 18) {
-                Text("Per hari").font(.nail(16, .bold))
+                PixelTitle("Per hari", .card)
                 Spacer(minLength: 12)
                 legend("Bekerja", Theme.workLiquid)
                 legend("Menunggu Anda", Theme.coral)
@@ -418,7 +415,7 @@ private struct WaitingCard: View {
         let items = model.attention
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 12) {
-                Text("Butuh Anda sekarang").font(.nail(16, .bold))
+                PixelTitle("Butuh Anda sekarang", .card)
                 Spacer(minLength: 12)
                 if items.count > Self.limit {
                     KitButton("Lihat semua \(items.count)", role: .ghost, compact: true) { model.showAttention() }
