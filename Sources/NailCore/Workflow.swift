@@ -37,11 +37,15 @@ public struct Stage: Identifiable, Codable, Hashable, Sendable {
     public var needsApproval: Bool
     public var canRunCommands: Bool
     public var isOptional: Bool
+    /// Peran yang memegang tahap ini. Id yang tidak ada di tim berarti tanpa peran.
+    public var roleID: String?
+    /// Salinan isi perannya, hanya terisi di pekerjaan.
+    public var role: Role?
 
     public init(
         id: String, name: String, kind: StageKind, agent: AgentID = .claude, model: String? = nil,
         skill: String, inputs: [String] = [], needsApproval: Bool = false,
-        canRunCommands: Bool = false, isOptional: Bool = false
+        canRunCommands: Bool = false, isOptional: Bool = false, roleID: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -53,6 +57,7 @@ public struct Stage: Identifiable, Codable, Hashable, Sendable {
         self.needsApproval = needsApproval
         self.canRunCommands = canRunCommands
         self.isOptional = isOptional
+        self.roleID = roleID
     }
 }
 
@@ -98,7 +103,7 @@ public struct Workflow: Identifiable, Codable, Hashable, Sendable {
         Workflow(
             id: "matangkan-ide", name: "Matangkan ide", purpose: "Menajamkan ide menjadi spec, tanpa kode",
             stages: [.brainstorm, .grill, .spec]),
-    ]
+    ].map { $0.withDefaultRoles() }
 }
 
 private extension Stage {
