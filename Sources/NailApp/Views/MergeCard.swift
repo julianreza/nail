@@ -21,8 +21,7 @@ struct MergeCard: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(isMerging ? "Menggabung ke \(target)…" : job.mergeProblem == nil ? "Siap digabung" : "Belum bisa digabung")
-                        .font(.nail(16, .bold))
+                    PixelTitle(isMerging ? "Menggabung ke \(target)…" : job.mergeProblem == nil ? "Siap digabung" : "Belum bisa digabung", .card)
                     Text(isMerging ? "Tunggu sebentar. Jangan mengubah file project dulu." : job.mergeProblem ?? summary)
                         .font(.nail(14)).foregroundStyle(Theme.secondary)
                     if !isMerging, testsFailed {

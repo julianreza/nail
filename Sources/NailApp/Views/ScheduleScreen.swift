@@ -99,7 +99,7 @@ struct ScheduleScreen: View {
     private var chooser: some View {
         let items = model.schedulables
         return VStack(alignment: .leading, spacing: 8) {
-            Text("Pekerjaan yang dijadwalkan").font(.nail(16, .bold))
+            PixelTitle("Pilih pekerjaan", .card)
             if items.isEmpty {
                 Text("Yang bisa dijadwalkan: pekerjaan yang belum dimulai, dan ticket yang menunggu kuota. Buat pekerjaan baru lalu pilih Jadwalkan.")
                     .font(.nail(13))
@@ -120,7 +120,7 @@ struct ScheduleScreen: View {
 
     private var upcoming: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Terjadwal").font(.nail(16, .bold))
+            PixelTitle("Terjadwal", .card)
             if model.scheduled.isEmpty {
                 Text("Belum ada jadwal.").font(.nail(13)).foregroundStyle(Theme.secondary)
             }

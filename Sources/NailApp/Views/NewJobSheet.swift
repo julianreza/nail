@@ -188,7 +188,7 @@ struct NewJobSheet: View {
         HStack(alignment: .top, spacing: 24) {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Tema tampilan").font(.nail(16, .bold))
+                    PixelTitle("Tema tampilan", .card)
                     Text("Bebas berarti Claude yang menentukan. Masih bisa diganti setelah desainnya jadi.")
                         .font(.nail(13)).foregroundStyle(Theme.secondary)
                 }

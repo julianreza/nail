@@ -13,7 +13,7 @@ struct ChatDrawer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                Text("Percakapan").font(.nail(16, .bold))
+                PixelTitle("Percakapan", .card)
                 Text("\(messages.count) pesan").font(.nail(13)).foregroundStyle(Theme.secondary)
                 Spacer(minLength: 8)
                 IconButton(systemImage: "xmark", help: "Tutup percakapan", size: 36) { isOpen = false }

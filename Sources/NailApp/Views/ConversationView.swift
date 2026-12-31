@@ -167,7 +167,7 @@ struct ConversationView: View {
     private var draftPanel: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
-                Text(draftTitle).font(.nail(16, .bold))
+                PixelTitle(draftTitle, .card)
                 Spacer(minLength: 8)
                 Text("dari agent").font(.nail(13)).foregroundStyle(Theme.secondary)
             }

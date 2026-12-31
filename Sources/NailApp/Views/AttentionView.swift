@@ -61,7 +61,7 @@ struct AttentionView: View {
 
     private var summaryCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Ringkasan").font(.nail(16, .bold))
+            PixelTitle("Ringkasan", .card)
             summaryRow("Menunggu Anda", items.count)
             summaryRow("Ticket", model.openTickets)
             summaryRow("Tahap", items.filter { $0.ticketID == nil }.count)
@@ -105,7 +105,7 @@ private struct AttentionInbox: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
-                Text(title).font(.nail(16, .bold))
+                PixelTitle(title, .card)
                 if !items.isEmpty {
                     Text("\(items.count)")
                         .font(.nail(13, .bold))

@@ -495,7 +495,7 @@ struct JobView: View {
             workingCard(stage)
         } else if job.tickets.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Ticket").font(.nail(16, .bold))
+                PixelTitle("Ticket", .card)
                 Text(job.hasStarted ? "Ticket muncul setelah tahap Ticket disetujui." : "Ticket muncul setelah pekerjaan dimulai.")
                     .font(.nail(13))
                     .foregroundStyle(Theme.secondary)

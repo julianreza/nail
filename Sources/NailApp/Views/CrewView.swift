@@ -90,7 +90,7 @@ struct CrewView: View {
     private var lead: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Kru \(job.title)").font(.nail(16, .bold)).lineLimit(1).help(job.title)
+                PixelTitle("Kru \(job.title)", .card, lines: 1).help(job.title)
                 // Angka dan katanya tidak boleh terpisah baris.
                 Text(crewSummary(job.tickets).replacing(" ", with: "\u{A0}").replacing(",\u{A0}", with: ", "))
                     .font(.nail(13))

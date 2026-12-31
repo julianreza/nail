@@ -115,7 +115,7 @@ struct TicketDetailView: View {
         let records = runner.records.filter { $0.ticketID == ticket.id }
         if records.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Aktivitas").font(.nail(16, .bold))
+                PixelTitle("Aktivitas", .card)
                 Text("Belum ada aktivitas dari agent.")
                     .font(.nail(13))
                     .foregroundStyle(Theme.secondary)
@@ -133,7 +133,7 @@ struct TicketDetailView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Hasil tes").font(.nail(16, .bold)).fixedSize()
+                        PixelTitle("Tes", .card, lines: 1)
                         Text(command).font(.nailMono(12)).foregroundStyle(Theme.secondary).lineLimit(1).help(command)
                     }
                     Spacer(minLength: 8)
@@ -155,7 +155,7 @@ struct TicketDetailView: View {
     /// Tidak menghalangi ticket, jadi terpisah dari Temuan.
     private func suggestionsCard(_ items: [String]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Saran").font(.nail(16, .bold))
+            PixelTitle("Saran", .card)
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                 Text(item).font(.nail(14)).fixedSize(horizontal: false, vertical: true)
             }
@@ -171,7 +171,7 @@ struct TicketDetailView: View {
     private var findingsCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                Text("Temuan").font(.nail(16, .bold))
+                PixelTitle("Temuan", .card)
                 Spacer(minLength: 8)
                 Badge("\(live.findings.count) perlu dicek", tone: .danger)
             }
@@ -201,7 +201,7 @@ struct TicketDetailView: View {
 
     private var actionCard: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Tindakan").font(.nail(16, .bold))
+            PixelTitle("Tindakan", .card)
             Text(reason)
                 .font(.nail(13))
                 .foregroundStyle(Theme.secondary)

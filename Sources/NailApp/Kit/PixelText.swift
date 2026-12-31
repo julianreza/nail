@@ -52,7 +52,8 @@ struct PixelTitle: View {
             switch self {
             case .page: [3, 2.5]
             case .number: [3.5]
-            case .card, .duration: [2.5]
+            case .card: [2.5, 2]
+            case .duration: [2.5]
             case .drop(let size): [2.5, 2, 1.5].filter { $0 <= max(1.5, size * 0.105) }
             }
         }
@@ -71,10 +72,12 @@ struct PixelTitle: View {
 
     let text: String
     let style: Style
+    private let lines: Int
 
-    init(_ text: String, _ style: Style) {
+    init(_ text: String, _ style: Style, lines: Int? = nil) {
         self.text = text
         self.style = style
+        self.lines = lines ?? style.lines
     }
 
     private var font: Font { .system(size: style.size, weight: .bold) }
@@ -91,6 +94,6 @@ struct PixelTitle: View {
     }
 
     private var regular: some View {
-        Text(text).font(font).tracking(style.tracking).lineLimit(style.lines)
+        Text(text).font(font).tracking(style.tracking).lineLimit(lines)
     }
 }

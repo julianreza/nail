@@ -58,7 +58,7 @@ struct AwayCard: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Selama Anda pergi").font(.nail(16, .bold))
+                    PixelTitle("Selama Anda pergi", .card)
                     if let away = model.away {
                         Text("\(Clock.duration(away.duration)), sampai \(Clock.time(away.end))")
                             .font(.nail(13))

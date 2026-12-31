@@ -48,7 +48,7 @@ struct StageInspector: View {
 
     private func header(_ stage: Stage) -> some View {
         HStack(spacing: 12) {
-            Text(stage.name).font(.nail(16, .bold))
+            PixelTitle(stage.name, .card)
             if stage.isOptional {
                 Badge("opsional", tone: .neutral)
             }

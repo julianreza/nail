@@ -353,7 +353,7 @@ struct IdeaMapView: View {
 
     private func card(_ title: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(title).font(.nail(16, .bold)).accessibilityAddTraits(.isHeader)
+            PixelTitle(title, .card).accessibilityAddTraits(.isHeader)
             content()
         }
         .fixedSize(horizontal: false, vertical: true)

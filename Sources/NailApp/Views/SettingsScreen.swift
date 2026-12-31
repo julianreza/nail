@@ -62,7 +62,7 @@ struct SettingsScreen: View {
 
     private var look: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Tampilan").font(.nail(16, .bold))
+            PixelTitle("Tampilan", .card)
             KitSwitch("Mode gelap", detail: model.settings.appearance == .system
                       ? "Mengikuti Mac sampai Anda mengubahnya" : "Hanya untuk Nail", isOn: Binding(
                 get: { model.settings.appearance == .dark
@@ -74,7 +74,7 @@ struct SettingsScreen: View {
 
     private var work: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Cara kerja").font(.nail(16, .bold))
+            PixelTitle("Cara kerja", .card)
             KitNumberInput(label: "Agent bersamaan", value: Binding(
                 get: { model.settings.agentLimit },
                 set: { model.setAgentLimit($0) }), range: AgentSlots.range, detail: "\(AgentSlots.range.lowerBound) sampai \(AgentSlots.range.upperBound), sisanya antre")
@@ -88,7 +88,7 @@ struct SettingsScreen: View {
 
     private var agents: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Agent").font(.nail(16, .bold))
+            PixelTitle("Agent", .card)
             ForEach(AgentID.general, id: \.self) { agent in
                 HStack(spacing: 14) {
                     KitAvatar(initials: "", size: 40, symbol: agent.symbol).accessibilityHidden(true)
@@ -134,7 +134,7 @@ private struct StitchCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Google Stitch").font(.nail(16, .bold))
+            PixelTitle("Google Stitch", .card)
             KitSwitch("Pakai untuk Desain UI", detail: "Permintaan, komentar desain, dan dokumen project Anda dikirim ke Google", isOn: Binding(
                 get: { model.settings.usesStitch }, set: { model.setUsesStitch($0) }))
                 .disabled(state == .missing && !model.settings.usesStitch)
