@@ -16,6 +16,7 @@ struct DesignThemeCard: View {
     private var fits: Bool { screens.allSatisfy(DesignTheme.fits) }
     private var fromStitch: Bool { runner.job.stage(Stage.designID)?.agent == .stitch }
     private var agentName: String { runner.job.stage(Stage.designID)?.agent.name ?? "Agent" }
+    private var worker: String { runner.job.stage(Stage.designID)?.worker ?? "Agent" }
     private var wishIsEmpty: Bool { wish.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
@@ -38,14 +39,14 @@ struct DesignThemeCard: View {
             } else if fromStitch {
                 note("Desain dari Stitch belum bisa memakai pilihan tema. Tulis gayanya di bawah.")
             } else {
-                note("Warna desain ini tidak bisa dibaca otomatis. \(agentName) perlu menyiapkannya sekali; susunan layarnya tetap sama.")
+                note("Warna desain ini tidak bisa dibaca otomatis. \(worker) perlu menyiapkannya sekali; susunan layarnya tetap sama.")
                 KitButton("Siapkan tema", symbol: "paintpalette") { runner.prepareTheme() }
                     .help("Memakai kuota \(agentName) dan bisa beberapa menit")
             }
             ThemeGroup("Gaya lain") {
                 KitTextArea("", text: $wish, placeholder: "Mis. tombol menu lebih besar", compact: true) { send() }
                     .accessibilityLabel("Gaya lain untuk semua layar")
-                KitButton("Kirim ke \(agentName)", symbol: "paperplane", compact: true) { send() }
+                KitButton("Kirim ke \(worker)", symbol: "paperplane", compact: true) { send() }
                     .disabled(wishIsEmpty)
                     .help("Merevisi semua layar, beserta komentar yang belum dikirim")
             }

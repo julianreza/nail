@@ -437,6 +437,95 @@ enum ProjectCheck {
               && unloaded.storeProblem?.contains("\nData Nail tidak bisa dibuka: ") == true)
 
         retries(check, folder: folder, open: { open($0) }, sql: sql)
+        await team(check, folder: folder, open: { open($0) }, sql: sql)
+    }
+
+    /// Tim pemilik: tersimpan, disalin ke pekerjaan, dan pengisian pertama alur lama.
+    private static func team(_ check: (String, Bool) -> Void, folder: (String) -> URL,
+                             open: (URL) -> AppModel, sql: (String, URL) -> Void) async {
+        // Data dari versi sebelum ada peran.
+        let old = folder("sebelum-tim")
+        var mine = Workflow.builtIns[0]
+        mine.name = "Fitur toko"
+        mine.stages[5].model = "haiku"
+        for index in mine.stages.indices { mine.stages[index].roleID = nil }
+        _ = AppModel.openStore(at: old)
+        try? NailDatabase(directory: old).save(WorkflowChanges(library: [mine] + Workflow.builtIns.dropFirst(), base: Workflow.builtIns))
+        let first = open(old)
+        check("alur lama mendapat peran dan isi lainnya tetap", first.workflows == [mine.withDefaultRoles()] + Workflow.builtIns.dropFirst())
+        mine = first.workflows[0]
+        mine.stages[6].roleID = nil
+        first.saveWorkflow(mine)
+        check("Tanpa peran pilihan pemilik tidak diisi lagi", open(old).workflows[0].stages[6].roleID == nil)
+        sql("UPDATE team SET body = 'rusak'", old)
+        let damaged = open(old)
+        check("tim rusak memakai tim bawaan tanpa mengisi alur",
+              damaged.team == Role.builtIns && damaged.workflows[0].stages[6].roleID == nil && damaged.storeProblem != nil)
+
+        // Ketikan terakhir sebelum app ditutup, dan salinan di pekerjaan.
+        let place = folder("tim"), model = open(place)
+        _ = model.addFolder(folder("toko-tim"))
+        func job(_ model: AppModel, _ title: String) -> Job? {
+            model.prepareSchedule(project: model.newJobProject, title: title, request: title, workflow: Workflow.builtIns[2])
+            return model.runners.first { $0.job.title == title }?.job
+        }
+        let before = job(model, "Sebelum")
+        var qa = model.team[4]
+        qa.name = " Penguji "
+        qa.way = "Coba dua kali."
+        model.updateRole(qa)
+        let after = job(model, "Sesudah")
+        check("pekerjaan baru memakai isi peran terbaru",
+              after?.stage("test")?.role?.way == "Coba dua kali." && after?.stage("test")?.worker == "Penguji")
+        check("pekerjaan lama memakai salinannya", before?.stage("test")?.worker == "QA")
+        qa.name = "pm"
+        qa.way = "Tidak boleh masuk"
+        model.updateRole(qa)
+        check("nama kembar tidak disimpan", model.team[4].name == "Penguji" && model.team[4].way == "Coba dua kali.")
+        model.quit()
+        let again = open(place)
+        check("ketikan terakhir tersimpan saat app ditutup", again.team == model.team)
+        check("salinan peran di pekerjaan bertahan",
+              again.runners.first { $0.job.title == "Sebelum" }?.job.stage("test")?.role == Role.builtIns[4])
+
+        let held = again.heldStages("qa").map(\.workflow.id)
+        check("tahap yang dipegang ditemukan di semua alur", held == ["fitur-baru", "perbaiki-bug", "perubahan-kecil"])
+        let whole = again.team
+        again.deleteRole("developer")
+        check("peran yang dihapus tetap hilang", open(place).team.map(\.id) == ["pm", "desainer", "tech-lead", "qa"]
+              && again.toasts.last?.text == "Peran Developer dihapus")
+        check("pekerjaan baru tanpa peran yang dihapus", job(again, "Tanpa")?.stage("develop")?.worker == "Claude")
+        again.toasts.last { $0.actionTitle == "Urungkan" }?.action()
+        check("Urungkan mengembalikan peran ke tempatnya", again.team == whole && open(place).team == whole
+              && again.heldStages("developer").count == 3)
+
+        let extra = again.addRole()
+        check("peran baru tersimpan", open(place).team.last == extra && extra.name == "Peran baru")
+        again.resetRole("qa")
+        check("Kembalikan bawaan hanya mengubah peran itu", again.team == Role.builtIns + [extra] && open(place).team == again.team)
+        again.deleteRole("qa")
+        var twin = extra
+        twin.name = "QA"
+        again.updateRole(twin)
+        again.restoreBuiltInRoles()
+        check("peran yang dipulihkan tidak bernama kembar", Set(again.team.map(\.name)).count == 6)
+        for role in again.team { again.deleteRole(role.id) }
+        check("tim boleh kosong", open(place).team.isEmpty)
+        again.restoreBuiltInRoles()
+        check("tim bawaan bisa dipulihkan", again.team == Role.builtIns && open(place).team == Role.builtIns)
+
+        sql("CREATE TRIGGER tolakTim BEFORE INSERT ON team BEGIN SELECT RAISE(ABORT, 'ditolak'); END;", place)
+        again.toasts = []
+        again.resetRole("qa")
+        again.deleteRole("qa")
+        check("tim yang gagal disimpan dikabarkan", again.toasts.first?.text.hasPrefix("Tim tidak disimpan. ") == true)
+        sql("DROP TRIGGER tolakTim", place)
+        again.quit()
+        check("tim yang tertunda ditulis saat app ditutup", open(place).team.count == 4)
+
+        again.openStage("test", in: "perbaiki-bug")
+        check("tahap membuka alurnya", again.selection == .workflows && again.requestedWorkflowID == "perbaiki-bug"
+              && again.requestedStageID == "test")
     }
 
     /// Project dan pekerjaan yang gagal disimpan dicoba lagi tanpa menunggu isinya berubah.

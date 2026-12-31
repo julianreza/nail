@@ -4,7 +4,7 @@ import SwiftUI
 /// Riwayat percakapan satu tahap, dari sisi kanan layar pekerjaan.
 struct ChatDrawer: View {
     let messages: [ChatMessage]
-    let agent: AgentID
+    let stage: Stage
     let emptyText: String
     @Binding var isOpen: Bool
 
@@ -59,7 +59,7 @@ struct ChatDrawer: View {
                 .accessibilityLabel("Anda: \(chat.text)")
         } else {
             VStack(alignment: .leading, spacing: 8) {
-                Label(agent.name, systemImage: agent.symbol).font(.nail(13, .bold)).foregroundStyle(Theme.coralText)
+                Label(stage.worker, systemImage: stage.workerSymbol).font(.nail(13, .bold)).foregroundStyle(Theme.coralText)
                 MarkdownText(chat.text)
             }
             .accessibilityElement(children: .combine)

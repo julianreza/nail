@@ -48,7 +48,7 @@ extension AppModel {
     }
 
     /// Tanpa titik di akhir, karena kalimatnya masih berlanjut.
-    private static func reason(_ error: any Error) -> String {
+    static func reason(_ error: any Error) -> String {
         let text = error.localizedDescription
         return text.hasSuffix(".") ? String(text.dropLast()) : text
     }
@@ -107,6 +107,8 @@ extension AppModel {
         }
         folders = state.folders
         if let changes = state.workflows { workflows = changes.library(base: Self.baseWorkflows(settings)) }
+        if let changes = state.team { team = changes.library(base: Role.builtIns) }
+        if !state.isTeamSaved { staffWorkflows(isStored: state.workflows != nil, in: store) }
         for saved in state.jobs {
             guard let path = saved.folder else { continue }
             let folder = URL(filePath: path, directoryHint: .isDirectory)
@@ -121,6 +123,14 @@ extension AppModel {
         if state.unreadable > 0 {
             storeProblem = Self.joined(storeProblem, "\(state.unreadable) data tersimpan tidak bisa dibaca dan dibiarkan di tempatnya.")
         }
+    }
+
+    /// Sekali saja, saat data dari versi tanpa peran pertama dibuka. Yang gagal ditulis dicoba lagi
+    /// pada pembukaan berikutnya.
+    private func staffWorkflows(isStored: Bool, in store: NailDatabase) {
+        workflows = workflows.map { $0.withDefaultRoles() }
+        try? store.saveFirstTeam(TeamChanges(library: team, base: Role.builtIns),
+                                 workflows: isStored ? WorkflowChanges(library: workflows, base: Self.baseWorkflows(settings)) : nil)
     }
 
     /// Pekerjaan nyata tampil sebelum pekerjaan contoh, dan disimpan setiap kali berubah.
@@ -180,6 +190,7 @@ extension AppModel {
     private func retryUnsaved() {
         for item in unsaved where (try? write(item)) != nil { unsaved.remove(item) }
         if workflowsPending { keepWorkflows() }
+        if teamPending { keepTeam() }
     }
 
     /// Menulis isi yang terbaru. Pekerjaan yang sudah tidak ada di daftar tidak ditulis.

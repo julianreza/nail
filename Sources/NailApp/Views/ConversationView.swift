@@ -37,8 +37,8 @@ struct ConversationView: View {
     private var draft: String? {
         readOnly ? job.documents[stage.id] : runner.drafts[stage.id] ?? job.documents[stage.id]
     }
-    private var agent: AgentID {
-        job.stage(stage.id)?.agent ?? stage.agent
+    private var worker: String {
+        (job.stage(stage.id) ?? stage).worker
     }
 
     private var board: IdeaBoard? {
@@ -81,11 +81,11 @@ struct ConversationView: View {
         if thinking {
             let run = runner.records.last { $0.stageID == stage.id && $0.end == nil }
             let step = runner.log[stage.id]?.last { $0.runID == run?.id }?.text
-            return AgentStatus(text: step ?? "\(agent.name) sedang berpikir", since: run?.start, isWorking: true)
+            return AgentStatus(text: step ?? "\(worker) sedang berpikir", since: run?.start, isWorking: true)
         }
-        if !questions.isEmpty { return AgentStatus(text: "\(agent.name) menunggu jawaban Anda") }
+        if !questions.isEmpty { return AgentStatus(text: "\(worker) menunggu jawaban Anda") }
         if canEdit { return AgentStatus(text: "Tidak ada pertanyaan lagi") }
-        return AgentStatus(text: job.hasStarted ? "\(agent.name) berhenti" : "Belum dimulai")
+        return AgentStatus(text: job.hasStarted ? "\(worker) berhenti" : "Belum dimulai")
     }
 
     private var reply: String? {

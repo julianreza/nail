@@ -64,7 +64,7 @@ struct PermissionBanner: View {
 
 extension PermissionBanner {
     init(_ permission: PendingPermission, in job: Job, onDecide: @escaping (PermissionChoice) -> Void) {
-        let agent = job.agent(forTicket: permission.ticketID)?.name ?? "Agent"
+        let agent = job.stage(forTicket: permission.ticketID)?.worker ?? "Agent"
         if case .site(let site) = permission.ask {
             self.init(command: site, title: "\(permission.ticketID) ingin membuka situs ini.",
                       detail: "\(agent) menunggu jawaban Anda. Ticket lain tetap berjalan.", onDecide: onDecide)

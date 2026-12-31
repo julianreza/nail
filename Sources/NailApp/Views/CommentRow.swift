@@ -90,7 +90,7 @@ struct CommentsCard: View {
                     runner.requestRevision(stageID: stage.id)
                 }
                 .disabled(!waiting || open == 0)
-                .help(open == 0 ? "Tulis komentar dulu" : "Kirim semua komentar ke \(stage.agent.name)")
+                .help(open == 0 ? "Tulis komentar dulu" : "Kirim semua komentar ke \(stage.worker)")
             }
         }
         .kitCard(padding: 22, radius: Theme.sectionRadius)

@@ -135,6 +135,16 @@ enum Snapshots {
                      view: AnyView(screen(workflowEditor))),
         SnapshotCase("penyusun-alur-tidak-sah", 1440, 900,
                      view: AnyView(screen(invalidWorkflowEditor))),
+        SnapshotCase("alur-peran", 1440, 900, view: AnyView(screen(staffedEditor))),
+        SnapshotCase("alur-peran-sempit", 1000, 900, view: AnyView(screen(staffedEditor))),
+        SnapshotCase("alur-tanpa-peran", 1440, 900, view: AnyView(screen(unstaffedEditor))),
+        SnapshotCase("tim", 1440, 900, view: AnyView(screen(teamDemo()))),
+        SnapshotCase("tim-sempit", 1000, 900, view: AnyView(screen(teamDemo()))),
+        SnapshotCase("tim-tegak", 700, 1200, view: AnyView(TeamScreen(model: teamDemo(), selecting: "qa").background(Theme.base).foregroundStyle(Theme.text))),
+        SnapshotCase("tim-peran-baru", 1200, 900, view: AnyView(teamPage("baru"))),
+        SnapshotCase("tim-panjang", 1200, 1000, view: AnyView(teamPage("qa"))),
+        SnapshotCase("job-peran-panjang", 1440, 900, settle: 2, view: AnyView(screen(longRoleJob))),
+        SnapshotCase("tim-kosong", 1440, 900, view: AnyView(screen(teamDemo([])))),
         SnapshotCase("dokumen-setuju", 1000, 640,
                      view: AnyView(screen(documentApproval))),
         SnapshotCase("butuh-anda-padat", 1000, 640,
@@ -691,6 +701,49 @@ enum Snapshots {
         let model = AppModel.demo(speed: 0)
         model.select(.workflows)
         return model
+    }
+
+    private static var staffedEditor: AppModel {
+        let model = AppModel.demo(speed: 0)
+        model.team[4].model = "sonnet"
+        model.openStage("test", in: "fitur-baru")
+        return model
+    }
+
+    private static var unstaffedEditor: AppModel {
+        let model = AppModel.demo(speed: 0)
+        model.workflows[2].stages[1].roleID = nil
+        model.openStage("test", in: "perubahan-kecil")
+        return model
+    }
+
+    private static func teamDemo(_ team: [Role] = Role.builtIns) -> AppModel {
+        let model = AppModel.demo(speed: 0)
+        model.team = team
+        model.select(.team)
+        return model
+    }
+
+    /// Semua tahap dipegang peran bernama panjang.
+    private static var longRoleJob: AppModel {
+        let model = AppModel.demo(speed: 0)
+        let team = Role.builtIns.map { role in
+            var role = role
+            role.name = "Penanggung jawab keamanan"
+            return role
+        }
+        if let runner = model.runners.first { try? runner.editWorkflow(runner.job.workflow.staffed(by: team)) }
+        return model
+    }
+
+    /// Peran baru tanpa tahap, nama yang panjang, dan cara kerja yang panjang.
+    private static func teamPage(_ id: String) -> some View {
+        var team = Role.builtIns
+        team[4].name = "Penanggung jawab keamanan dan mutu"
+        team[4].model = "claude-opus-5-6"
+        team[4].way = Array(repeating: Role.builtIns[4].way, count: 40).joined(separator: "\n")
+        team.append(Role(id: "baru", name: "Peran baru", symbol: "person", way: ""))
+        return TeamScreen(model: teamDemo(team), selecting: id).background(Theme.base).foregroundStyle(Theme.text)
     }
 
     /// An invalid workflow loaded in the editor: Review sits before Develop.

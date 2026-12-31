@@ -38,7 +38,7 @@ struct FinishedStageView: View {
         } else {
             VStack(alignment: .leading, spacing: 22) {
                 ForEach(tickets) { ticket in
-                    ActivityLog(records: records.filter { $0.ticketID == ticket.id },
+                    ActivityLog(job: runner.job, records: records.filter { $0.ticketID == ticket.id },
                                 entries: runner.log[ticket.id] ?? [], openWaits: runner.openWaits,
                                 title: "\(ticket.id) \(ticket.title)")
                 }

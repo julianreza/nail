@@ -136,3 +136,16 @@ private let agentKinds = StageKind.allCases.filter { $0 != .tryOut }
 @Test func resumedConversationSkipsTheRole() {
     #expect(words(ask(.conversation, session: "lama", message: "Kasir")) == "Kasir")
 }
+
+/// Kuota dan login milik langganan agent, jadi pesannya tidak menyebut peran.
+@MainActor
+@Test func loginMessageNamesTheAgentNotTheRole() {
+    var job = Job(project: "nail", title: "Uji", request: "Uji", workflow: Workflow.builtIns[2].staffed(by: Role.builtIns))
+    _ = job.apply(.start)
+    let first = job.workflow.stages[0]
+    #expect(first.worker == "Developer")
+    let ticket = job.tickets[0].id
+    _ = job.apply(.ticketStarted(ticketID: ticket, stageID: first.id))
+    _ = job.apply(.ticketFailed(ticketID: ticket, .notLoggedIn))
+    #expect(job.tickets[0].status == .needsOwner(.agentError("Claude belum login")))
+}

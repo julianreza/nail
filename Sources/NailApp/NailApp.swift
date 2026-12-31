@@ -110,6 +110,13 @@ enum Main {
             NSApplication.shared.setActivationPolicy(.accessory)
             NSApplication.shared.run()
         }
+        // Layar Tim di jendela sungguhan: --team-verify <folder foto>.
+        if let flag = arguments.firstIndex(of: "--team-verify"), arguments.indices.contains(flag + 1) {
+            let photos = URL(fileURLWithPath: arguments[flag + 1])
+            Task { @MainActor in exit(await TeamCheck.run(photos: photos)) }
+            NSApplication.shared.setActivationPolicy(.accessory)
+            NSApplication.shared.run()
+        }
         // Pohon keputusan dengan Claude asli, memakai sedikit kuota: --tree-live <folder project> <folder hasil>.
         if let flag = arguments.firstIndex(of: "--tree-live"), arguments.indices.contains(flag + 2) {
             let folders = (URL(fileURLWithPath: arguments[flag + 1]), URL(fileURLWithPath: arguments[flag + 2]))
@@ -145,6 +152,11 @@ enum Main {
             let folders = (URL(fileURLWithPath: arguments[flag + 1]), URL(fileURLWithPath: arguments[flag + 2]))
             Task { @MainActor in exit(await ProjectCheck.liveDevelop(in: folders.0, state: folders.1, step: arguments[flag + 3])) }
             RunLoop.main.run()
+        }
+        // Mode periksa yang salah ketik atau belum ada tidak boleh membuka Nail biasa dengan data pemilik.
+        if let unknown = arguments.dropFirst().first(where: { $0.hasPrefix("--") && !$0.hasPrefix("--data") && $0 != "--demo-log" }) {
+            FileHandle.standardError.write(Data("Perintah tidak dikenal atau kurang lengkap: \(unknown)\n".utf8))
+            exit(64)
         }
         // Bukan async: SwiftUI harus menjalankan app dengan RunLoop biasa, supaya Task
         // dari pekerjaan benar-benar dieksekusi.
@@ -511,13 +523,13 @@ enum DemoRun {
         let qris = model.runners[0].id
         model.select(.job(qris))
         try? await Task.sleep(for: .seconds(1))
-        await click(812, 148)
+        await click(841, 148)
         check("klik ubin Ticket yang selesai membuka layarnya", model.openedStageID == "ticket")
-        await click(1024, 148)
+        await click(1053, 148)
         check("ubin Test yang belum selesai tidak bisa dibuka", model.openedStageID == "ticket")
-        await click(919, 148)
+        await click(947, 148)
         check("klik ubin aktif kembali ke pekerjaan", model.openedStageID == nil)
-        await click(707, 186)
+        await click(735, 186)
         check("klik nama tahap juga membukanya", model.openedStageID == "desain-ui")
         await press("\u{1B}", 53)
         check("Esc menutup layar tahap", model.openedStageID == nil && model.selection == .job(qris))

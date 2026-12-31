@@ -35,6 +35,8 @@ struct KitTextField: View {
                     }
                     if !text.isEmpty {
                         IconButton(systemImage: "xmark.circle.fill", help: "Kosongkan", size: 24) { text = "" }
+                            // Tidak menambah tinggi baris label, supaya isian bersebelahan tetap sejajar.
+                            .padding(.vertical, -4)
                     }
                 }
             }
@@ -67,6 +69,8 @@ struct KitTextArea: View {
     var placeholder: String = ""
     var limit: Int?
     var compact = false
+    /// Tinggi paling sedikit dan paling banyak; selebihnya digulir di dalam kotaknya.
+    var lines = 1...6
     /// Langsung siap diketik saat muncul, mis. isian yang dibuka oleh klik pemilik.
     var autofocus = false
     var onSubmit: (() -> Void)?
@@ -74,12 +78,13 @@ struct KitTextArea: View {
     @FocusState private var focused: Bool
 
     init(_ label: String, text: Binding<String>, placeholder: String = "", limit: Int? = nil,
-         compact: Bool = false, autofocus: Bool = false, onSubmit: (() -> Void)? = nil) {
+         compact: Bool = false, lines: ClosedRange<Int> = 1...6, autofocus: Bool = false, onSubmit: (() -> Void)? = nil) {
         self.label = label
         self._text = text
         self.placeholder = placeholder
         self.limit = limit
         self.compact = compact
+        self.lines = lines
         self.autofocus = autofocus
         self.onSubmit = onSubmit
     }
@@ -97,7 +102,7 @@ struct KitTextArea: View {
             }
             TextField(placeholder, text: $text, axis: .vertical)
                 .textFieldStyle(.plain)
-                .lineLimit(1...6)
+                .lineLimit(lines)
                 .font(.nail(14))
                 .foregroundStyle(Theme.text)
                 .focused($focused)

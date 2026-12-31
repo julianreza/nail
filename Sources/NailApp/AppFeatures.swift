@@ -39,6 +39,7 @@ extension AppModel {
         command("dashboard", "Buka Dashboard", "Waktu kerja agent dan hasilnya", "square.grid.2x2") { self.select(.dashboard) }
         command("pekerjaan", "Buka Pekerjaan", "Daftar pekerjaan per project", "square.stack") { self.showJobs() }
         command("setting", "Buka Setting", "Agent bersamaan dan cegah Mac tidur", "gearshape") { self.openSettings() }
+        command("tim", "Buka Tim", "Peran, cara kerjanya, dan tahapnya", "person.2") { self.select(.team) }
         command("jadwal", "Buka Jadwal", "Mulai pekerjaan pada jam tertentu", "calendar") { self.select(.schedule) }
         for runner in runners {
             let job = runner.job
@@ -175,7 +176,7 @@ extension AppModel {
                 return (failed, AwayItem(
                     id: key, symbol: failed ? "exclamationmark" : "checkmark",
                     title: "\(subject) \(failed ? "gagal" : "selesai")",
-                    detail: "\(jobTitle(record.jobID)) · \(record.agent.name)", button: "Lihat",
+                    detail: "\(jobTitle(record.jobID)) · \(runners.first { $0.id == record.jobID }?.job.worker(of: record) ?? record.agent.name)", button: "Lihat",
                     target: record.ticketID.map { .ticket(job: record.jobID, id: $0) } ?? .job(record.jobID)))
             }
         return waiting + results.filter(\.failed).map(\.item) + results.filter { !$0.failed }.map(\.item)
@@ -345,7 +346,8 @@ struct LiveRun: Identifiable {
     let id: UUID
     let title: String
     let detail: String
-    let agent: AgentID
+    let worker: String
+    let symbol: String
     let since: Date
     let target: AppModel.Selection
 }
@@ -360,7 +362,8 @@ extension AppModel {
                     id: record.id, title: ticket.map { "\($0.id) \($0.title)" } ?? runner.job.title,
                     detail: runner.log[record.ticketID ?? record.stageID]?.last { $0.runID == record.id }?.text
                         ?? record.stageName,
-                    agent: record.agent, since: record.start,
+                    worker: runner.job.worker(of: record), symbol: runner.job.stage(record.stageID)?.workerSymbol ?? record.agent.symbol,
+                    since: record.start,
                     target: record.ticketID.map { .ticket(job: runner.id, id: $0) } ?? .job(runner.id))
             }
         }

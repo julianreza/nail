@@ -21,6 +21,7 @@ struct MenuStrip: View {
             item("bell", "Butuh Anda", .attention, count: model.attention.count) { model.showAttention() }
             item("square.stack", "Pekerjaan", .jobs, isSelected: model.isInJobs) { model.showJobs() }
             item("arrow.triangle.branch", "Alur", .workflows) { model.select(.workflows) }
+            item("person.2", "Tim", .team) { model.select(.team) }
             item("calendar", "Jadwal", .schedule) { model.select(.schedule) }
             item("clock", "Linimasa", .timeline) { model.select(.timeline) }
             documents
