@@ -157,10 +157,7 @@ struct JobView: View {
     private func ticketHeader(_ ticket: Ticket) -> some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(ticket.id) \(ticket.title)")
-                    .font(.system(size: 28, weight: .bold))
-                    .tracking(-0.03)
-                    .lineLimit(2)
+                PixelTitle("\(ticket.id) \(ticket.title)", .page)
                 Text("Bagian dari \(job.title), dikerjakan \(job.stage(forTicket: ticket.id)?.worker ?? "agent")")
                     .font(.nail(14))
                     .foregroundStyle(Theme.secondary)

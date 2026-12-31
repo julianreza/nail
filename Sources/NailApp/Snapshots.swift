@@ -144,6 +144,12 @@ enum Snapshots {
         SnapshotCase("alur-peran", 1440, 900, view: AnyView(screen(staffedEditor))),
         SnapshotCase("alur-peran-sempit", 1000, 900, view: AnyView(screen(staffedEditor))),
         SnapshotCase("alur-tanpa-peran", 1440, 900, view: AnyView(screen(unstaffedEditor))),
+        SnapshotCase("ubah-alur", 1000, 700, view: AnyView(
+            JobWorkflowEditor(runner: demo(selecting: "Tombol login mati").runners.first { $0.job.title == "Tombol login mati" }!,
+                              team: []) {}.background(Theme.base).foregroundStyle(Theme.text))),
+        SnapshotCase("tahap-pekerjaan-baru", 1000, 700, view: AnyView(
+            JobDraftSheet(workflow: .constant(newJobForm.workflows[0]), inFolder: false, team: [])
+                .background(Theme.base).foregroundStyle(Theme.text))),
         SnapshotCase("tim", 1440, 900, view: AnyView(screen(teamDemo()))),
         SnapshotCase("tim-sempit", 1000, 900, view: AnyView(screen(teamDemo()))),
         SnapshotCase("tim-tegak", 700, 1200, view: AnyView(TeamScreen(model: teamDemo(), selecting: "qa").background(Theme.base).foregroundStyle(Theme.text))),

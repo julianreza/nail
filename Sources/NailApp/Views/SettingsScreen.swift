@@ -55,7 +55,7 @@ struct SettingsScreen: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Setting").font(.system(size: 28, weight: .bold)).tracking(-0.03)
+            PixelTitle("Setting", .page)
             Text("Berlaku untuk semua project").font(.nail(14)).foregroundStyle(Theme.secondary)
         }
     }

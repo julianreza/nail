@@ -90,15 +90,12 @@ struct WorkflowEditorView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Alur \(draft.workflow.name)")
-                        .font(.system(size: 28, weight: .bold))
-                        .tracking(-0.03)
-                        .lineLimit(1)
+                    PixelTitle("Alur \(draft.workflow.name)", .page)
                     Text("Tekan tahap untuk mengaturnya, atau tanda + untuk menyisipkan tahap")
                         .font(.nail(14))
                         .foregroundStyle(Theme.secondary)
                 }
-                Spacer(minLength: 16)
+                Spacer(minLength: 0)
                 HStack(spacing: 12) {
                     KitButton("Gandakan", symbol: "doc.on.doc") { duplicate() }
                         .help("Buat salinan alur ini sebagai alur baru")
@@ -113,6 +110,7 @@ struct WorkflowEditorView: View {
                           ? "Alur terakhir tidak bisa dihapus."
                           : "Hapus alur ini dari daftar.")
                 }
+                .fixedSize()
             }
             HStack(alignment: .center, spacing: 12) {
                 KitSelect(
@@ -414,10 +412,8 @@ struct JobWorkflowEditor: View {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(alignment: .top, spacing: 16) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Ubah alur \(runner.job.title)")
-                            .font(.system(size: 24, weight: .bold))
-                            .tracking(-0.03)
-                        Text("Perubahan hanya untuk pekerjaan ini. Tahap yang sudah mulai tidak bisa diubah jenisnya.")
+                        PixelTitle("Ubah alur", .page)
+                        Text("Perubahan hanya untuk \(runner.job.title). Tahap yang sudah mulai tidak bisa diubah jenisnya.")
                             .font(.nail(13))
                             .foregroundStyle(Theme.secondary)
                     }
