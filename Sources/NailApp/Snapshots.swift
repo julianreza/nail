@@ -124,6 +124,7 @@ enum Snapshots {
         SnapshotCase("ticket-perubahan", 1440, 1300, settle: 2, view: AnyView(ticketChanges(1100))),
         SnapshotCase("ticket-perubahan-sempit", 700, 1300, settle: 2, view: AnyView(ticketChanges(640))),
         SnapshotCase("ticket-detail", 1440, 1300, settle: 2, view: AnyView(screen(realTicket(.running)))),
+        SnapshotCase("ticket-peran", 1440, 900, settle: 2, view: AnyView(screen(staffedTicket))),
         SnapshotCase("ticket-izin-situs", 1440, 900, settle: 2, view: AnyView(screen(permission(.site("registry.npmjs.org"))))),
         SnapshotCase("ticket-terhenti", 1000, 1000, settle: 2, view: AnyView(screen(realTicket(.interrupted)))),
         SnapshotCase("kuota-habis", 1440, 900, settle: 2, view: AnyView(screen(realTicket(.quota)))),
@@ -714,6 +715,15 @@ enum Snapshots {
         let model = AppModel.demo(speed: 0)
         model.workflows[2].stages[1].roleID = nil
         model.openStage("test", in: "perubahan-kecil")
+        return model
+    }
+
+    /// Rincian ticket yang dipegang QA dengan model sendiri.
+    private static var staffedTicket: AppModel {
+        let model = realTicket(.running)
+        var team = Role.builtIns
+        team[4].model = "sonnet"
+        if let runner = model.runners.first { try? runner.editWorkflow(runner.job.workflow.staffed(by: team)) }
         return model
     }
 
