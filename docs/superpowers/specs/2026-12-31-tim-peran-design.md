@@ -1,6 +1,6 @@
 # Tim: peran yang memegang tahap
 
-Status: menunggu persetujuan pemilik, 31 Desember 2026
+Status: disetujui pemilik 31 Desember 2026
 
 Butir bertanda **[usulan]** adalah keputusan perancang yang belum dibahas satu per satu dengan pemilik.
 
