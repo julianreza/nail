@@ -72,7 +72,7 @@ struct NewJobSheet: View {
     private var header: some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                PixelTitle("Apa yang ingin dikerjakan?", .page)
+                PixelTitle("Mau mengerjakan apa?", .page)
                 Text("Tulis dengan bahasa biasa. Nail menyarankan alur dan memasang skill-nya.")
                     .font(.nail(14))
                     .foregroundStyle(Theme.secondary)
@@ -402,7 +402,7 @@ struct NewJobSheet: View {
 
 /// Penyunting tahap untuk pekerjaan baru. Perubahan baru dipakai saat Selesai ditekan,
 /// jadi alur asli di daftar tidak ikut berubah.
-private struct JobDraftSheet: View {
+struct JobDraftSheet: View {
     @Binding var workflow: Workflow
     let inFolder: Bool
     let team: [Role]
@@ -424,7 +424,7 @@ private struct JobDraftSheet: View {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(alignment: .top, spacing: 16) {
                     VStack(alignment: .leading, spacing: 2) {
-                        PixelTitle("Tahap untuk pekerjaan ini", .page)
+                        PixelTitle("Tahap pekerjaan ini", .page)
                         Text("Alur asli tidak berubah. Sisipkan atau atur tahap, lalu tekan Selesai.")
                             .font(.nail(13))
                             .foregroundStyle(Theme.secondary)

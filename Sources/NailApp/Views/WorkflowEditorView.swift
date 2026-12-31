@@ -412,8 +412,8 @@ struct JobWorkflowEditor: View {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(alignment: .top, spacing: 16) {
                     VStack(alignment: .leading, spacing: 2) {
-                        PixelTitle("Ubah alur \(runner.job.title)", .page)
-                        Text("Perubahan hanya untuk pekerjaan ini. Tahap yang sudah mulai tidak bisa diubah jenisnya.")
+                        PixelTitle("Ubah alur", .page)
+                        Text("Perubahan hanya untuk \(runner.job.title). Tahap yang sudah mulai tidak bisa diubah jenisnya.")
                             .font(.nail(13))
                             .foregroundStyle(Theme.secondary)
                     }
